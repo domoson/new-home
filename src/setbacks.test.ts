@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import { currentSetbackParameters, houseSetbacks } from './setbacks'
-import { construction, house, houseEnvelope, housePlacement, ridgeElevations, roofOuterElevation } from './model'
-import { partner, siteHouseEnvelope } from './context'
+import { construction, house, houseEnvelope, housePlacement, ridgeElevations, roofOuterElevation, roofOuterElevationFor } from './model'
+import { boundaryDistance, northSetbackOffset, partner, siteHouseEnvelope } from './context'
+import { modelRoofSetbackInput, roofSetbackProfile } from './roofSetback'
 
 it('berechnet Traufe mit Dachdrittel und Giebel mit voller lokaler Wandhoehe', () => {
   const result = houseSetbacks('east')
@@ -20,16 +21,38 @@ it('berechnet Traufe mit Dachdrittel und Giebel mit voller lokaler Wandhoehe', (
   expect(result.faces.find(face => face.id === 'return-north')!.wall.at(-1)![1]).toBeCloseTo(siteHouseEnvelope().z + partner.z)
 })
 
-it('spiegelt Westhaus und beruecksichtigt dessen freies suedliches Wandstueck', () => {
-  const east = houseSetbacks('east'), west = houseSetbacks('west')
-  east.faces.slice(0, 3).forEach((face, index) => face.points.forEach(([east, south], point) => {
-    expect(west.faces[index].points[point][0]).toBeCloseTo(-east)
-    expect(west.faces[index].points[point][1]).toBeCloseTo(south + partner.z)
-  }))
+it('rechnet das Westhaus mit eigenen Massen und beruecksichtigt dessen freies suedliches Wandstueck', () => {
+  const east = houseSetbacks('east'), west = houseSetbacks('west'), north = siteHouseEnvelope().z
+  expect([partner.width, partner.depth]).toEqual([6.7, 11.5])
+  expect(west.faces.map(face => face.id)).toEqual(['north', 'south', 'gable', 'return-south'])
+  const [northFace, southFace, gable] = west.faces
+  expect(northFace.wall.map(point => point[1])).toEqual([north + partner.z, north + partner.z])
+  expect(northFace.wall.map(point => Math.abs(point[0]))).toEqual([0, partner.width])
+  expect(southFace.wall.map(point => point[1])).toEqual([north + partner.z + partner.depth, north + partner.z + partner.depth])
+  expect(gable.wall.every(point => point[0] === -partner.width)).toBe(true)
+  expect(gable.wall[0][1]).toBeCloseTo(north + partner.z)
+  expect(gable.wall.at(-1)![1]).toBeCloseTo(north + partner.z + partner.depth)
+  const profile = roofSetbackProfile(modelRoofSetbackInput(partner.depth))
+  expect(west.traufDepth).toBeCloseTo(profile.traufDepth)
+  expect(west.traufDepth).toBeGreaterThan(east.traufDepth)
+  expect(west.ridge).toBeCloseTo(roofOuterElevationFor(partner.depth, partner.depth / 2) + construction.ridgeCapAllowance)
+  expect(west.ridge).toBeGreaterThan(east.ridge)
   const returning = west.faces.find(face => face.id === 'return-south')!.wall
-  expect(returning[0][1]).toBeCloseTo(siteHouseEnvelope().z + houseEnvelope().depth)
-  expect(returning.at(-1)![1]).toBeCloseTo(siteHouseEnvelope().z + houseEnvelope().depth + partner.z)
+  expect(returning[0][1]).toBeCloseTo(north + houseEnvelope().depth)
+  expect(returning.at(-1)![1]).toBeCloseTo(north + partner.z + partner.depth)
   expect(returning.every(point => Math.abs(point[0]) < 1e-8)).toBe(true)
+  expect(west.sharedWall.map(point => point[1])).toEqual([expect.closeTo(north + partner.z), expect.closeTo(north + houseEnvelope().depth)])
+})
+
+it('leitet den Versatz des Westhauses aus der Nordtraufe und der schraegen Nordgrenze ab', () => {
+  const nearest = (partnerOffset: number) => Math.min(...houseSetbacks('west', { ...currentSetbackParameters(), partnerOffset }).faces[0].outer.map(point => boundaryDistance(point, 0)))
+  expect(nearest(partner.z)).toBeGreaterThanOrEqual(-1e-9)
+  expect(nearest(partner.z)).toBeLessThan(.01)
+  expect(nearest(partner.z - .01)).toBeLessThan(-1e-9)
+  expect(partner.z * 100).toBeCloseTo(Math.round(partner.z * 100))
+  expect(northSetbackOffset(partner.width, 3.5)).toBeGreaterThan(northSetbackOffset(partner.width, 3))
+  const parcel = (point: [number, number]) => point[0] <= 1e-9 && [0, 1, 2, 3].every(side => boundaryDistance(point, side) >= -1e-9)
+  for (const face of houseSetbacks('west').faces.slice(0, 3)) expect(face.points.every(parcel)).toBe(true)
 })
 
 it('reagiert auf Masse, Geschosshoehe, Dachneigung, Gelaende und Versatz', () => {

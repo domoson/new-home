@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { house } from './model'
-import { boundaryDistance, exteriorStyleId, exteriorStyles, finishes, initialAppearance, initialSettings, partner, polygonArea, siteArea, siteBoundary, siteDivision, siteLengths, siteParcels, sunPosition } from './context'
+import { boundaryDistance, exteriorStyleId, exteriorStyles, finishes, initialAppearance, initialSettings, partner, polygonArea, siteArea, siteBoundary, siteDivision, siteLengths, siteParcels, sunPosition, westHouseSize } from './context'
 
 it('blendet Massstabsfiguren standardmaessig aus', () => {
   expect(initialSettings.people).toBe(false)
@@ -49,7 +49,8 @@ it('haelt beide Hauskoerper mindestens drei Meter von Nord-, Ost- und Westgrenze
       for (const side of [0, 1, 3]) expect(boundaryDistance([east, south], side)).toBeGreaterThanOrEqual(3 - .000001)
     }
   }
-  expect(partner.width).toBe(house.width)
+  expect(partner.width).toBe(westHouseSize.width)
+  expect(partner.depth).toBe(westHouseSize.depth)
   expect(boundaryDistance([partner.x, partner.z], 3)).toBeGreaterThan(3)
 })
 

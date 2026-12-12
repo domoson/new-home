@@ -20,9 +20,9 @@ export const outdoorHeatPump = {
 
 export const westTerraceFurniture: Furniture[] = []
 export const terraceFurniture: Furniture[] = [
-  { id: 'terrace-table', kind: 'table', x: 4.1, z: 11.55, width: 1.8, depth: .9, height: .74 },
-  { id: 'terrace-chair-n1', kind: 'chair', x: 4.35, z: 10.98, width: .46, depth: .46, height: .8 },
-  { id: 'terrace-chair-n2', kind: 'chair', x: 5.15, z: 10.98, width: .46, depth: .46, height: .8 },
-  { id: 'terrace-chair-s1', kind: 'chair', x: 4.35, z: 12.58, width: .46, depth: .46, height: .8, angle: Math.PI },
-  { id: 'terrace-chair-s2', kind: 'chair', x: 5.15, z: 12.58, width: .46, depth: .46, height: .8, angle: Math.PI },
+  { id: 'terrace-table', kind: 'table', x: 4.2, z: 11.6, width: 1.6, depth: .8, height: .74 },
+  { id: 'terrace-chair-n1', kind: 'chair', x: 4.37, z: 11.03, width: .46, depth: .46, height: .8 },
+  { id: 'terrace-chair-n2', kind: 'chair', x: 5.17, z: 11.03, width: .46, depth: .46, height: .8 },
+  { id: 'terrace-chair-s1', kind: 'chair', x: 4.37, z: 12.53, width: .46, depth: .46, height: .8, angle: Math.PI },
+  { id: 'terrace-chair-s2', kind: 'chair', x: 5.17, z: 12.53, width: .46, depth: .46, height: .8, angle: Math.PI },
 ]

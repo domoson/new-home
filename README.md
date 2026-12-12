@@ -19,10 +19,16 @@ betrieben werden kann. `npm run preview` dient der lokalen Build-Vorschau.
 Nicht ueber `file://` oeffnen. WebGL2 ist fuer 3D erforderlich, 2D funktioniert ohne.
 
 Die westliche Doppelhaushaelfte ist im Grundriss und Lageplan als heller Umriss
-und in 3D als weisse Huelle mit Satteldach dargestellt. Sie schliesst an die
-Kommunwand an, um 90 cm nach Sueden versetzt. Ohne Dach zeigt die 3D-Geschossansicht
+und in 3D als weisse Huelle mit Satteldach dargestellt. Sie misst 6,70 m
+(West-Ost) x 11,50 m (Nord-Sued) und schliesst an die Kommunwand an. Ihr Versatz
+nach Sueden, aktuell 1,18 m, ergibt sich aus der Nord-Abstandsflaeche zur
+schraegen Nordgrenze (siehe Abstandsflaechen unten). Geschosse, 35-Grad-Dach und
+Dachaufbau sind wie bei der Osthaelfte angenommen; das tiefere Haus hat dadurch
+einen rund 32 cm hoeheren First. Ohne Dach zeigt die 3D-Geschossansicht
 nur ihre Grundflaeche, damit der Blick in die Osthaelfte frei bleibt. Unter
-**Szene > Nachbar-DHH West** kann man die Huelle ausblenden oder zum Detailmodell wechseln.
+**Szene > Nachbar-DHH West** kann man die Huelle ausblenden oder zum Vergleich
+**E3 gespiegelt** wechseln: der gespiegelte Ostentwurf mit seinen eigenen Massen
+(7,20 x 10,59 m), um denselben Versatz nach Sueden verschoben.
 
 ## Wohnbereich im Entwurf E3
 
@@ -40,6 +46,9 @@ Das L-Sofa hat einzelne Stoffpolster und einen offenen Anschluss am Westschenkel
 Ess- und Couchtisch haben gerundete Plattenkanten und ausgestellte Holzbeine;
 die Essstuehle gebogene Holzlehnen und Sitzpolster. Die 3D-Modelle entstehen
 lokal, ohne zusaetzliche Downloads.
+
+Der Esstisch misst 180 x 90 cm und steht laengs Nord/Sued mit je drei Stuehlen an
+den Laengsseiten. Der Terrassentisch misst 160 x 80 cm und hat vier Stuehle.
 
 ## Garderobe im Entwurf E3
 
@@ -1386,12 +1395,30 @@ Kniestock, Wand- und Dachstärke, Neigung, Firstreserve, Gelände und Nachbarver
   zählt voll, nicht pauschal zu einem Drittel. Die Firstreserve wird vorsorglich
   entlang des gesamten Giebelprofils addiert. Profilknicke bei der 3-m-Untergrenze
   werden exakt berechnet, nicht durch grobe Stützstellen angenähert.
-- Gemeinsame Wand nur im tatsächlichen Kontaktbereich beider gleich großen,
-  versetzten Haushälften ausgenommen, **unter Annahme zulässiger Grenzbebauung**.
-  Freie Versatzstücke bleiben vorsorglich dargestellt; auch dort kann die rechtliche
-  Behandlung anders ausfallen und muss geklärt werden.
+- Gemeinsame Wand nur im tatsächlichen Kontaktbereich beider versetzten
+  Haushälften (Ost 7,20 × 10,59 m, West 6,70 × 11,50 m) ausgenommen, **unter
+  Annahme zulässiger Grenzbebauung**. Freie Versatzstücke bleiben vorsorglich
+  dargestellt; auch dort kann die rechtliche Behandlung anders ausfallen und muss
+  geklärt werden. Beim Westhaus ragt das südliche Versatzstück (Versatz Süd) über
+  die Teilungslinie in die Ostparzelle und ist dort rot schraffiert.
+- Das Westhaus hat dieselben Geschosse, Dachneigung und Dachaufbauten wie Haus Ost
+  (Annahme). Weil es tiefer ist, liegt sein First rund 0,32 m höher; sein Profil
+  (`roofSetbackProfile` in `src/roofSetback.ts`) rechnet mit der eigenen Tiefe.
 
-Aktuell rund 3,221 m an den Traufen und 3,00 bis 4,173 m am äußeren Giebel.
+Aktuell Haus Ost rund 3,266 m an den Traufen und 3,00 bis 4,255 m am äußeren Giebel,
+Haus West rund 3,308 m an den Traufen und 3,00 bis 4,383 m am äußeren Giebel.
+
+Der Nordversatz des Westhauses (aktuell 1,18 m nach Süden gegenüber der Nordwand
+von Haus Ost) wird nicht von Hand gesetzt: `northSetbackOffset` in `src/context.ts`
+nimmt die Nordtraufen-Abstandsfläche des Westhauses (3,308 m) und die schräge
+Nordgrenze an der Nordwestecke (das Westhaus liegt dort am nächsten an der
+Grenze) und rundet auf volle Zentimeter auf. Die Nordtraufen-Fläche berührt die
+Nordgrenze damit höchstens an dieser Ecke und ragt an keiner anderen Stelle über.
+Werden Höhen, Dachneigung oder Hausmaße im Modell geändert, passt sich der Versatz
+nach Neuladen an.
+Haus Ost bleibt unverändert; seine Nordtraufen-Fläche überragt die Nordgrenze an
+der Nordwestecke bereits im bisherigen Entwurf um rund 0,20 m.
+
 Die Flächen folgen den Wandnormalen, nicht der schrägen Grundstücksgrenze;
 an Gebäudeecken werden keine kreisförmigen Abstandspuffer ergänzt.
 Änderungen der zentralen Modellparameter aktualisieren die Berechnung nach Neuladen;

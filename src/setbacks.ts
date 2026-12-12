@@ -1,19 +1,18 @@
-import { construction, elevations, house } from './model'
 import { partner, siteHouseEnvelope } from './context'
+import { modelRoofSetbackInput, roofSetbackProfile } from './roofSetback'
 
 export type SetbackPoint = [number, number]
-export type SetbackParameters = { width: number; depth: number; wall: number; attic: number; knee: number; pitch: number; roofNormal: number; ridgeAllowance: number; terrain: number; partnerOffset: number; north?: number }
+export type SetbackParameters = { width: number; depth: number; wall: number; attic: number; knee: number; pitch: number; roofNormal: number; ridgeAllowance: number; terrain: number; partnerOffset: number; north?: number; partnerWidth?: number; partnerDepth?: number }
 export type SetbackFace = { id: string; name: string; points: SetbackPoint[]; wall: SetbackPoint[]; outer: SetbackPoint[]; minimum: number; maximum: number }
-export const currentSetbackParameters = (): SetbackParameters => ({ width: siteHouseEnvelope().width, depth: siteHouseEnvelope().depth, north: siteHouseEnvelope().z, wall: construction.exteriorWall, attic: elevations.DG, knee: house.knee, pitch: house.pitch, roofNormal: construction.roofNormal, ridgeAllowance: construction.ridgeCapAllowance, terrain: construction.terrain, partnerOffset: partner.z })
+export const currentSetbackParameters = (): SetbackParameters => ({ ...modelRoofSetbackInput(siteHouseEnvelope().depth), width: siteHouseEnvelope().width, north: siteHouseEnvelope().z, partnerOffset: partner.z, partnerWidth: partner.width, partnerDepth: partner.depth })
 
 export function houseSetbacks(side: 'east' | 'west', parameters = currentSetbackParameters()) {
-  const { width, depth, wall, attic, knee, pitch, roofNormal, ridgeAllowance, terrain, partnerOffset } = parameters
-  if (Object.values(parameters).some(value => !Number.isFinite(value)) || width <= 0 || depth <= 2 * wall || wall < 0 || roofNormal < 0 || ridgeAllowance < 0 || pitch < 0 || pitch >= 90) throw new Error('Invalid setback parameters')
-  const slope = Math.tan(pitch * Math.PI / 180)
-  const roofAt = (south: number) => attic + knee + (Math.min(south, depth - south) - wall) * slope + roofNormal / Math.cos(pitch * Math.PI / 180)
-  const eaves = roofAt(0), ridge = roofAt(depth / 2) + ridgeAllowance
-  const traufDepth = Math.max(3, .4 * (eaves - terrain + (ridge - eaves) * (pitch <= 70 ? 1 / 3 : 1)))
-  const gableRaw = (south: number) => .4 * (roofAt(south) + ridgeAllowance - terrain)
+  const { wall, partnerOffset, terrain } = parameters
+  const eastHouse = { width: parameters.width, depth: parameters.depth }, westHouse = { width: parameters.partnerWidth ?? parameters.width, depth: parameters.partnerDepth ?? parameters.depth }
+  const own = side === 'east' ? eastHouse : westHouse, other = side === 'east' ? westHouse : eastHouse
+  const { width, depth } = own
+  if (Object.values(parameters).some(value => value !== undefined && !Number.isFinite(value)) || eastHouse.width <= 0 || westHouse.width <= 0 || eastHouse.depth <= 2 * wall || westHouse.depth <= 2 * wall || wall < 0 || parameters.roofNormal < 0 || parameters.ridgeAllowance < 0 || parameters.pitch < 0 || parameters.pitch >= 90) throw new Error('Invalid setback parameters')
+  const { eaves, ridge, traufDepth, gableRaw } = roofSetbackProfile({ ...parameters, depth })
   const transform = ([east, south]: SetbackPoint): SetbackPoint => side === 'east' ? [east, south + (parameters.north ?? 0)] : [-east, south + (parameters.north ?? 0) + partnerOffset]
   const faces: SetbackFace[] = []
   const add = (id: string, name: string, wallPoints: SetbackPoint[], normal: SetbackPoint, depths: number[]) => {
@@ -35,10 +34,10 @@ export function houseSetbacks(side: 'east' | 'west', parameters = currentSetback
   }
   gable('gable', side === 'east' ? 'Ostgiebel' : 'Westgiebel', width, 0, depth, 1)
   const otherStart = side === 'east' ? partnerOffset : -partnerOffset
-  const sharedStart = Math.max(0, otherStart), sharedEnd = Math.min(depth, otherStart + depth)
+  const sharedStart = Math.max(0, otherStart), sharedEnd = Math.min(depth, otherStart + other.depth)
   if (sharedStart < sharedEnd) {
     gable('return-north', 'Versatz Nord', 0, 0, sharedStart, -1)
     gable('return-south', 'Versatz Süd', 0, sharedEnd, depth, -1)
   } else gable('return', 'Freier innerer Giebel', 0, 0, depth, -1)
-  return { faces, sharedWall: sharedStart < sharedEnd ? [transform([0, sharedStart]), transform([0, sharedEnd])] : [], eaves, ridge, terrain }
+  return { faces, sharedWall: sharedStart < sharedEnd ? [transform([0, sharedStart]), transform([0, sharedEnd])] : [], eaves, ridge, terrain, traufDepth }
 }

@@ -41,10 +41,10 @@ test('40 cm Kies schließt seitlich an unveränderte Schächte an und folgt den 
     }
   }
   expect(covered(-.25, .1)).toBe(true)
-  expect(covered(.25, house.depth + partner.z - .1)).toBe(true)
+  expect(covered(.25, partner.z + partner.depth - .1)).toBe(true)
   expect(covered(0, house.depth / 2)).toBe(false)
   expect(covered(house.width + .39, 5)).toBe(true)
-  expect(covered(-house.width - .39, 5)).toBe(true)
+  expect(covered(-partner.width - .39, 5)).toBe(true)
   expect(covered(house.width + .41, 5)).toBe(false)
-  expect(covered(-house.width - .41, 5)).toBe(false)
+  expect(covered(-partner.width - .41, 5)).toBe(false)
 })

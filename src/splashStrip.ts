@@ -6,7 +6,7 @@ import type { SiteRect } from './parking'
 export const splashStripWidth = .4
 export const splashStripLevel = -.29
 export const siteLightWells = [...lightWells.map(well => siteHouseRect(well)), ...lightWells.map(well => siteHouseRect(well, 'west'))]
-export const siteEntrySteps = (['east', 'west'] as const).map(side => {
+export const siteEntrySteps = (['east'] as const).map(side => {
   const wall = makeFloor('EG', side).walls.find(wall => wall.id === 'east')!
   const openings = wall.openings.filter(opening => ['entrance', 'entrance-fixed'].includes(opening.id))
   const start = wall.z + Math.min(...openings.map(opening => opening.start)) - .21

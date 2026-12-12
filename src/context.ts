@@ -1,6 +1,7 @@
 import * as SunCalc from 'suncalc'
-import { basementEnvelope, house, houseEnvelope, housePlacement } from './model'
+import { basementEnvelope, houseEnvelope, housePlacement } from './model'
 import type { Rect, WindowEdits } from './model'
+import { modelRoofSetbackInput, roofSetbackProfile } from './roofSetback'
 import type { TimberOptions } from './timberCladding'
 
 export const siteBoundary: [number, number][] = [[-10.056098883413, -1.667802356868], [10.250012281990, -4.480603334238], [13.648101413502, 20.791970540504], [-14.323750719705, 23.472546642384]]
@@ -21,11 +22,15 @@ export function boundaryDistance(point: [number, number], side: number) {
   const start = siteBoundary[side], end = siteBoundary[(side + 1) % 4], east = end[0] - start[0], south = end[1] - start[1]
   return (east * (point[1] - start[1]) - south * (point[0] - start[0])) / Math.hypot(east, south)
 }
-export const partner = { x: -house.width, z: .9, width: house.width, depth: house.depth }
+export const westHouseSize = { width: 6.7, depth: 11.5 }
+// Die Nordtraufe darf mit ihrer Abstandsfläche die schräge Nordgrenze höchstens an der Nordwestecke berühren (auf cm aufgerundet).
+export const northSetbackOffset = (width: number, traufDepth: number) => Math.ceil((Math.max(boundaryZ(-width - housePlacement.x, 0), boundaryZ(-housePlacement.x, 0)) + traufDepth - housePlacement.z) * 100 - 1e-9) / 100
+export const partner = { x: -westHouseSize.width, z: northSetbackOffset(westHouseSize.width, roofSetbackProfile(modelRoofSetbackInput(westHouseSize.depth)).traufDepth), width: westHouseSize.width, depth: westHouseSize.depth }
+// Mit side 'west' wird ein E3-Bauteil an der Kommunwand gespiegelt (Detailmodell), nicht das Volumen des Westhauses.
 export const siteHouseRect = (bounds: Rect, side: 'east' | 'west' = 'east'): Rect => ({ ...bounds, x: side === 'east' ? bounds.x + housePlacement.x : -bounds.x - bounds.width - housePlacement.x, z: bounds.z + housePlacement.z + (side === 'west' ? partner.z : 0) })
 export const siteHouseEnvelope = () => siteHouseRect(houseEnvelope())
-export const partnerEnvelope = () => siteHouseRect(houseEnvelope(), 'west')
-export const siteBasementEnvelope = (side: 'east' | 'west' = 'east') => siteHouseRect(basementEnvelope(), side)
+export const partnerEnvelope = (): Rect => ({ x: -partner.width - housePlacement.x, z: housePlacement.z + partner.z, width: partner.width, depth: partner.depth })
+export const siteBasementEnvelope = (side: 'east' | 'west' = 'east') => side === 'east' ? siteHouseRect(basementEnvelope()) : partnerEnvelope()
 export const finishes = {
   interiorDoor: [{ name: 'Eiche natur', color: '#dfd6c2' }, { name: 'Reinweiß', color: '#ffffff' }, { name: 'Gebrochenes Weiß', color: '#f2efe6' }, { name: 'Hellgrau', color: '#c4c7c4' }],
   facade: [{ name: 'Kreideweiß', color: '#fafafa' }, { name: 'Lichtgrau', color: '#d3d7d6' }, { name: 'Salbeigrau', color: '#bfc9bd' }, { name: 'Muschelweiß', color: '#eeeae0' }, { name: 'Nebelblau', color: '#bdcdd3' }, { name: 'Mineralgrün', color: '#9eaea4' }, { name: 'Steingrau', color: '#b4b4b0' }, { name: 'Kohle', color: '#666b68' }, { name: 'Cremeweiß', color: '#eee8d8' }],

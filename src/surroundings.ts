@@ -400,7 +400,8 @@ export function createSurroundings() {
     band(parking, passagePoints, groundY + .015, paving, 'garden-path')
     band(garden, approach, groundY + .015, paving, 'entrance-path')
   }
-  for (const [start, end] of [[Math.max(boundaryZ(-.225, 0), boundaryZ(.225, 0)), siteHouseEnvelope().z], [partnerEnvelope().z + partnerEnvelope().depth, Math.min(boundaryZ(-.225, 2), boundaryZ(.225, 2))]]) {
+  const eastBounds = siteHouseEnvelope(), westBounds = partnerEnvelope()
+  for (const [start, end] of [[Math.max(boundaryZ(-.225, 0), boundaryZ(.225, 0)), Math.min(eastBounds.z, westBounds.z)], [Math.max(eastBounds.z + eastBounds.depth, westBounds.z + westBounds.depth), Math.min(boundaryZ(-.225, 2), boundaryZ(.225, 2))]]) {
     const hedge = box(garden, -.225, construction.terrain, start, .45, 1.45, end - start, foliage[0]); hedge.name = 'division-hedge'
   }
   for (const side of [1, 3] as const) for (let south = 13.8; south < 20; south += 1.1) {

@@ -26,7 +26,7 @@ export const neighborItems: SiteItem[] = [
 
 export const siteItems: SiteItem[] = [
   { ...rectangle('house-east', 'Haus Ost (E3)', siteHouseEnvelope(), '#e9e7df'), details: `${metres(siteHouseEnvelope().width)} × ${metres(siteHouseEnvelope().depth)} · EG + OG + DG auf Bodenplatte ohne Keller (Entwurf E3, ca. 305 m² Ostgrundstück)` },
-  { ...rectangle('house-west', 'Nachbar-DHH West', partnerEnvelope(), '#f3f4f1'), details: `${metres(partnerEnvelope().width)} × ${metres(partnerEnvelope().depth)} · schematische Hülle an der Kommunwand, ${metres(partner.z)} nach Süden versetzt` },
+  { ...rectangle('house-west', 'Nachbar-DHH West', partnerEnvelope(), '#f3f4f1'), details: `${metres(partnerEnvelope().width)} × ${metres(partnerEnvelope().depth)} · schematische Hülle an der Kommunwand, ${metres(partner.z)} nach Süden versetzt (Abstandsfläche der Nordtraufe zur Nordgrenze)` },
   ...(['east'] as const).filter(() => terraceArea > 0).map(side => {
     const point = (east: number, south: number): [number, number] => side === 'east' ? [east, south] : [-east, south + partner.z]
     return { ...rectangle(`terrace-${side}`, 'Terrasse Ost', terraceMain, '#d7c5a6', point), points: terraceOutline.map(([east, south]) => point(east, south)), dimensionPoints: rectCorners(terraceMain).map(([east, south]) => point(east, south)), details: `5,00 m × 3,00 m Holzdeck (Bretter West–Ost) + kleiner Osttritt 0,34 m × 1,21 m · ${terraceArea.toLocaleString('de-DE', { maximumFractionDigits: 2 })} m²` }

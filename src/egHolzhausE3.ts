@@ -427,12 +427,12 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('entry-chest', 'cabinet', 2.72, .355, 3.52, .635, .79, { front: 'south' }),
       // Küchenmaschine am Wandende der Halbinsel unter dem Festfeld, nicht vor dem Drehflügel.
       ...kitchenFurniture(height, 6.84, 2.581, 5.10, kitchenWall),
-      // Essplatz längs N/S mit je 3 Stühlen West/Ost
-      itemFromBounds('dining', 'table', 5.151, 7.29, 5.95, 9.039, .75),
-      ...[7.42, 7.95, 8.48].map((zPos, index) =>
-        itemFromBounds(`dining-chair-w-${index}`, 'chair', 4.58, zPos, 5.01, zPos + .43, .8, { angle: -Math.PI / 2 }),
+      // Essplatz 180 x 90 cm längs N/S mit je 3 Stühlen West/Ost (14 cm Stuhlabstand zur Platte)
+      itemFromBounds('dining', 'table', 5.05, 7.29, 5.95, 9.09, .75),
+      ...[7.42, 7.975, 8.53].map((zPos, index) =>
+        itemFromBounds(`dining-chair-w-${index}`, 'chair', 4.48, zPos, 4.91, zPos + .43, .8, { angle: -Math.PI / 2 }),
       ),
-      ...[7.42, 7.95, 8.48].map((zPos, index) =>
+      ...[7.42, 7.975, 8.53].map((zPos, index) =>
         itemFromBounds(`dining-chair-e-${index}`, 'chair', 6.09, zPos, 6.52, zPos + .43, .8, { angle: Math.PI / 2 }),
       ),
       // L-Sofa als 2 überlappende/anschließende Module (Rücken Nord, Schenkel West, Blick Süd)

@@ -14,6 +14,7 @@ import {
   ridgeElevations,
   roofHeight,
   roofOuterElevation,
+  roofOuterElevationFor,
   roofWindows,
   roomArea,
   storeyRise,
@@ -21,7 +22,7 @@ import {
 } from './model'
 import { e3PlanAreas } from './egHolzhausE3'
 import { partnerEnvelope } from './context'
-import { outdoorHeatPump, terraceArea, terraceMain, terraceStep } from './terrace'
+import { outdoorHeatPump, terraceArea, terraceFurniture, terraceMain, terraceStep } from './terrace'
 import { editableWindow, windowDraft, windowEditError } from './windowEdits'
 import { stairWalkingLine, winderSteps } from './winderStair'
 import { buildScene } from './scene'
@@ -295,6 +296,38 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     material.dispose()
   })
 
+  it('seats the chairs evenly around the 180 x 90 cm dining table and the 160 x 80 cm terrace table', () => {
+    const { furniture } = makeFloor('EG')
+    const dining = furniture.find(item => item.id === 'dining')!
+    expect(dining.width).toBeCloseTo(.9)
+    expect(dining.depth).toBeCloseTo(1.8)
+    for (const side of ['w', 'e']) {
+      const row = furniture.filter(item => item.id.startsWith(`dining-chair-${side}-`))
+      expect(row).toHaveLength(3)
+      expect(row.reduce((sum, chair) => sum + chair.z + chair.depth / 2, 0) / row.length).toBeCloseTo(dining.z + dining.depth / 2)
+      for (const chair of row) {
+        const gap = side === 'w' ? dining.x - (chair.x + chair.width) : chair.x - (dining.x + dining.width)
+        expect(gap, chair.id).toBeGreaterThan(.08)
+        expect(gap, chair.id).toBeLessThan(.2)
+        expect(chair.z, chair.id).toBeGreaterThanOrEqual(dining.z)
+        expect(chair.z + chair.depth, chair.id).toBeLessThanOrEqual(dining.z + dining.depth)
+      }
+    }
+
+    const table = terraceFurniture.find(item => item.id === 'terrace-table')!, chairs = terraceFurniture.filter(item => item.kind === 'chair')
+    expect(table.width).toBeCloseTo(1.6)
+    expect(table.depth).toBeCloseTo(.8)
+    expect(chairs).toHaveLength(4)
+    expect(chairs.reduce((sum, chair) => sum + chair.x + chair.width / 2, 0) / chairs.length).toBeCloseTo(table.x + table.width / 2)
+    for (const chair of chairs) {
+      const gap = chair.z < table.z ? table.z - (chair.z + chair.depth) : chair.z - (table.z + table.depth)
+      expect(gap, chair.id).toBeGreaterThan(.08)
+      expect(gap, chair.id).toBeLessThan(.2)
+      expect(chair.x, chair.id).toBeGreaterThanOrEqual(table.x)
+      expect(chair.x + chair.width, chair.id).toBeLessThanOrEqual(table.x + table.width)
+    }
+  })
+
   it('leaves room to open both attic wardrobes and stand upright in front of them', () => {
     const floor = makeFloor('DG')
     for (const child of ['child1', 'child2']) {
@@ -413,7 +446,8 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     expect(shellBox.min.z).toBeCloseTo(footprint.z)
     expect(shellBox.max.z).toBeCloseTo(footprint.z + footprint.depth)
     expect(shellBox.min.y).toBeCloseTo(construction.terrain)
-    expect(shellBox.max.y).toBeCloseTo(ridgeElevations.roofSurface)
+    expect(shellBox.max.y).toBeCloseTo(roofOuterElevationFor(footprint.depth, footprint.depth / 2))
+    expect(shellBox.max.y).toBeGreaterThan(ridgeElevations.roofSurface)
     expect(model.doors.some(door => door.id.startsWith('west-'))).toBe(false)
     expect(model.group.getObjectByName('house-west')).toBeUndefined()
 

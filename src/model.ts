@@ -99,11 +99,14 @@ export function roofPanels(windows = roofWindows): Rect[] {
   return panels
 }
 export const area = (parts: Rect[]) => parts.reduce((sum, part) => sum + (part.footprint ? Math.abs(part.footprint.reduce((value, point, index, points) => { const next = points[(index + 1) % points.length]; return value + point[0] * next[1] - next[0] * point[1] }, 0)) / 2 : part.width * part.depth), 0)
-export const roofHeight = (south: number) => house.knee + Math.min(south - house.north, house.south - south) * Math.tan(house.pitch * Math.PI / 180)
+// Dachprofil für ein Haus der Tiefe `depth` mit gleichem Wand- und Dachaufbau wie E3 (First mittig, Traufen Nord und Süd)
+export const roofHeightFor = (depth: number, south: number) => house.knee + Math.min(south - house.north, depth - house.depth + house.south - south) * Math.tan(house.pitch * Math.PI / 180)
+export const roofHeight = (south: number) => roofHeightFor(house.depth, south)
 export const roofVerticalThickness = construction.roofNormal / Math.cos(house.pitch * Math.PI / 180)
 export const roofFacadeRise = roofVerticalThickness - roofEdgeDetail.thickness - roofEdgeDetail.ventilationGap
 export const roofInnerElevation = (south: number) => elevations.DG + roofHeight(south)
 export const roofOuterElevation = (south: number) => roofInnerElevation(south) + roofVerticalThickness
+export const roofOuterElevationFor = (depth: number, south: number) => elevations.DG + roofHeightFor(depth, south) + roofVerticalThickness
 export const ridgeElevations = { inside: roofInnerElevation(house.depth / 2), roofSurface: roofOuterElevation(house.depth / 2), outside: roofOuterElevation(house.depth / 2) + construction.ridgeCapAllowance }
 export const heightLine = (height: number) => house.north + (height - house.knee) / Math.tan(house.pitch * Math.PI / 180)
 export function atticLivingArea(room: Room) {

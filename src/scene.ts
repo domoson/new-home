@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { createMirrorSet } from './planarMirror'
-import { atticCeiling, atticCeilingPanels, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofHeight, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
+import { atticCeiling, atticCeilingPanels, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofHeight, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
 import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
 import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture'
@@ -906,10 +906,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const shape = new THREE.Shape(siteBoundary.map(([x, z]) => new THREE.Vector2(x, z)))
     const groundBounds = walk || showRoof ? houseEnvelope() : cellar
     const groundHoles = [siteHouseRect(groundBounds)]
-    if (westHouseView === 'detailed' || westHouseView === 'shell' && (walk || showRoof)) {
-      const hole = siteHouseRect(groundBounds, 'west')
-      groundHoles.push(hole.x + hole.width >= 0 ? { ...hole, width: hole.width - .001 } : hole)
-    }
+    const westHole = westHouseView === 'detailed' ? siteHouseRect(groundBounds, 'west') : westHouseView === 'shell' && (walk || showRoof) ? partnerEnvelope() : undefined
+    if (westHole) groundHoles.push(westHole.x + westHole.width >= 0 ? { ...westHole, width: westHole.width - .001 } : westHole)
     const wellHoles = wells.flatMap(well => {
       const padded = well.x >= house.width ? { ...well, x: well.x + .002, width: well.width - .002 } : well.z < 0 ? { ...well, depth: well.depth - .002 } : { ...well, z: well.z + .002, depth: well.depth - .002 }
       return westHouseView === 'detailed' ? [siteHouseRect(padded), siteHouseRect(padded, 'west')] : [siteHouseRect(padded)]
@@ -961,7 +959,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     if (walk || showRoof) {
       const half = bounds.depth / 2, base: [number, number] = [construction.terrain, construction.terrain]
       const finish = [plaster, mat('#eeefeb')]
-      for (const offset of [0, half]) shell.add(wedge({ ...bounds, z: bounds.z + offset, depth: half }, base, [roofOuterElevation(offset), roofOuterElevation(offset + half)], finish, walk))
+      for (const offset of [0, half]) shell.add(wedge({ ...bounds, z: bounds.z + offset, depth: half }, base, [roofOuterElevationFor(bounds.depth, offset), roofOuterElevationFor(bounds.depth, offset + half)], finish, walk))
     } else {
       // In an isolated storey the outline is enough; don't block the view into the east house.
       addBox(bounds, elevations[floorId] - .08, .08, plaster, false, false, shell)
