@@ -47,7 +47,9 @@ export function createRaffstore(blind: Raffstore, elevation: number, facade: THR
       for (let index = 0; index < count; index++) {
         const top = blind.height - index * pitch, visible = THREE.MathUtils.clamp(amount * blind.height - index * pitch, 0, pitch)
         transform.position.set(blind.width / 2, top - visible / 2, 0)
-        transform.scale.set(1, visible / pitch, 1); transform.updateMatrix(); slats.setMatrixAt(index, transform.matrix)
+        // Ganz auf 0 skalieren: nur in y auf 0 blieben sonst flache Stäbe als Striche sichtbar
+        if (visible > 0) transform.scale.set(1, visible / pitch, 1); else transform.scale.setScalar(0)
+        transform.updateMatrix(); slats.setMatrixAt(index, transform.matrix)
       }
       slats.visible = amount > 0; slats.instanceMatrix.needsUpdate = true; slats.computeBoundingBox(); slats.computeBoundingSphere()
       bottomRail.position.y = blind.height * (1 - amount) + .0125
@@ -104,7 +106,8 @@ export function createRoofShutter(id: string, width: number, length: number, sou
     for (let index = 0; index < count; index++) {
       const visible = THREE.MathUtils.clamp(amount * length - index * pitch, 0, pitch)
       transform.position.set(width / 2, direction * (length / 2 - index * pitch - visible / 2), -.09)
-      transform.scale.set(1, visible / pitch, 1); transform.updateMatrix(); slats.setMatrixAt(index, transform.matrix)
+      if (visible > 0) transform.scale.set(1, visible / pitch, 1); else transform.scale.setScalar(0)
+      transform.updateMatrix(); slats.setMatrixAt(index, transform.matrix)
     }
     slats.visible = amount > 0; slats.instanceMatrix.needsUpdate = true; slats.computeBoundingBox(); slats.computeBoundingSphere()
     rail.position.y = direction * length * (.5 - amount)

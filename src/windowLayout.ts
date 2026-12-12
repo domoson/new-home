@@ -3,6 +3,12 @@ import type { Opening } from './model'
 export const windowFrame = .07
 export const windowJoint = .08
 export const windowGap = .004
+// Französischer Balkon: VSG-Scheibe in der äußeren Laibung, seitlich in schmalen U-Profilen gehalten.
+// `windowLayout.frenchBalcony` ist die Glasoberkante über FFB; offset misst von Wandmitte nach außen.
+export const frenchBalconyHeight = 1
+export const frenchBalconyDetail = { offset: .085, glass: .017, profile: .022, profileDepth: .04, inset: .004, glassBottom: .05 }
+export const frenchBalconyTop = (opening: Opening) => opening.kind === 'window' && (opening.windowLayout?.frenchBalcony ?? 0) > opening.sill + frenchBalconyDetail.glassBottom ? opening.windowLayout!.frenchBalcony! : 0
+export const outwardSign = (wallId: string) => wallId === 'east' || wallId === 'south' ? 1 : -1
 
 export const windowMullionStart = (opening: Opening) => (opening.windowLayout?.split !== undefined ? opening.width * opening.windowLayout.split : opening.windowLayout?.ventilationSide === 'start' ? opening.windowLayout.ventilationWidth ?? opening.width / 2 : opening.width - (opening.windowLayout?.ventilationWidth ?? opening.width / 2)) - windowJoint / 2
 

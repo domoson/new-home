@@ -27,6 +27,9 @@ import { stairWalkingLine, winderSteps } from './winderStair'
 import { buildScene } from './scene'
 import { livingFurniture } from './livingFurniture'
 import { createWalker, initializePhysics } from './walk'
+import { frenchBalconyTop, windowGap, windowPanels } from './windowLayout'
+import { openingLabels } from './openingDimensions'
+import { raffstores } from './raffstore'
 
 describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
   beforeAll(() => {
@@ -149,6 +152,122 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
         }
       }
     }
+  })
+
+  it('opens the full-height OG/DG window doors behind a glass French balcony that stops the walker', async () => {
+    const frenchWindows = { OG: ['o03-study-east', 'o04-sleep-south'], DG: ['d01-child1-east', 'd02-child2-east'] } as const
+    for (const [floorId, ids] of Object.entries(frenchWindows) as [keyof typeof frenchWindows, readonly string[]][]) {
+      const floor = makeFloor(floorId)
+      for (const id of ids) {
+        const opening = floor.walls.flatMap(wall => wall.openings).find(entry => entry.id === id)!
+        const panels = windowPanels(opening)
+        expect(opening.windowLayout?.lowerFixed, id).toBeUndefined()
+        expect(panels, id).toHaveLength(1)
+        expect(panels[0].fixed, id).toBe(false)
+        expect(panels[0].height, id).toBeCloseTo(opening.height - 2 * .07)
+        expect(frenchBalconyTop(opening), id).toBeGreaterThanOrEqual(.9)
+        expect(openingLabels(floor).find(label => label.id === id), id).toMatchObject({ title: 'Fenstertür', execution: ['1 Öffnungsflügel', 'Franz. Balkon Glas (OK 100 cm)', 'BRH 0 cm'] })
+        // Der bodentiefe Flügel schwenkt 90° nach innen: Viertelkreis um das Band muss frei von Möbeln sein.
+        const wall = floor.walls.find(entry => entry.openings.includes(opening))!
+        const sash = panels[0].width - 2 * windowGap, hingeAlong = opening.start + panels[0].start + windowGap + (panels[0].hinge === 'end' ? sash : 0)
+        const closed = panels[0].hinge === 'end' ? -1 : 1, inward = wall.id === 'south' ? -1 : 1
+        const pivot = wall.axis === 'z' ? [wall.x + wall.width / 2, wall.z + hingeAlong] : [wall.x + hingeAlong, wall.z + wall.depth / 2]
+        for (let radius = .05; radius <= sash; radius += .02) for (let angle = 0; angle <= 90; angle += 2) {
+          const along = closed * radius * Math.cos(angle * Math.PI / 180), across = radius * Math.sin(angle * Math.PI / 180)
+          const [x, z] = wall.axis === 'z' ? [pivot[0] - across, pivot[1] + along] : [pivot[0] + along, pivot[1] + inward * across]
+          const blocking = floor.furniture.find(item => (item.bottom ?? 0) < opening.height && x > item.x && x < item.x + item.width && z > item.z && z < item.z + item.depth)
+          expect(blocking?.id, `${id} sash sweep at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeUndefined()
+        }
+      }
+    }
+
+    await initializePhysics()
+    const model = buildScene('OG', true, true, false)
+    model.group.updateMatrixWorld(true)
+    const og = makeFloor('OG'), east = og.walls.find(wall => wall.id === 'east')!, study = east.openings.find(opening => opening.id === 'o03-study-east')!
+    const axisX = east.x + east.width / 2 + housePlacement.x, centerZ = east.z + study.start + study.width / 2 + housePlacement.z
+    for (const [floorId, ids] of Object.entries(frenchWindows)) for (const id of ids) {
+      const pane = model.group.getObjectByName(`${floorId}-${id}-french-balcony`)!
+      expect(pane, id).toBeTruthy()
+      expect(pane.userData.windowEdit).toBe(`${floorId}-${id}`)
+      expect(new THREE.Box3().setFromObject(pane).max.y, id).toBeCloseTo(elevations[floorId as 'OG' | 'DG'] + 1)
+    }
+    const paneBox = new THREE.Box3().setFromObject(model.group.getObjectByName('OG-o03-study-east-french-balcony')!)
+    expect(paneBox.min.x).toBeGreaterThan(axisX + .06)
+    expect(paneBox.max.x).toBeLessThan(axisX + construction.exteriorWall / 2 - .05)
+    expect(paneBox.max.z - paneBox.min.z).toBeGreaterThan(study.width - .03)
+
+    const camera = new THREE.PerspectiveCamera(65, 16 / 9, .05, 250)
+    const walker = createWalker(model, camera, new THREE.Vector3(axisX - 2.4, og.elevation, centerZ))
+    try {
+      expect(walker.setOpening('OG-o03-study-east', 1)).toBe(true)
+      walker.teleport(new THREE.Vector3(axisX - 1.2, og.elevation, centerZ))
+      walker.keys.add('KeyW')
+      for (let frame = 0; frame < 120; frame++) {
+        camera.lookAt(axisX + 5, camera.position.y, centerZ)
+        camera.updateMatrixWorld(true)
+        walker.tick()
+      }
+      walker.keys.clear()
+      expect(walker.position().x).toBeGreaterThan(axisX - .3)
+      expect(walker.position().x).toBeLessThan(paneBox.min.x - .2)
+      expect(walker.position().y).toBeLessThan(og.elevation + 1.05)
+    } finally {
+      walker.dispose()
+      model.dispose()
+    }
+  })
+
+  it('lowers roller shutters, EG-south raffstores and both skylight rollers with the scene slider', () => {
+    const expected = {
+      EG: ['e04-kitchen:roller', 'e05-living-fixed:roller', 'e02-wc:roller', 'e03-hall-fixed:roller', 'e06w-living-south:raffstore', 'e06-terrace:raffstore'],
+      OG: ['o03-study-east:roller', 'o01-hwr:roller', 'o02-bath:roller', 'o04-sleep-south:roller', 'o05-study-south:roller'],
+      DG: ['d01-child1-east:roller', 'd02-child2-east:roller'],
+    } as const
+    const all: { floorId: 'EG' | 'OG' | 'DG'; blind: ReturnType<typeof raffstores>[number] }[] = []
+    for (const [floorId, ids] of Object.entries(expected) as [keyof typeof expected, readonly string[]][]) {
+      const floor = makeFloor(floorId), blinds = raffstores(floor)
+      expect(blinds.map(blind => `${blind.id.slice(3)}:${blind.kind}`), floorId).toEqual(ids)
+      for (const blind of blinds) {
+        all.push({ floorId, blind })
+        expect(blind.box.bottom, blind.id).toBeCloseTo(blind.sill + blind.height)
+        expect(blind.box.bottom + blind.box.height, blind.id).toBeLessThanOrEqual(floor.height)
+        const clash = floor.walls.flatMap(wall => wallSolids(wall, floor.height)).find(solid =>
+          Math.min(solid.x + solid.width, blind.box.x + blind.box.width) - Math.max(solid.x, blind.box.x) > 1e-5
+          && Math.min(solid.z + solid.depth, blind.box.z + blind.box.depth) - Math.max(solid.z, blind.box.z) > 1e-5
+          && Math.min(solid.bottom + solid.height, blind.box.bottom + blind.box.height) - Math.max(solid.bottom, blind.box.bottom) > 1e-5)
+        expect(clash, `${blind.id} box recess`).toBeUndefined()
+      }
+    }
+
+    const model = buildScene('OG', false, true, false)
+    try {
+      const railBottom = (id: string) => new THREE.Box3().setFromObject(model.group.getObjectByName(`${id}-raffstore-bottom-rail`)!).min.y
+      for (const extension of [0, .5, 1]) {
+        model.setRaffstores(extension, 45)
+        for (const { floorId, blind } of all) {
+          const group = model.group.getObjectByName(`${blind.id}-raffstore`)!
+          expect(group.userData.extension, blind.id).toBe(extension)
+          const top = elevations[floorId] + blind.sill + blind.height
+          expect(railBottom(blind.id), `${blind.id} at ${extension}`).toBeCloseTo(top - extension * blind.height + (blind.kind === 'raffstore' ? .006 * (1 - extension) : 0), 2)
+        }
+        for (const skylight of roofWindows) expect(model.group.getObjectByName(`${skylight.id}-roller`)!.userData.extension, skylight.id).toBe(extension)
+      }
+      // Halb geschlossen: aufgewickelte Lamellen dürfen nicht als flache Striche vor dem Glas bleiben.
+      model.setRaffstores(.5, 0)
+      const slats = model.group.getObjectByName('OG-o04-sleep-south-roller-slats') as THREE.InstancedMesh, matrix = new THREE.Matrix4()
+      const o04 = all.find(entry => entry.blind.id === 'OG-o04-sleep-south')!.blind, pitch = o04.height / slats.count
+      for (let index = 0; index < slats.count; index++) if (index * pitch > o04.height / 2 + 1e-6) {
+        slats.getMatrixAt(index, matrix)
+        expect(matrix.elements[0], `rolled-up slat ${index}`).toBe(0)
+      }
+      model.setRaffstores(1, 45)
+      expect(model.toggleOpening('DG-north-skylight')).toBe(false)
+      model.setRaffstores(0, 0)
+      expect(model.toggleOpening('DG-north-skylight')).toBe(true)
+      model.setRaffstores(.3, 0)
+      expect(model.doors.find(door => door.id === 'DG-north-skylight')!.amount).toBe(0)
+    } finally { model.dispose() }
   })
 
   it('keeps the rounded and rotated living furniture within its measured footprint', () => {

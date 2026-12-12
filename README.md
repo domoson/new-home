@@ -68,6 +68,27 @@ mit 4-fachem Multisampling berechnet, maximal 2048 px. Spiegel in Spiegeln
 werden nicht berechnet. Ein Spiegel ist nur aktiv, wenn er hoechstens 12 m
 entfernt ist und keine Wand, Decke oder geschlossene Tuer die Sicht verdeckt.
 
+Die vier bodentiefen Fenster in OG und DG (O03 Buero Ost, O04 Schlafen Sued,
+D01/D02 Kinder Ost) haben kein festes Unterlicht mehr, sondern je einen
+durchgehenden Drehfluegel ueber die volle Hoehe. Absturzsicherung ist ein
+Franzoesischer Balkon aus Glas ohne Handlauf (VSG, im Modell 17 mm) aussen in der
+Laibung, 8,5 cm vor der Fensterachse, zwischen zwei schmalen U-Profilen an den
+Laibungsseiten; Glasoberkante 1,00 m ueber FFB, Unterkante 5 cm ueber FFB. Im
+Rundgang ist das Glas auch bei offenem Fluegel ein Hindernis. Moebel stehen
+ausserhalb des 90-Grad-Schwenkbereichs: Schreibtisch im Buero suedlich neben O03,
+D01 jetzt mit Band Nord, Schreibtisch Kind 1 60 cm tief an der Suedwand.
+Statik, Glasaufbau und Befestigung muss der Hersteller nachweisen.
+
+Sonnenschutz im Entwurf E3: Alle Fenster der Nord-, Ost- und Suedwand haben
+einen Rollladen, ausgenommen das Festfeld neben der Haustuer. Davon abweichend
+haben das Suedfenster Wohnen (E06w) und das Terrassenelement (E06) Raffstores
+mit kippbaren Lamellen. Die beiden Dachfenster haben je einen Aussenrollladen.
+Die Kaesten sitzen als einfache, verputzte 24-cm-Aussparung ueber dem
+Fenstersturz in der Aussenwand. Gesteuert wird alles ueber **Szene >
+Sonnenschutz**: Der erste Regler senkt den Behang ab, der zweite stellt den
+Lamellenwinkel der Raffstores ein. Sobald der Behang abgesenkt ist, schliessen
+die Dachfenster und lassen sich erst wieder oeffnen, wenn er ganz oben ist.
+
 Im DG steht je ein zweitueriger Kleiderschrank auf Holzfuessen an der
 Westwand: 80 x 55 x 152 cm in Kind 1, 100 x 55 x 160 cm in Kind 2
 (Breite x Tiefe x Hoehe). Beide oeffnen zur Zimmermitte. Ueber einem
@@ -149,7 +170,9 @@ auf seiner Wand. Eine Vorschau folgt dem Ziehen; erst beim Loslassen wird die
 Geometrie uebernommen. Abbrechen einer Zeigergeste verwirft die Vorschau.
 
 Ein oder zwei Felder, Teilungsverhaeltnis, Festverglasung oder Drehfluegel mit
-linkem/rechtem Band sowie ein festes Unterlicht sind variierbar. Vorschau und
+linkem/rechtem Band, ein festes Unterlicht sowie ein Franzoesischer Balkon aus
+Glas mit Oberkante ueber FFB (mindestens 30 cm ueber Bruestung, hoechstens
+Fensteroberkante) sind variierbar. Vorschau und
 Links-/Rechtsangaben beziehen sich auf die Innenansicht. Fluegel koennen im Panel
 probeweise geoeffnet werden; eine Kippstellung wird nicht simuliert.
 Zuruecksetzen stellt dieses Fenster auf den aktuellen Grundentwurf zurueck.

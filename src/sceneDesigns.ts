@@ -52,7 +52,7 @@ function readWindows(value: unknown, side: 'east' | 'west'): WindowEdits {
     if (!Number.isInteger(columns) || !Array.isArray(layout.fields) || layout.fields.length !== columns) throw new Error('Ungültige Fensteraufteilung.')
     const result: WindowEdit = {
       start: number(edit.start, 0, 20), width: number(edit.width, .3, 10), height: number(edit.height, .3, 4), sill: number(edit.sill, 0, 4),
-      windowLayout: { columns: columns as 1 | 2, split: number(layout.split ?? .5, .05, .95), lowerFixed: number(layout.lowerFixed ?? 0, 0, 4), fields: layout.fields.map(value => { const field = record(value); return { fixed: boolean(field.fixed), hinge: choice(field.hinge, ['start', 'end']) } }) },
+      windowLayout: { columns: columns as 1 | 2, split: number(layout.split ?? .5, .05, .95), lowerFixed: number(layout.lowerFixed ?? 0, 0, 4), frenchBalcony: number(layout.frenchBalcony ?? 0, 0, 4), fields: layout.fields.map(value => { const field = record(value); return { fixed: boolean(field.fixed), hinge: choice(field.hinge, ['start', 'end']) } }) },
     }
     return [key, result]
   }))

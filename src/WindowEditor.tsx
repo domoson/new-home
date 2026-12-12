@@ -5,6 +5,7 @@ import { floorIds, makeFloor } from './model'
 import type { FloorId, WindowEdit } from './model'
 import type { SceneSettings } from './context'
 import { editableWindow, windowDraft } from './windowEdits'
+import { frenchBalconyHeight } from './windowLayout'
 
 export type WindowTarget = { house: 'east' | 'west'; floor: FloorId; id: string }
 
@@ -62,6 +63,7 @@ export default function WindowEditor({ panelRef, target, settings, floors, error
     {selected && draft && layout && target && <>
       <div className="window-diagram" role="img" aria-label="Fensteraufteilung, Innenansicht" style={{ aspectRatio: `${Math.max(.7, Math.min(3, draft.width / draft.height))}`, gridTemplateColumns: fields.length === 2 ? `${reverse ? 1 - layout.split! : layout.split!}fr ${reverse ? layout.split! : 1 - layout.split!}fr` : '1fr' }}>
         {fields.map(field => <div key={field.index} className="window-diagram-column" style={{ gridTemplateRows: layout.lowerFixed ? `${draft.height - layout.lowerFixed}fr ${layout.lowerFixed}fr` : '1fr' }}><div className="window-diagram-pane">{!field.fixed && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={(field.hinge === 'end') !== reverse ? 'M100 0 L0 50 L100 100' : 'M0 0 L100 50 L0 100'} /></svg>}<span>{field.fixed ? 'Fest' : 'Dreh'}</span></div>{!!layout.lowerFixed && <div className="window-diagram-pane"><span>Fest</span></div>}</div>)}
+        {!!layout.frenchBalcony && layout.frenchBalcony > draft.sill && <div className="window-diagram-balcony" title="Französischer Balkon (Glas)" style={{ height: `${Math.min(100, (layout.frenchBalcony - draft.sill) / draft.height * 100)}%` }} />}
       </div>
       <div className="window-dimensions">
         <Dimension label="Breite (cm)" value={draft.width} onCommit={width => change({ width })} />
@@ -74,6 +76,8 @@ export default function WindowEditor({ panelRef, target, settings, floors, error
       {fields.map((field, index) => <label className="window-field" key={field.index}>{fields.length === 1 ? 'Feld' : index === 0 ? 'Links' : 'Rechts'}<select aria-label={`Fensterfeld ${index + 1}`} value={field.fixed ? 'fixed' : (field.hinge === 'end') !== reverse ? 'right' : 'left'} onChange={event => change({ windowLayout: { ...layout, fields: layout.fields!.map((current, position) => position === field.index ? { fixed: event.target.value === 'fixed', hinge: (event.target.value === 'right') !== reverse ? 'end' : 'start' } : current) } })}><option value="fixed">Festverglasung</option><option value="left">Drehflügel · Band links</option><option value="right">Drehflügel · Band rechts</option></select><button className="icon-button" disabled={field.fixed} title="Flügel öffnen / schließen" aria-label={`Fensterflügel ${index + 1} öffnen oder schließen`} onClick={() => onToggle(`${side === 'west' ? 'west-' : ''}${target.id}${field.index ? '-secondary' : ''}`)}><DoorOpen size={16} /></button></label>)}
       <label className="check-setting"><input type="checkbox" checked={!!layout.lowerFixed} onChange={event => change({ windowLayout: { ...layout, lowerFixed: event.target.checked ? Math.min(.9, draft.height / 3) : 0 } })} />Festes Unterlicht</label>
       {!!layout.lowerFixed && <Dimension label="Unterlicht ab Rahmenunterkante (cm)" value={layout.lowerFixed} onCommit={lowerFixed => change({ windowLayout: { ...layout, lowerFixed } })} />}
+      <label className="check-setting"><input type="checkbox" checked={!!layout.frenchBalcony} onChange={event => change({ windowLayout: { ...layout, frenchBalcony: event.target.checked ? Math.min(Math.max(frenchBalconyHeight, draft.sill + .3), draft.sill + draft.height) : 0 } })} />Französischer Balkon (Glas)</label>
+      {!!layout.frenchBalcony && <Dimension label="Glasoberkante über FFB (cm)" value={layout.frenchBalcony} onCommit={frenchBalcony => change({ windowLayout: { ...layout, frenchBalcony } })} />}
       <button className="window-reset" disabled={!appearance.windows?.[target.id]} onClick={() => onReset(target)}><RotateCcw size={15} />Fenster zurücksetzen</button>
     </>}
     {error && <p className="scene-design-error" role="alert">{error}</p>}

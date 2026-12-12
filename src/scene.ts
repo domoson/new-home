@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { createMirrorSet } from './planarMirror'
 import { atticCeiling, atticCeilingPanels, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofHeight, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
-import { windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
+import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
 import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture'
 import { sanitaryFurniture } from './sanitaryFurniture'
@@ -19,7 +19,7 @@ import { createFacadeMaterial } from './facade'
 import { createTimberCladding } from './timberCladding'
 import type { TimberOptions } from './timberCladding'
 import { raffstores } from './raffstore'
-import { createRaffstore } from './raffstoreScene'
+import { createRaffstore, createRoofShutter } from './raffstoreScene'
 import { flatGeometry } from './geometry'
 import { createSummerLawnTexture, createSurroundings } from './surroundings'
 
@@ -109,6 +109,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   roofCourseMaterial.color.copy(roofMaterial.color).multiplyScalar(.72)
   const groundMaterial = mat('#ffffff', 1); groundMaterial.side = THREE.DoubleSide
   const glass = new THREE.MeshStandardMaterial({ color: '#bddadc', roughness: .15, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide }); materials.push(glass)
+  const balconyGlass = new THREE.MeshStandardMaterial({ color: '#d6e8e4', roughness: .04, metalness: .1, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide })
+  const balconyGlassEdge = new THREE.MeshStandardMaterial({ color: '#8cb8aa', roughness: .2, transparent: true, opacity: .8, depthWrite: false })
+  materials.push(balconyGlass, balconyGlassEdge)
   const addBox = (bounds: Rect, bottom: number, height: number, material: THREE.Material | THREE.Material[], collide = true, round = false, parent: THREE.Object3D = group) => {
     const size = new THREE.Vector3(bounds.width, height, bounds.depth)
     const geometry = round ? new RoundedBoxGeometry(size.x, size.y, size.z, 2, Math.min(.035, size.x / 6, size.y / 6, size.z / 6)) : new THREE.BoxGeometry(size.x, size.y, size.z)
@@ -665,6 +668,24 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             } as Record<string, string>)[opening.id] ?? opening.id
             doors.push({ id: leafId, label: `${id} · Fenster ${name}${columns === 2 ? ` · Flügel ${panel.column + 1}` : ''}`, kind: 'window', pivot, closedAngle: pivot.rotation.y, direction, amount: 0, open: false, size: new THREE.Vector3(width, height, .06), center: new THREE.Vector3(width / 2, height / 2, 0), position: pivot.position.clone(), object: mesh, sliding: false })
           }
+          const balconyTop = frenchBalconyTop(opening)
+          if (balconyTop) {
+            // Französischer Balkon: rahmenlose VSG-Scheibe außen in der Laibung, nur seitlich in schlanken U-Profilen; kollidiert, damit der offene Flügel absturzsicher bleibt.
+            const { offset, glass: paneDepth, profile, profileDepth, inset, glassBottom } = frenchBalconyDetail
+            const outward = outwardSign(wall.id)
+            const guardBox = (start: number, width: number, depth: number, bottom: number, height: number, material: THREE.Material | THREE.Material[], collide: boolean) => {
+              const across = (wall.axis === 'x' ? south : east) + outward * offset - depth / 2
+              const mesh = addBox(wall.axis === 'x' ? rect(east + start, across, width, depth) : rect(across, south + start, depth, width), base + bottom, height, material, collide)
+              mesh.userData.windowEdit = `${id}-${opening.id}`
+              return mesh
+            }
+            const paneFaces = Array.from({ length: 6 }, (_, face) => (wall.axis === 'x' ? face < 4 : face > 1) ? balconyGlassEdge : balconyGlass)
+            const pane = guardBox(inset + profile / 2, glazing.width - 2 * inset - profile, paneDepth, opening.sill + glassBottom, balconyTop - opening.sill - glassBottom, paneFaces, true)
+            pane.name = `${id}-${opening.id}-french-balcony`
+            pane.castShadow = false
+            pane.userData.glazing = true
+            for (const start of [inset, glazing.width - inset - profile]) guardBox(start, profile, profileDepth, opening.sill + .01, balconyTop + .004 - opening.sill - .01, frameMaterial, false).name = `${id}-${opening.id}-french-balcony-profile`
+          }
         } else {
           const reverseHinge = opening.hinge === 'end'
           const jamb = opening.frame ?? 0, leafWidth = opening.width - 2 * jamb, leafBottom = opening.glazed ? .015 : 0, leafThickness = opening.glazed ? .008 : .036
@@ -828,6 +849,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       for (const edge of [.05, skylight.width - .1]) addBox(rect(edge, -.025, .05, .05), leafBottom, leafLength, frameMaterial, false, false, pivot)
       for (const bottom of [leafBottom, leafBottom + leafLength - .05]) addBox(rect(.1, -.025, skylight.width - .2, .05), bottom, .05, frameMaterial, false, false, pivot)
       doors.push({ id: skylight.id, label: `DG · ${skylight.name} · Klapp-/Schwingfenster`, kind: 'window', pivot, closedAngle: 0, closedPitch: pitch, direction: southSlope ? -1 : 1, amount: 0, open: false, size: new THREE.Vector3(leafWidth, leafLength, .05), center: mesh.position.clone(), position: pivot.position.clone(), object: mesh, sliding: false })
+      const shutter = createRoofShutter(skylight.id, skylight.width, length, southSlope, frameMaterial)
+      shutter.group.position.copy(pivot.position); shutter.group.rotation.x = pitch
+      blinds.push(shutter); group.add(shutter.group)
     }
   }
   if (walk || showRoof || floorId === 'EG') {

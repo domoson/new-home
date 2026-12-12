@@ -12,6 +12,7 @@ export function windowDraft(opening: Opening): WindowEdit {
     windowLayout: {
       columns, split: columns === 2 ? (windowMullionStart(opening) + windowJoint / 2) / opening.width : .5,
       lowerFixed: opening.windowLayout?.lowerFixed ?? 0,
+      frenchBalcony: opening.windowLayout?.frenchBalcony ?? 0,
       fields: Array.from({ length: columns }, (_, column) => {
         const panel = panels.find(panel => panel.column === column)!
         return { fixed: panel.fixed, hinge: panel.hinge }
@@ -22,10 +23,12 @@ export function windowDraft(opening: Opening): WindowEdit {
 
 export function dragWindow(opening: Opening, kind: 'from' | 'to' | 'bottom' | 'top' | 'move', along: number, height: number): WindowEdit {
   const draft = windowDraft(opening), horizontal = Math.round(along * 100) / 100, vertical = Math.round(height * 100) / 100
-  if (kind === 'move') return { ...draft, start: draft.start + horizontal, sill: draft.sill + vertical }
+  // Die Glasbrüstung bleibt beim Verschieben der Unterkante in gleicher Höhe über der Brüstung.
+  const raised = draft.windowLayout.frenchBalcony ? { ...draft, windowLayout: { ...draft.windowLayout, frenchBalcony: draft.windowLayout.frenchBalcony + vertical } } : draft
+  if (kind === 'move') return { ...raised, start: draft.start + horizontal, sill: draft.sill + vertical }
   if (kind === 'from') return { ...draft, start: draft.start + horizontal, width: draft.width - horizontal }
   if (kind === 'to') return { ...draft, width: draft.width + horizontal }
-  if (kind === 'bottom') return { ...draft, sill: draft.sill + vertical, height: draft.height - vertical }
+  if (kind === 'bottom') return { ...raised, sill: draft.sill + vertical, height: draft.height - vertical }
   return { ...draft, height: draft.height + vertical }
 }
 
@@ -43,6 +46,8 @@ export function windowEditError(floor: Floor, wall: Wall, opening: Opening): str
   if (overlap) return 'Das Fenster überschneidet sich mit einer anderen Öffnung.'
   const lower = opening.windowLayout?.lowerFixed ?? 0
   if (!Number.isFinite(lower) || lower < 0 || lower > 0 && (lower < .2 || lower > opening.height - .25)) return 'Das Unterlicht benötigt mindestens 20 cm, das obere Feld mindestens 25 cm.'
+  const balcony = opening.windowLayout?.frenchBalcony ?? 0
+  if (!Number.isFinite(balcony) || balcony < 0 || balcony > 0 && (balcony < opening.sill + .3 || balcony > opening.sill + opening.height + 1e-6)) return 'Die Glasbrüstung muss mindestens 30 cm über der Brüstung und höchstens auf Höhe der Fensteroberkante enden.'
   if (windowPanels(opening).some(panel => !Number.isFinite(panel.width) || panel.width < .18 || panel.height < .15)) return 'Die Aufteilung erzeugt ein zu schmales oder zu niedriges Feld.'
   const along = wall.axis === 'x' ? wall.x : wall.z
   const partition = floor.walls.find(other => !['east', 'west', 'north', 'south'].includes(other.id) && other.axis !== wall.axis && (other.height ?? floor.height) > opening.sill && (
@@ -67,9 +72,7 @@ export function applyWindowEdits(floor: Floor, edits: WindowEdits): Floor {
     const error = windowEditError(floor, wall, opening)
     if (error) throw new Error(`${floor.id}: ${error}`)
   }
-  if (changed.length) {
-    const recesses = raffstores(floor).map(blind => blind.box)
-    for (const wall of floor.walls.filter(wall => ['east', 'west', 'north', 'south'].includes(wall.id))) wall.recesses = recesses
-  }
+  const recesses = raffstores(floor).map(blind => blind.box)
+  for (const wall of floor.walls.filter(wall => ['east', 'west', 'north', 'south'].includes(wall.id))) wall.recesses = recesses
   return floor
 }

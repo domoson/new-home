@@ -1,6 +1,7 @@
 import type { Floor, FloorId, Furniture, Opening, Rect, Room, Wall } from './model'
 import { standardDoor } from './model'
 import { kitchenFurniture } from './kitchenLayout'
+import { frenchBalconyHeight } from './windowLayout'
 
 const box = (xmin: number, zmin: number, xmax: number, zmax: number): Rect => ({
   x: xmin,
@@ -214,7 +215,7 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
     ]
     : id === 'OG'
       ? [
-        // O03: Büro/Gast 1.22 x 2.22, Riegel z=4.10 (0.91 über FFB), unten FIX, oben Drehflügel Band S
+        // O03: Büro/Gast 1.22 x 2.22, durchgehender Drehflügel Band S, Französischer Balkon aus Glas in der Laibung
         {
           id: 'o03-study-east',
           kind: 'window',
@@ -224,13 +225,13 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
           height: 2.22,
           windowLayout: {
             columns: 1,
-            lowerFixed: .91,
+            frenchBalcony: frenchBalconyHeight,
             fields: [{ fixed: false, hinge: 'end' }],
           },
         },
       ]
       : [
-        // D01: Kind 1 Giebelfenster 1.219 x 2.22, unten FIX (0.91), oben Drehflügel Band S
+        // D01: Kind 1 Giebelfenster 1.219 x 2.22, durchgehender Drehflügel Band N (schwenkt vom Schreibtisch weg), Französischer Balkon aus Glas
         {
           id: 'd01-child1-east',
           kind: 'window',
@@ -240,11 +241,11 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
           height: 2.22,
           windowLayout: {
             columns: 1,
-            lowerFixed: .91,
-            fields: [{ fixed: false, hinge: 'end' }],
+            frenchBalcony: frenchBalconyHeight,
+            fields: [{ fixed: false, hinge: 'start' }],
           },
         },
-        // D02: Kind 2 Giebelfenster 1.219 x 2.22, unten FIX (0.91), oben Drehflügel Band N
+        // D02: Kind 2 Giebelfenster 1.219 x 2.22, durchgehender Drehflügel Band N, Französischer Balkon aus Glas
         {
           id: 'd02-child2-east',
           kind: 'window',
@@ -254,7 +255,7 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
           height: 2.22,
           windowLayout: {
             columns: 1,
-            lowerFixed: .91,
+            frenchBalcony: frenchBalconyHeight,
             fields: [{ fixed: false, hinge: 'start' }],
           },
         },
@@ -293,7 +294,7 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
     ]
     : id === 'OG'
       ? [
-        // O04: Schlafen 1.22 x 2.22, unten FIX (0.91), oben Drehflügel Band W
+        // O04: Schlafen 1.22 x 2.22, durchgehender Drehflügel Band W, Französischer Balkon aus Glas in der Laibung
         {
           id: 'o04-sleep-south',
           kind: 'window',
@@ -303,7 +304,7 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
           height: 2.22,
           windowLayout: {
             columns: 1,
-            lowerFixed: .91,
+            frenchBalcony: frenchBalconyHeight,
             fields: [{ fixed: false, hinge: 'start' }],
           },
         },
@@ -530,7 +531,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         [box(.347, 6.29, 4.058, 10.239)],
         [2.65, 8.2],
         '#e7ecd9',
-        'Elternschlafzimmer im Südwesten (14,66 m² laut E3-Plan) mit Doppelbett an der Kommunwand, durchgehendem 3,95 m Kleiderschrank an der Ostwand und bodentiefer Fenstertür 122 × 222 cm mit festem Unterlicht.',
+        'Elternschlafzimmer im Südwesten (14,66 m² laut E3-Plan) mit Doppelbett an der Kommunwand, durchgehendem 3,95 m Kleiderschrank an der Ostwand und bodentiefer Fenstertür 122 × 222 cm als durchgehender Drehflügel mit Französischem Balkon aus Glas (OK 100 cm).',
       ),
       roomSpec(
         'office',
@@ -539,9 +540,9 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
           box(3.788, 4.991, 6.85, 6.075),
           box(4.213, 6.075, 6.85, 10.239),
         ],
-        [5.45, 7.4],
+        [5.3, 6.7],
         '#e7ecd9',
-        'Großes Arbeits- und Gästezimmer im Südosten (14,31 m² laut E3-Plan) mit Schreibtisch am bodentiefen Ostfenster 122 × 222 cm (festes Unterlicht), Südfenster 182 × 132 cm, Gästeschlafsofa und Sideboard.',
+        'Großes Arbeits- und Gästezimmer im Südosten (14,31 m² laut E3-Plan) mit Schreibtisch neben der bodentiefen Ostfenstertür 122 × 222 cm (durchgehender Drehflügel, Französischer Balkon aus Glas), Südfenster 182 × 132 cm, Gästeschlafsofa und Sideboard.',
       ),
     ]
 
@@ -554,9 +555,10 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       // Büro / Gast (inkl. Westwand-Schrank, Pflanze und TV gemäß Blatt 3)
       itemFromBounds('study-storage', 'cabinet', 5.451, 5.001, 6.84, 5.39, 2.15, { front: 'south' }),
       itemFromBounds('study-west-cabinet', 'cabinet', 4.223, 6.3, 4.623, 7.9, 2.15, { front: 'east' }),
-      itemFromBounds('study-desk', 'desk', 6.05, 5.39, 6.84, 7.19, .75, { angle: -Math.PI / 2 }),
-      itemFromBounds('study-chair', 'chair', 5.48, 6.05, 5.96, 6.53, .82, { angle: -Math.PI / 2 }),
-      itemFromBounds('study-plant', 'plant', 6.28, 7.75, 6.78, 8.25, 1.25),
+      // Schreibtisch südlich neben der Fenstertür O03, damit der bodentiefe Drehflügel frei aufschwenkt; Pflanze in der Nordecke vor dem Schrank
+      itemFromBounds('study-desk', 'desk', 6.05, 7.1, 6.84, 8.43, .75, { angle: -Math.PI / 2 }),
+      itemFromBounds('study-chair', 'chair', 5.48, 7.525, 5.96, 8.005, .82, { angle: -Math.PI / 2 }),
+      itemFromBounds('study-plant', 'plant', 6.36, 5.4, 6.8, 5.84, 1.25),
       itemFromBounds('guest-sofa', 'sofa', 4.284, 8.269, 4.934, 9.968, .8, { angle: -Math.PI / 2 }),
       itemFromBounds('study-sideboard', 'cabinet', 6.48, 8.459, 6.84, 9.669, .55, { front: 'west' }),
       itemFromBounds('study-tv', 'tv', 6.62, 8.66, 6.7, 9.46, 1.35, { angle: Math.PI }),
@@ -607,7 +609,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       ],
       [4.75, 3.45],
       '#e7ecd9',
-      'Nördliches Kinderzimmer im Dachgeschoss (18,04 m² Bodenfläche, 14,16 m² Wohnfläche nach WoFlV laut E3-Plan) mit bodentiefem Ostgiebelfenster 122 × 222 cm (festes Unterlicht) und großem Dachflächenfenster 94 × 140 cm. Im Nordwesten über dem OG-HWR ist optional ein späteres Reserve-Bad gestrichelt vorgesehen.',
+      'Nördliches Kinderzimmer im Dachgeschoss (18,04 m² Bodenfläche, 14,16 m² Wohnfläche nach WoFlV laut E3-Plan) mit bodentiefer Ostgiebel-Fenstertür 122 × 222 cm (durchgehender Drehflügel, Französischer Balkon aus Glas) und großem Dachflächenfenster 94 × 140 cm. Im Nordwesten über dem OG-HWR ist optional ein späteres Reserve-Bad gestrichelt vorgesehen.',
     ),
     roomSpec(
       'hall',
@@ -629,7 +631,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       ],
       [3.15, 7.35],
       '#e7ecd9',
-      'Südliches Kinderzimmer im Dachgeschoss (19,94 m² Bodenfläche, 16,07 m² Wohnfläche nach WoFlV laut E3-Plan) mit bodentiefem Ostgiebelfenster 122 × 222 cm (festes Unterlicht) und Dachflächenfenster 94 × 140 cm.',
+      'Südliches Kinderzimmer im Dachgeschoss (19,94 m² Bodenfläche, 16,07 m² Wohnfläche nach WoFlV laut E3-Plan) mit bodentiefer Ostgiebel-Fenstertür 122 × 222 cm (durchgehender Drehflügel, Französischer Balkon aus Glas) und Dachflächenfenster 94 × 140 cm.',
     ),
   ]
 
@@ -637,15 +639,16 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
     // Kind 1 (Nord)
     itemFromBounds('child1-bed', 'bed', 5.08, 1.71, 6.84, 2.61, .52, { angle: Math.PI / 2 }),
     itemFromBounds('child1-nightstand', 'cabinet', 6.4, 2.62, 6.84, 3.04, .48, { front: 'west' }),
-    itemFromBounds('child1-desk', 'desk', 5.25, 4.486, 6.84, 5.275, .75, { angle: Math.PI }),
-    itemFromBounds('child1-chair', 'chair', 5.8, 3.9, 6.28, 4.38, .82),
+    // Schreibtisch 60 cm tief an der Südwand und Stuhl am Westende: der Drehflügel D01 (Band N) schwenkt frei bis 90°
+    itemFromBounds('child1-desk', 'desk', 5.25, 4.675, 6.84, 5.275, .75, { angle: Math.PI }),
+    itemFromBounds('child1-chair', 'chair', 5.3, 4.08, 5.78, 4.56, .82),
     itemFromBounds('child1-wardrobe', 'cabinet', .36, 2.82, .91, 3.62, 1.52, { front: 'east', legHeight: .14 }),
     // Kind 2 (Süd)
     itemFromBounds('child2-bed', 'bed', 4.85, 8.03, 6.84, 8.93, .52, { angle: Math.PI / 2 }),
     itemFromBounds('child2-nightstand', 'cabinet', 6.4, 7.57, 6.84, 7.99, .48, { front: 'west' }),
     itemFromBounds('child2-desk', 'desk', 3.92, 5.45, 5.507, 6.24, .75),
     itemFromBounds('child2-chair', 'chair', 4.46, 6.32, 4.94, 6.8, .82, { angle: Math.PI }),
-    itemFromBounds('child2-plant', 'plant', 5.98, 5.54, 6.56, 6.12, 1.25),
+    itemFromBounds('child2-plant', 'plant', 6.38, 5.45, 6.82, 5.89, 1.25),
     itemFromBounds('child2-wardrobe', 'cabinet', .36, 6.37, .91, 7.37, 1.60, { front: 'east', legHeight: .14 }),
   ]
 

@@ -102,7 +102,8 @@
 .window-editor select, .window-editor input[type=number] { box-sizing: border-box; width: 100%; min-width: 0; min-height: 34px; padding: 6px; border: 1px solid #b8c5ba; border-radius: 3px; color: #385044; background: #fff; font: inherit; }
 .window-dimensions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
 .window-editor input[type=number] { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; }
-.window-diagram { display: grid; gap: 4px; width: auto; height: 94px; max-width: 100%; margin: 10px auto; border: 5px solid #667569; background: #667569; }
+.window-diagram { position: relative; display: grid; gap: 4px; width: auto; height: 94px; max-width: 100%; margin: 10px auto; border: 5px solid #667569; background: #667569; }
+.window-diagram-balcony { position: absolute; right: 0; bottom: 0; left: 0; border-top: 2px solid #5f9a8a; background: #8cb8aa55; pointer-events: none; }
 .window-diagram-column { display: grid; gap: 4px; min-width: 0; }
 .window-diagram-pane { position: relative; display: grid; place-items: center; min-height: 0; background: #dcebf0; color: #3a535b; overflow: hidden; }
 .window-diagram-pane svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: #526f78; stroke-width: 1.5; }
