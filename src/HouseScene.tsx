@@ -219,13 +219,13 @@ function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
 
 export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, captureImage, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; captureImage: RefObject<(() => Promise<Blob>) | null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
-  const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; facade: () => void; settings: (value: SceneSettings) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
+  const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
   const facadeEditing = useRef<{ pick: (pick: FacadePick) => void; drag: (house: House, id: string, patch: Partial<TimberArea>) => void } | null>(null)
   const windowEditing = useRef<{ active: boolean; pick: (target: WindowTarget) => void; drag: (target: WindowTarget, area: TimberArea, kind: FacadeHandle) => void } | null>(null)
   const savedView = useRef<{ identity: string; position: THREE.Vector3; target: THREE.Vector3; windows: string; openings: { id: string; amount: number }[] } | null>(null)
   const focusWindow = useRef<((target: WindowTarget) => void) | null>(null)
   const [editingWindows, setEditingWindows] = useState(false), [windowTarget, setWindowTarget] = useState<WindowTarget | null>(null), [windowError, setWindowError] = useState('')
-  const viewIdentity = JSON.stringify([floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy])
+  const viewIdentity = JSON.stringify([floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, Boolean(settings.showWestHouse)])
   const windowSignature = JSON.stringify([settings.windows, settings.west.windows])
   const frameRef = useRef<FacadeFrame | null>(null), insetRef = useRef(0), overlayRef = useRef<HTMLElement>(null)
   useImperativeHandle(captureImage, () => async () => {
@@ -257,7 +257,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const sky = new THREE.DirectionalLight('#e5efff', .55); sky.position.set(-8, 35, -12); sky.target.position.set(0, 0, 5)
       sky.castShadow = true; sky.shadow.mapSize.set(2048, 2048); sky.shadow.camera.left = -18; sky.shadow.camera.right = 18; sky.shadow.camera.top = 18; sky.shadow.camera.bottom = -18; sky.shadow.camera.far = 70; sky.shadow.normalBias = .015; sky.shadow.bias = -.0001; scene.add(sky, sky.target)
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
-      const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }); scene.add(model.group)
+      const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, Boolean(latestSettings.current.showWestHouse)); scene.add(model.group)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished)
       people.group.position.set(housePlacement.x, 0, housePlacement.z)
       scene.add(people.group)
@@ -304,6 +304,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const updateOpenings = () => { renderer.shadowMap.needsUpdate = true }
       updateOpenings()
       const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enabled = mode === 'orbit'; controls.maxPolarAngle = Math.PI * .48; controls.minDistance = 3; controls.maxDistance = 100
+      const neighborhoodGroup = model.group.getObjectByName('neighborhood')
+      controls.addEventListener('start', () => {
+        if (neighborhoodGroup && neighborhoodGroup.visible !== latestSettings.current.surroundings) {
+          neighborhoodGroup.visible = latestSettings.current.surroundings
+          renderRequested = true
+        }
+      })
       const pointer = new PointerLockControls(camera, renderer.domElement); pointer.pointerSpeed = .65
       const room = makeFloor(floorId).rooms.find(room => room.id === selected)
       const spawn = new THREE.Vector3((room?.spawn[0] ?? 3.32) + housePlacement.x, elevations[floorId], (room?.spawn[1] ?? 6.95) + housePlacement.z)
@@ -312,21 +319,43 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const result = walker ? walker.toggleDoor(id) : id ? model.toggleOpening(id) : false
         updateOpenings(); return result
       }
+      const presetView = (preset: 'se' | 'ne' | 'east' | 'site') => {
+        renderRequested = true
+        if (neighborhoodGroup) neighborhoodGroup.visible = preset === 'east' ? false : latestSettings.current.surroundings
+        if (preset === 'se') {
+          controls.target.set(4, 4.1, 6)
+          camera.position.set(14.8, 5.8, 18.2)
+        } else if (preset === 'ne') {
+          controls.target.set(3.6, 3.4, 3.6)
+          camera.position.set(12.4, 4.6, -4.8)
+        } else if (preset === 'east') {
+          controls.target.set(3.6, 5.3, 5.295)
+          camera.position.set(23.4, 5.1, 5.295)
+        } else {
+          const aspect = host.clientWidth / Math.max(1, host.clientHeight), vertical = (aspect < .75 ? 67 : 55) * Math.PI / 180
+          const bounds = new THREE.Box3().setFromPoints(siteBoundary.flatMap(([east, south]) => [new THREE.Vector3(east, -.14, south), new THREE.Vector3(east, 9.7, south)]))
+          const center = bounds.getCenter(new THREE.Vector3()), radius = bounds.getSize(new THREE.Vector3()).length() / 2
+          const distance = radius / Math.sin(Math.min(vertical, 2 * Math.atan(Math.tan(vertical / 2) * aspect)) / 2)
+          controls.target.copy(center); camera.position.copy(center).addScaledVector(new THREE.Vector3(1, 1.1, 1.25).normalize(), distance)
+        }
+        const damping = controls.enableDamping
+        controls.enableDamping = false
+        controls.update()
+        controls.enableDamping = damping
+        renderer.shadowMap.needsUpdate = true
+        if (renderer.getSize(new THREE.Vector2()).x > 10) renderer.render(scene, camera)
+      }
       const home = () => {
         if (walker) { walker.teleport(spawn); camera.rotation.set(0, Math.PI, 0, 'YXZ') }
         else {
           if (roof) {
-            const aspect = host.clientWidth / Math.max(1, host.clientHeight), vertical = (aspect < .75 ? 67 : 55) * Math.PI / 180
-            const bounds = new THREE.Box3().setFromPoints(siteBoundary.flatMap(([east, south]) => [new THREE.Vector3(east, -.14, south), new THREE.Vector3(east, 9.7, south)]))
-            const center = bounds.getCenter(new THREE.Vector3()), radius = bounds.getSize(new THREE.Vector3()).length() / 2
-            const distance = radius / Math.sin(Math.min(vertical, 2 * Math.atan(Math.tan(vertical / 2) * aspect)) / 2)
-            controls.target.copy(center); camera.position.copy(center).addScaledVector(new THREE.Vector3(1, 1.1, 1.25).normalize(), distance)
+            presetView('se')
           } else {
-            const centerHeight = elevations[floorId] + .5; controls.target.set(0, centerHeight, 6.1); camera.position.set(18, centerHeight + 19, 25)
+            const centerHeight = elevations[floorId] + .5; controls.target.set(3.6, centerHeight, 5.3); camera.position.set(17, centerHeight + 16, 21)
             const aspect = host.clientWidth / Math.max(1, host.clientHeight)
             if (aspect < .75) { const distance = 11 / Math.sin(Math.atan(Math.tan(67 * Math.PI / 360) * aspect)); camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(1, 1.15, 1.1).normalize(), distance) }
+            controls.update()
           }
-          controls.update()
         }
       }
       home()
@@ -549,13 +578,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const distance = Math.max(5, (opening.width + 2) / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect))
         camera.position.copy(controls.target).addScaledVector(direction, distance); controls.update(); renderRequested = true
       }
-      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, home, facade: facadeView, settings: applySettings, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
+      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, home, facade: facadeView, presetView, settings: applySettings, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
       showFrame(frameRef.current)
       let last = performance.now(), accumulator = 0, lastFloor = floorId as string
       renderer.setAnimationLoop(() => {
         const now = performance.now(), delta = Math.min((now - last) / 1000, .1); accumulator += delta; last = now
         while (accumulator >= 1 / 60) { walker?.tick(); accumulator -= 1 / 60 }
-        if (walker) { const elevation = walker.position().y - .9; const found = elevation > 5.75 ? 'DG' : elevation > 2.8 ? 'OG' : elevation > -.15 ? 'EG' : 'KG'; if (found !== lastFloor) { lastFloor = found; lightingFloor = found; applyRoomLights(latestSettings.current); renderer.shadowMap.needsUpdate = true; setCurrentFloor(found); setLightFloor(found) } }
+        if (walker) { const elevation = walker.position().y - .9; const found = elevation > 5.75 ? 'DG' : elevation > 2.8 ? 'OG' : 'EG'; if (found !== lastFloor) { lastFloor = found; lightingFloor = found; applyRoomLights(latestSettings.current); renderer.shadowMap.needsUpdate = true; setCurrentFloor(found); setLightFloor(found) } }
         const moved = mode === 'orbit' && controls.update()
         if (editor.visible && (moved || renderRequested)) scaleHandles()
         const animated = model.updateAnimations(reducedMotion ? 0 : now / 1000) && !reducedMotion && (floorId === 'KG' || mode === 'walk')
@@ -690,6 +719,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const clock = `${String(Math.floor(settings.hour)).padStart(2, '0')}:${String(Math.round(settings.hour % 1 * 60)).padStart(2, '0')}`
   return <><div ref={container} className="scene-container" />
     {mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); const menu = container.current?.parentElement?.querySelector<HTMLDetailsElement>('.scene-settings'); if (menu) menu.open = false }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
+    {mode === 'orbit' && roof && !loading && !error && <div className="e3-view-presets" role="group" aria-label="E3 Perspektiven"><button onClick={() => commands.current?.presetView('se')} title="Südost-Perspektive (Garten & Terrasse)">Südost</button><button onClick={() => commands.current?.presetView('ne')} title="Nordost-Perspektive (Eingang & Wärmepumpe)">Nordost</button><button onClick={() => commands.current?.presetView('east')} title="Ostansicht (Giebel)">Ostansicht</button><button onClick={() => commands.current?.presetView('site')} title="Grundstück & Nachbarschaft">Gesamt</button></div>}
     {!loading && !error && <details className="scene-settings" onToggle={event => { if (!event.currentTarget.open) setFacadeTarget(previous => previous?.overlay ? previous : null) }}><summary title="Sonne, Materialien und Öffnungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary><div className="settings-body">
       <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
       <fieldset className="finish-settings"><legend>Maßstabsfiguren</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Bewegung</label><output>175 · 165 · 120 · 95 cm</output></fieldset>
@@ -710,6 +740,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       <fieldset className="finish-settings"><legend>Innentüren · alle Geschosse</legend><div className="finish-row"><span>Türen & Zargen</span><div>{finishes.interiorDoor.map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`Innentüren ${finish.name}`} aria-pressed={settings.interiorDoor === finish.color} onClick={() => update({ interiorDoor: finish.color })} />)}</div></div></fieldset>
       <fieldset className="finish-settings"><legend>Sonnenschutz · beide Häuser</legend><label htmlFor="raffstore-extension">Absenkung <output>{Math.round(settings.raffstoreExtension * 100)} %</output></label><input id="raffstore-extension" type="range" min="0" max="1" step=".01" value={settings.raffstoreExtension} onChange={event => update({ raffstoreExtension: Number(event.target.value) })} /><label htmlFor="raffstore-tilt">Raffstore-Lamellenwinkel <output>{settings.raffstoreTilt}°</output></label><input id="raffstore-tilt" type="range" min="0" max="75" step="5" value={settings.raffstoreTilt} onChange={event => update({ raffstoreTilt: Number(event.target.value) })} /></fieldset>
       <label className="check-setting"><input type="checkbox" checked={settings.transparentGround} onChange={event => update({ transparentGround: event.target.checked })} />Gelände transparent</label>
+      <label className="check-setting"><input type="checkbox" checked={Boolean(settings.showWestHouse)} onChange={event => update({ showWestHouse: event.target.checked })} />Nachbar-DHH West (Referenz)</label>
       <label className="check-setting"><input type="checkbox" checked={settings.surroundings} onChange={event => update({ surroundings: event.target.checked })} />Nachbarschaft</label><label className="check-setting"><input type="checkbox" checked={settings.landscaping} onChange={event => update({ landscaping: event.target.checked })} />Garten, Hecke und Zaun</label>
       <fieldset className="finish-settings"><legend>Holzfassade · 3D</legend>
         <label className="check-setting"><input type="checkbox" checked={appearance.entryCanopy ?? false} onChange={event => updateAppearance({ entryCanopy: event.target.checked })} />Eingangsüberdachung</label>

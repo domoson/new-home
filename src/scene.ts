@@ -1,9 +1,9 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { atticCeiling, atticCeilingPanels, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofHeight, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairFor, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
+import { atticCeiling, atticCeilingPanels, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofHeight, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
 import { windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
-import { terraceFurniture, terraceParts, westTerraceFurniture } from './terrace'
+import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture } from './terrace'
 import { createPartyRoom } from './partyRoom'
 import { createRoomLighting } from './lighting'
 import { createIndirectLighting } from './indirectLighting'
@@ -16,7 +16,7 @@ import { createFacadeMaterial } from './facade'
 import { createTimberCladding } from './timberCladding'
 import type { TimberOptions } from './timberCladding'
 import { raffstores } from './raffstore'
-import { createRaffstore, createRoofShutter } from './raffstoreScene'
+import { createRaffstore } from './raffstoreScene'
 import { flatGeometry } from './geometry'
 import { createSummerLawnTexture, createSurroundings } from './surroundings'
 
@@ -69,7 +69,7 @@ function floorTexture() {
   return texture
 }
 
-export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits } = {}): SceneModel {
+export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits } = {}, showWestHouse = false): SceneModel {
   const group = new THREE.Group(), colliders: ColliderShape[] = [], triangles: SceneModel['triangles'] = [], doors: DoorModel[] = []
   const siteGroup = new THREE.Group(), siteTriangles: SceneModel['triangles'] = []
   const textures: THREE.Texture[] = [], materials: THREE.Material[] = []
@@ -81,7 +81,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   facade.color.set(initialAppearance.facade)
   facadeFinish.setComposition(initialAppearance.composition, initialAppearance.woodTone, initialAppearance.woodProfile)
   canopyFinish.setComposition(initialAppearance.composition, initialAppearance.woodTone, 'boards')
-  const timber = mat('#ffffff', .75, oak), plaster = mat('#ffffff'), ceramic = mat('#f4f7f3', .28), linen = mat('#e6e5db'), sage = mat('#9fab94'), teal = mat('#687d77'), dark = mat('#343e3b'), stone = mat('#cfcec6'), roofMaterial = mat(initialAppearance.roof), frameMaterial = mat(initialAppearance.frame)
+  const timber = mat('#ffffff', .75, oak), plaster = mat('#ffffff'), ceramic = mat('#f4f7f3', .28), linen = mat('#e6e5db'), sage = mat('#9fab94'), teal = mat('#687d77'), dark = mat('#343e3b'), stone = mat('#cfcec6'), plinthMaterial = mat('#858986', .9), roofMaterial = mat(initialAppearance.roof), frameMaterial = mat(initialAppearance.frame)
   const frameInsideMaterial = mat(initialAppearance.frameInside)
   frameMaterial.metalness = .35; frameMaterial.roughness = .45
   const roofTrimMaterial = mat(initialAppearance.roofTrim)
@@ -156,6 +156,12 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       box(x + .02, z + .025, width - .55, depth - .05, .49, .055, sage, true)
       for (const south of [z + .1, z + depth / 2 + .04]) box(x + width - .48, south, .32, depth / 2 - .16, .49, .1, linen, true)
       box(x + width - .07, z, .07, depth, .12, .68, timber, true).name = `bed-head-${item.id}`
+    } else if (kind === 'bed' && item.angle === -Math.PI / 2) {
+      box(x + .075, z, width - .075, depth, .12, .17, timber, true).name = `bed-base-${item.id}`
+      box(x + .075, z, width - .075, depth, .29, .2, ceramic, true).name = `bed-mattress-${item.id}`
+      box(x + .53, z + .025, width - .55, depth - .05, .49, .055, sage, true)
+      for (const south of [z + .1, z + depth / 2 + .04]) box(x + .16, south, .32, depth / 2 - .16, .49, .1, linen, true)
+      box(x, z, .07, depth, .12, .68, timber, true).name = `bed-head-${item.id}`
     } else if (kind === 'bed') {
       const headSouth = item.angle === Math.PI
       const bodySouth = headSouth ? z : z + .075
@@ -464,7 +470,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       surface(.015, .025, ceramic)
       if (item.angle !== Math.PI && item.id !== 'bath-shower') box(x + width - .02, z, .015, depth * .65, .04, 1.95, glass)
       if (item.concealedFittings && item.angle === Math.PI) {
-        const backWall = item.id === 'guest-shower' ? makeFloor('EG').walls.find(wall => wall.id === 'stair-north')!.z : z + depth
+        const backWall = item.id === 'guest-shower' ? makeFloor('EG').walls.find(wall => wall.id === 'stair-north')?.z ?? z + depth : z + depth
         const armHeight = item.id === 'guest-shower' ? 2.25 : 2.1
         box(x + width / 2 - .08, backWall - .01, .16, .02, 1.05, .22, steel).name = `${item.id}-concealed-control`
         box(x + width / 2 - .015, backWall - .31, .03, .32, armHeight, .03, steel).name = `${item.id}-rain-arm`
@@ -477,10 +483,17 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         beam(new THREE.Vector3(x + .12, elevation + 1, z + .12), new THREE.Vector3(x + .12, elevation + 2.1, z + .12), .015, dark)
         box(x + .05, z + .05, .2, .2, 2.1, .025, dark)
       }
+    } else if (kind === 'tv' && item.angle === -Math.PI / 2) {
+      box(x, z, width, depth, .88, .73, dark); box(x + .025, z - .003, width - .05, .003, .9, .68, teal)
     } else if (kind === 'tv' && item.angle === Math.PI / 2) {
       box(x, z, width, depth, .88, .73, dark); box(x + .025, z + depth, width - .05, .003, .9, .68, teal)
+    } else if (kind === 'tv' && item.angle === Math.PI) {
+      box(x, z, width, depth, .88, .73, dark); box(x - .003, z + .025, .003, depth - .05, .9, .68, teal)
     } else if (kind === 'tv') {
       box(x, z, width, depth, .88, .73, dark); box(x + width, z + .025, .003, depth - .05, .9, .68, teal)
+    } else if (kind === 'machine' && item.shape === 'round') {
+      cylinder(x + width / 2, z + depth / 2, .02, height - .02, width / 2, width / 2, ceramic).name = `${item.id}-cylinder`
+      cylinder(x + width / 2, z + depth / 2, height - .02, .02, width / 2 - .02, width / 2, steel)
     } else if (kind === 'machine') {
       surface(.02, height, ceramic, true); box(x + width - .01, z + .12, .02, depth - .24, .25, Math.min(.45, height * .3), teal, true)
     } else {
@@ -503,7 +516,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const envelope = houseEnvelope()
   const blinds: ReturnType<typeof createRaffstore>[] = []
   const roomLighting = createRoomLighting(includeSite ? renderedFloors : [], materials, furnished); group.add(roomLighting.group)
-  const party = furnished && includeSite && makeFloor('KG').furniture.some(item => item.id === 'party-sofa') && renderedFloors.includes('KG') ? createPartyRoom(materials) : undefined
+  const party = furnished && includeSite && renderedFloors.includes('KG') && makeFloor('KG').furniture.some(item => item.id === 'party-sofa') ? createPartyRoom(materials) : undefined
   if (party) group.add(party.group)
   for (const id of renderedFloors) {
     const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east), base = floor.elevation
@@ -512,13 +525,20 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       blinds.push(blind); group.add(blind.group)
     }
     const cut = cutWalls && !walk && !showRoof
-    const slabEnvelope = id === 'KG' ? basementEnvelope() : envelope
+    const slabEnvelope = id === 'KG' ? basementEnvelope() : houseEnvelope(id)
     for (const slab of includeSite ? floorSlabs(id) : [slabEnvelope]) {
       const texture = floorMap.clone(); texture.repeat.set(slab.width / 2, slab.depth / 2); texture.needsUpdate = true; textures.push(texture)
       const floorMaterial = id === 'KG' ? stone : mat('#ffffff', .8, texture)
-      const mesh = addBox(slab, base - slabThickness(id), slabThickness(id), [Math.abs(slab.x + slab.width - slabEnvelope.x - slabEnvelope.width) < .000001 ? facade : plaster, slab.x === slabEnvelope.x ? facade : plaster, floorMaterial, plaster, Math.abs(slab.z + slab.depth - slabEnvelope.z - slabEnvelope.depth) < .000001 ? facade : plaster, slab.z === slabEnvelope.z ? facade : plaster]); mesh.name = `${id}-slab`
+      if (id === 'EG') {
+        // E3: schmaler grauer Sockel unter z=0.00 (y_model < -0.16), darüber bis z=3.00 heller Putz
+        const plinthTop = -.16, totalSlab = slabThickness('EG')
+        addBox(slab, base - totalSlab, totalSlab + plinthTop, [plinthMaterial, plinthMaterial, plaster, plinthMaterial, plinthMaterial, plinthMaterial], false).name = 'EG-plinth'
+        const mesh = addBox(slab, base + plinthTop, -plinthTop, [Math.abs(slab.x + slab.width - slabEnvelope.x - slabEnvelope.width) < .000001 ? facade : plaster, slab.x === slabEnvelope.x ? facade : plaster, floorMaterial, plaster, Math.abs(slab.z + slab.depth - slabEnvelope.z - slabEnvelope.depth) < .000001 ? facade : plaster, slab.z === slabEnvelope.z ? facade : plaster]); mesh.name = `${id}-slab`
+      } else {
+        const mesh = addBox(slab, base - slabThickness(id), slabThickness(id), [Math.abs(slab.x + slab.width - slabEnvelope.x - slabEnvelope.width) < .000001 ? facade : plaster, slab.x === slabEnvelope.x ? facade : plaster, floorMaterial, plaster, Math.abs(slab.z + slab.depth - slabEnvelope.z - slabEnvelope.depth) < .000001 ? facade : plaster, slab.z === slabEnvelope.z ? facade : plaster]); mesh.name = `${id}-slab`
+      }
     }
-    for (const room of floor.rooms.filter(room => ['wc', 'bath', 'entry', 'pantry'].includes(room.id) || room.id === 'hall' && id !== 'EG')) for (const part of room.tileParts ?? room.parts) {
+    for (const room of floor.rooms.filter(room => ['wc', 'bath', 'entry', 'pantry', 'tech'].includes(room.id) || room.id === 'hall' && id !== 'EG')) for (const part of room.tileParts ?? room.parts) {
       if (room.id === 'hall' && id !== 'EG') {
         const parquet = floorMap.clone(); parquet.repeat.set(part.width / 2, part.depth / 2); parquet.needsUpdate = true; textures.push(parquet)
         const mesh = addBox(part, base + .001, .008, mat('#ffffff', .8, parquet), false); mesh.userData.floorRoom = room.id; mesh.userData.floorLevel = id
@@ -579,6 +599,16 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           }
           for (const start of [0, glazing.width - windowFrame]) fixedBox(start, 0, windowFrame, openHeight, openingFrame)
           for (const bottom of [0, openHeight - windowFrame]) fixedBox(windowFrame, bottom, glazing.width - 2 * windowFrame, windowFrame, openingFrame)
+          if (['east', 'north', 'south'].includes(wall.id) && opening.id !== 'garden-fixed') {
+            // Schmale graue Außenbank ca. 0.03 m vor Außenhaut an allen Fenstern (außer Terrassentür-Festfeld E06)
+            const sillDepth = (wall.axis === 'x' ? wall.depth : wall.width) / 2 + .03
+            const sillBounds = wall.id === 'east'
+              ? rect(east, south, sillDepth, glazing.width)
+              : wall.id === 'north'
+                ? rect(east, south - sillDepth, glazing.width, sillDepth)
+                : rect(east, south, glazing.width, sillDepth)
+            addBox(sillBounds, base + opening.sill - .012, .022, frameMaterial, false).name = `${id}-${opening.id}-exterior-sill`
+          }
           if (opening.cornerGlazing && wall.axis === 'z') addBox(rect(east - .04, south + glazing.width - .04, .08, .08), base + opening.sill, openHeight, frameFaces(1, 5)).name = `${id}-glazing-corner-coupling`
           const columns = opening.windowLayout?.columns ?? 1, lowerFixed = opening.windowLayout?.lowerFixed
           const mullionBottom = lowerFixed ? lowerFixed + windowJoint / 2 : windowFrame
@@ -606,7 +636,20 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             addBox(rect(width - .03, direction < 0 ? .033 : -.045, .018, .012), Math.max(.12, height / 2 - .08), .16, dark, false, false, pivot)
             const leafId = `${id}-${opening.id}${panel.column ? '-secondary' : ''}`
             pivot.name = `${leafId}-sash`
-            const name = ({ 'wc-window': 'DU Bad / Nord', 'hall-window-fixed': 'Diele / Nord', 'kitchen-east-window': 'Küche / Ost', 'living-corner-fixed': 'Wohnen / Ost', 'garden-west-fixed': 'Wohnen / Südwest', 'bath-window': 'Bad / Nord', 'child-north-window': 'Kind 1 / Nord', 'east-north': 'Kind 1 / Ost', 'south-west': 'Kind 2 / Südwest', 'south-east': 'Kind 2 / Südost', 'gable-office': 'Schlafen / Ostgiebel', 'gable-parents': 'Gast-Arbeiten / Ostgiebel', 'well-plant': 'HWR-Technik / Lichtschacht Nord', 'well-hobby': 'Hobby / Lichtschacht Ost', 'well-hobby-south': 'Hobby / Lichtschacht Süd' } as Record<string, string>)[opening.id] ?? opening.id
+            const name = ({
+              'e02-wc': 'Gäste-WC / Nord (E02)',
+              'e03-hall-fixed': 'Diele / Nord (E03)',
+              'e04-kitchen': 'Küche / Ost (E04)',
+              'e05-living-fixed': 'Wohnen / Ost (E05)',
+              'garden-fixed': 'Terrasse Festfeld / Süd (E06)',
+              'o01-hwr': 'Technik-HWR / Nord (O01)',
+              'o02-bath': 'Familienbad / Nord (O02)',
+              'o03-study-east': 'Büro-Gast / Ost (O03)',
+              'o04-sleep-south': 'Schlafen / Süd (O04)',
+              'o05-study-south': 'Büro-Gast / Süd (O05)',
+              'd01-child1-east': 'Kind 1 / Ostgiebel (D01)',
+              'd02-child2-east': 'Kind 2 / Ostgiebel (D02)',
+            } as Record<string, string>)[opening.id] ?? opening.id
             doors.push({ id: leafId, label: `${id} · Fenster ${name}${columns === 2 ? ` · Flügel ${panel.column + 1}` : ''}`, kind: 'window', pivot, closedAngle: pivot.rotation.y, direction, amount: 0, open: false, size: new THREE.Vector3(width, height, .06), center: new THREE.Vector3(width / 2, height / 2, 0), position: pivot.position.clone(), object: mesh, sliding: false })
           }
         } else {
@@ -619,9 +662,10 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           }
           if (jamb && !opening.glazed) {
             const frameBox = (start: number, bottom: number, width: number, height: number) => {
-              const thickness = (wall.axis === 'x' ? wall.depth : wall.width) + .02
+              const exteriorDoor = opening.id.startsWith('garden-door') || opening.id === 'entrance'
+              const thickness = exteriorDoor ? .08 : (wall.axis === 'x' ? wall.depth : wall.width) + .02
               const bounds = wall.axis === 'x' ? rect(east + start, south - thickness / 2, width, thickness) : rect(east - thickness / 2, south + start, thickness, width)
-              addBox(bounds, base + bottom, height, opening.id.startsWith('garden-door') ? frameFaces(wall.axis === 'z' ? 1 : wall.id === 'north' ? 4 : 5) : opening.id === 'entrance' ? entryDoorMaterial : doorMaterial).name = `${id}-${opening.id}-frame`
+              addBox(bounds, base + bottom, height, exteriorDoor ? frameFaces(wall.axis === 'z' ? 1 : wall.id === 'north' ? 4 : 5) : doorMaterial).name = `${id}-${opening.id}-frame`
             }
             for (const start of [0, opening.width - jamb]) frameBox(start, 0, jamb, openHeight)
             if (openHeight === opening.height) frameBox(jamb, leafHeight, leafWidth, jamb)
@@ -631,12 +675,26 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           const closedAngle = (wall.axis === 'x' ? 0 : -Math.PI / 2) + (reverseHinge ? Math.PI : 0)
           const sliding = opening.id === 'terrace'
           const glazed = opening.glazed || sliding || opening.id.startsWith('garden-door')
-          const mesh = addBox(rect(0, -leafThickness / 2, leafWidth, leafThickness), leafBottom, leafHeight, glazed ? glass : opening.id === 'entrance' ? entryDoorMaterial : doorMaterial, false, false, pivot)
-          mesh.name = `${id}-${opening.id}-leaf`
+          let mesh: THREE.Mesh
           if (!glazed && opening.id === 'entrance') {
-            addBox(rect(leafWidth - .14, -.07, .025, .025), .85, .4, steel, false, false, pivot).name = `${id}-entrance-pull-handle`
-            addBox(rect(leafWidth - .16, .025, .12, .015), 1.02, .025, steel, false, false, pivot)
-          } else if (!glazed) for (const side of [-.04, .025]) addBox(rect(leafWidth - .16, side, .12, .015), Math.min(1.02, leafHeight - .25), .025, steel, false, false, pivot)
+            // E3 Haustür E01: dunkler Türflügel mit schmalem hochrechteckigem Glas links der Mitte (von außen) und langem dunklem Stoßgriff rechts
+            const doorThick = .068
+            const glassU0 = .3, glassU1 = .57, glassY0 = .27, glassY1 = Math.min(1.83, leafHeight - .12)
+            mesh = addBox(rect(0, -doorThick / 2, glassU0, doorThick), leafBottom, leafHeight, entryDoorMaterial, false, false, pivot)
+            mesh.name = `${id}-${opening.id}-leaf`
+            addBox(rect(glassU1, -doorThick / 2, leafWidth - glassU1, doorThick), leafBottom, leafHeight, entryDoorMaterial, false, false, pivot)
+            addBox(rect(glassU0, -doorThick / 2, glassU1 - glassU0, doorThick), leafBottom, glassY0 - leafBottom, entryDoorMaterial, false, false, pivot)
+            if (leafHeight > glassY1) addBox(rect(glassU0, -doorThick / 2, glassU1 - glassU0, doorThick), glassY1, leafHeight - glassY1, entryDoorMaterial, false, false, pivot)
+            addBox(rect(glassU0, -.014, glassU1 - glassU0, .028), glassY0, Math.max(.05, glassY1 - glassY0), glass, false, false, pivot).name = `${id}-entrance-cutout-glass`
+            addBox(rect(leafWidth - .14, -.075, .026, .026), .35, Math.min(1.4, leafHeight - .45), dark, false, false, pivot).name = `${id}-entrance-pull-handle`
+            for (const barY of [.45, Math.min(1.65, leafHeight - .2)]) addBox(rect(leafWidth - .14, -.05, .022, .022), barY, .022, dark, false, false, pivot)
+            addBox(rect(leafWidth - .16, .035, .12, .016), 1.02, .025, steel, false, false, pivot)
+            addBox(rect(east - .09, south, .18, opening.width), base, .014, frameMaterial, false)
+          } else {
+            mesh = addBox(rect(0, -leafThickness / 2, leafWidth, leafThickness), leafBottom, leafHeight, glazed ? glass : opening.id === 'entrance' ? entryDoorMaterial : doorMaterial, false, false, pivot)
+            mesh.name = `${id}-${opening.id}-leaf`
+            if (!glazed) for (const side of [-.04, .025]) addBox(rect(leafWidth - .16, side, .12, .015), Math.min(1.02, leafHeight - .25), .025, steel, false, false, pivot)
+          }
           if (opening.glazed) {
             for (const bottom of [.25, 1.65]) addBox(rect(-.015, -.016, .055, .032), bottom, .08, steel, false, false, pivot).name = `${id}-${opening.id}-hinge`
             for (const side of [-.035, .015]) addBox(rect(leafWidth - .1, side, .018, .02), .95, .18, steel, false, false, pivot).name = `${id}-${opening.id}-handle`
@@ -654,27 +712,26 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           const position = pivot.position.clone()
           pivot.rotation.y = closedAngle + (sliding ? 0 : direction * amount * Math.PI / 2)
           if (sliding) { pivot.position.x += amount * opening.width; pivot.position.z -= Math.min(1, amount * 10) * .07; pivot.position.y += Math.min(1, amount * 10) * .012 }
-          const names: Record<string, string> = { entrance: 'Eingang', terrace: 'Terrasse', 'garden-door-east': 'Terrasse / Ost', shower: 'Dusche', wc: 'Dusch-WC', bath: 'Bad / Technik', 'child-north': 'Kind Nord / Waschen', 'child-south': 'Kind Süd / Hobby', store: 'Abstellraum', pantry: 'Speisekammer', bedroom: 'Büro / Gäste', office: 'Eltern', 'attic-office': 'Büro / Gäste', 'attic-parents': 'Eltern', 'low-storage': 'Dachstauraum' }
+          const names: Record<string, string> = { entrance: 'Haustür (E01)', terrace: 'Terrasse', 'garden-door-west': 'Terrassentür (E06)', 'garden-door-east': 'Terrasse / Ost', shower: 'Dusche', wc: 'Gäste-WC', tech: 'Technik / HWR', bath: 'Familienbad', 'child-north': 'Kind 1 (Nord)', 'child-south': 'Kind 2 (Süd)', store: 'Abstellraum', pantry: 'Speisekammer', bedroom: 'Schlafen', office: 'Büro / Gast', 'attic-office': 'Büro / Gäste', 'attic-parents': 'Eltern', 'low-storage': 'Dachstauraum' }
           const roomName = floor.rooms.find(room => room.id === opening.id)?.name ?? ({ 'attic-parents-south': 'Eltern / Ankleide', 'stair-lower': 'Treppe nach oben', 'stair-upper': 'Treppe nach unten' }[opening.id])
-          doors.push({ id: `${id}-${opening.id}`, label: `${id} · ${sliding ? 'Hebeschiebetür' : opening.glazed ? 'Glastür' : 'Tür'} ${roomName ?? (opening.id === 'basement-stair' ? 'Kellertreppe' : names[opening.id]) ?? opening.id}`, kind: 'door', pivot, closedAngle, direction, amount, open, size: new THREE.Vector3(leafWidth, leafHeight, leafThickness), center: mesh.position.clone(), position, object: mesh, sliding })
+          doors.push({ id: `${id}-${opening.id}`, label: `${id} · ${sliding ? 'Hebeschiebetür' : glazed ? 'Glastür' : 'Tür'} ${roomName ?? (opening.id === 'basement-stair' ? 'Kellertreppe' : names[opening.id]) ?? opening.id}`, kind: 'door', pivot, closedAngle, direction, amount, open, size: new THREE.Vector3(leafWidth, leafHeight, leafThickness), center: new THREE.Vector3(leafWidth / 2, leafHeight / 2, 0), position, object: mesh, sliding })
         }
       }
     }
     if (furnished) for (const item of floor.furniture) addFurniture(item, base)
     if (includeSite && id !== 'DG') {
       const rise = storeyRise(id)
-      for (const solid of stairSolids(rise)) addStairSolid(solid, base, timber)
+      for (const solid of stairSolids(rise, id)) addStairSolid(solid, base, timber)
       for (const solid of stairInnerWall(rise)) addStairSolid(solid, base, plaster)
       if (!renderedFloors.includes(floorIds[floorIds.indexOf(id) + 1])) for (const solid of stairGuards(rise)) addStairSolid(solid, base, plaster)
-      for (const rail of stairHandrails(rise)) beam(new THREE.Vector3(...rail.from).add(new THREE.Vector3(0, base, 0)), new THREE.Vector3(...rail.to).add(new THREE.Vector3(0, base, 0)), .025, timber).name = 'stair-handrail'
+      for (const rail of stairHandrails(rise, id)) beam(new THREE.Vector3(...rail.from).add(new THREE.Vector3(0, base, 0)), new THREE.Vector3(...rail.to).add(new THREE.Vector3(0, base, 0)), .025, timber).name = 'stair-handrail'
     } else if (includeSite) {
       for (const solid of stairGuards(0)) addStairSolid(solid, base, plaster)
-      const core = stairFor(); addBox(rect(core.x + core.width, core.end - core.runWidth, .065, core.runWidth), base, 1, plaster)
     }
   }
-  if (includeSite && !walk && !showRoof && floorId !== 'KG') {
+  if (includeSite && !walk && !showRoof && floorIds.indexOf(floorId) > 0) {
     const lowerId = floorIds[floorIds.indexOf(floorId) - 1]
-    for (const solid of stairSolids(storeyRise(lowerId))) addStairSolid(solid, elevations[lowerId], timber, false)
+    for (const solid of stairSolids(storeyRise(lowerId), lowerId)) addStairSolid(solid, elevations[lowerId], timber, false)
   }
   if (walk || showRoof) {
     const ceilingBottom = elevations.DG + atticCeiling.height
@@ -757,28 +814,51 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       for (const edge of [.05, skylight.width - .1]) addBox(rect(edge, -.025, .05, .05), leafBottom, leafLength, frameMaterial, false, false, pivot)
       for (const bottom of [leafBottom, leafBottom + leafLength - .05]) addBox(rect(.1, -.025, skylight.width - .2, .05), bottom, .05, frameMaterial, false, false, pivot)
       doors.push({ id: skylight.id, label: `DG · ${skylight.name} · Klapp-/Schwingfenster`, kind: 'window', pivot, closedAngle: 0, closedPitch: pitch, direction: southSlope ? -1 : 1, amount: 0, open: false, size: new THREE.Vector3(leafWidth, leafLength, .05), center: mesh.position.clone(), position: pivot.position.clone(), object: mesh, sliding: false })
-      const shutter = createRoofShutter(skylight.id, skylight.width, length, southSlope, frameMaterial)
-      shutter.group.position.copy(pivot.position); shutter.group.rotation.x = pitch
-      blinds.push(shutter); group.add(shutter.group)
     }
   }
   if (walk || showRoof || floorId === 'EG') {
-    for (const part of terraceParts) addBox(part, -.14, .1, dark).name = 'terrace-base'
-    const deckTexture = oak.clone(); deckTexture.repeat.set(.125, 1); deckTexture.needsUpdate = true; textures.push(deckTexture)
+    for (const part of terraceParts) addBox(part, construction.terrain, -construction.terrain - .02, dark).name = 'terrace-base'
+    const deckTexture = oak.clone(); deckTexture.rotation = Math.PI / 2; deckTexture.repeat.set(.125, 1); deckTexture.needsUpdate = true; textures.push(deckTexture)
     const deckMaterial = mat('#ffffff', .85, deckTexture)
-    for (const part of terraceParts) for (let offset = 0; offset < part.width - .006; offset += .15) { const mesh = addBox(rect(part.x + offset, part.z, Math.min(.144, part.width - offset), part.depth), -.04, .04, deckMaterial); mesh.name = 'terrace-board'; mesh.castShadow = false }
-    const entranceWall = makeFloor('EG', includeSite ? 'east' : 'west').walls.find(wall => wall.id === 'east')!
-    const entranceOpenings = entranceWall.openings.filter(opening => ['entrance', 'entrance-fixed'].includes(opening.id))
-    const entranceStart = entranceWall.z + Math.min(...entranceOpenings.map(opening => opening.start))
-    const entranceEnd = entranceWall.z + Math.max(...entranceOpenings.map(opening => opening.start + opening.width))
-    addBox(rect(envelope.x + envelope.width, entranceStart - .1, .9, entranceEnd - entranceStart + .2), -.2, .2, stone).name = 'entry-step'
+    // E3: Lange Bretterkanten parallel x (West–Ost), 20 Streifen à ca. 0.15 m auf z_E3 = +0.18 (y_model = +0.02)
+    for (const part of terraceParts) for (let offset = 0; offset < part.depth - .006; offset += .15) {
+      const mesh = addBox(rect(part.x, part.z + offset, part.width, Math.min(.144, part.depth - offset)), -.02, .04, deckMaterial)
+      mesh.name = 'terrace-board'; mesh.castShadow = false
+    }
+    if (includeSite) {
+      // Kleiner östlicher Holztritt an der Terrasse [7.20, 12.385, 7.54, 13.59]
+      addBox(terraceStep, construction.terrain, .13, dark).name = 'terrace-step-base'
+      addBox(terraceStep, construction.terrain + .13, .04, deckMaterial).name = 'terrace-step'
+      // Außengerät Wärmepumpe nördlich des Hauses nahe Westseite auf grauem Aufstellpodest
+      addBox(outdoorHeatPump.pad, construction.terrain, .1, stone).name = 'heatpump-pad'
+      for (const footZ of [outdoorHeatPump.unit.z + .12, outdoorHeatPump.unit.z + outdoorHeatPump.unit.depth - .2]) {
+        addBox(rect(outdoorHeatPump.unit.x + .05, footZ, outdoorHeatPump.unit.width - .1, .08), construction.terrain + .1, .12, dark).name = 'heatpump-foot'
+      }
+      const hpBottom = construction.terrain + .22
+      addBox(outdoorHeatPump.unit, hpBottom, outdoorHeatPump.unit.height, ceramic).name = 'heatpump-outdoor'
+      addBox(rect(outdoorHeatPump.unit.x - .008, outdoorHeatPump.unit.z + .08, .008, outdoorHeatPump.unit.depth - .16), hpBottom + .08, outdoorHeatPump.unit.height - .16, stone, false).name = 'heatpump-grille-w'
+      for (let louver = 0; louver < 8; louver++) {
+        addBox(rect(outdoorHeatPump.unit.x + outdoorHeatPump.unit.width, outdoorHeatPump.unit.z + .12, .01, outdoorHeatPump.unit.depth - .24), hpBottom + .12 + louver * .095, .035, dark, false).name = 'heatpump-louver'
+      }
+    }
+    // Kurze breite 2-stufige Eingangstreppe an der Osttür vom Pflaster (-0.31) auf EG-Niveau + Pflanzkübel Südseite
+    addBox(rect(envelope.x + envelope.width, .29, .607, 1.599), construction.terrain, .155, stone).name = 'entry-step-lower'
+    addBox(rect(envelope.x + envelope.width, .29, .32, 1.599), construction.terrain + .155, -.155 - construction.terrain, stone).name = 'entry-step'
+    if (includeSite) {
+      addBox(rect(envelope.x + envelope.width + .04, 1.93, .54, .44), construction.terrain + .015, .32, stone, false).name = 'entry-planter'
+      const bush = new THREE.Mesh(new THREE.SphereGeometry(.23, 12, 10), sage)
+      bush.scale.set(1.1, .75, .95)
+      bush.position.set(envelope.x + envelope.width + .31, construction.terrain + .42, 2.15)
+      bush.castShadow = true; bush.receiveShadow = true; group.add(bush)
+    }
     if (canopy) {
       const entry = new THREE.Group(); entry.name = 'entry-canopy'; group.add(entry)
       addBox(canopy, canopy.bottom, canopy.height, cladding.materials[0], true, false, entry).name = 'entry-canopy-roof'
-      addBox(rect(canopy.x, canopy.z, canopy.width, canopy.sideThickness), 0, canopy.bottom, cladding.materials[0], true, false, entry).name = 'entry-canopy-side'
+      addBox(rect(canopy.x, canopy.z, canopy.width, canopy.sideThickness), construction.terrain, -.16 - construction.terrain, plinthMaterial, true, false, entry).name = 'entry-canopy-foot'
+      addBox(rect(canopy.x, canopy.z, canopy.width, canopy.sideThickness), -.16, canopy.bottom + .16, cladding.materials[0], true, false, entry).name = 'entry-canopy-side'
       entry.add(cladding.canopyGroup)
     }
-    if (furnished) for (const item of includeSite ? terraceFurniture : westTerraceFurniture) addFurniture(item, 0)
+    if (furnished) for (const item of includeSite ? terraceFurniture : westTerraceFurniture) addFurniture(item, .02)
   }
   if (walk || showRoof || floorId === 'KG') {
     const wells = lightWells
@@ -786,7 +866,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     for (const skirt of frostSkirts()) addBox(skirt, construction.terrain - frostSkirtDepth, frostSkirtDepth, stone, false).name = 'frost-skirt'
     if (includeSite) {
     const shape = new THREE.Shape(siteBoundary.map(([x, z]) => new THREE.Vector2(x, z)))
-    const groundHoles = (walk || showRoof ? [siteHouseEnvelope(), partnerEnvelope()] : [siteHouseRect(cellar), siteHouseRect(cellar, 'west')]).map((hole, index) => index === 1 && hole.x + hole.width >= 0 ? { ...hole, width: hole.width - .001 } : hole)
+    const groundHouses = showWestHouse ? [siteHouseEnvelope(), partnerEnvelope()] : [siteHouseEnvelope()]
+    const groundHoles = (walk || showRoof ? groundHouses : (showWestHouse ? [siteHouseRect(cellar), siteHouseRect(cellar, 'west')] : [siteHouseRect(cellar)])).map((hole, index) => index === 1 && hole.x + hole.width >= 0 ? { ...hole, width: hole.width - .001 } : hole)
     const wellHoles = wells.flatMap(well => {
       const padded = well.x >= house.width ? { ...well, x: well.x + .002, width: well.width - .002 } : well.z < 0 ? { ...well, depth: well.depth - .002 } : { ...well, z: well.z + .002, depth: well.depth - .002 }
       return [siteHouseRect(padded), siteHouseRect(padded, 'west')]
@@ -810,8 +891,6 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       for (const edge of edges) addBox(edge, -1.4, 1.26, stone)
       for (const [index, bar] of lightWellBars(well).entries()) addBox(bar, -.14, .015, dark, false).name = `light-well-grate-${wellIndex}-${index}`
     }
-    const soil = mat('#969b93'); soil.transparent = true; soil.opacity = .18; soil.depthWrite = false
-    for (const edge of [rect(cellar.x - .08, cellar.z, .08, cellar.depth), rect(cellar.x, cellar.z - .08, cellar.width, .08), rect(cellar.x + cellar.width, cellar.z, .08, cellar.depth), rect(cellar.x, cellar.z + cellar.depth, cellar.width, .08)]) addBox(edge, elevations.KG - slabThickness('KG'), construction.terrain - elevations.KG + slabThickness('KG'), soil, false)
     groundMaterial.transparent = floorId === 'KG'; groundMaterial.opacity = floorId === 'KG' ? .25 : 1; groundMaterial.depthWrite = floorId !== 'KG'
   }
   const targetMaterial = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }); materials.push(targetMaterial)
@@ -834,7 +913,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
     triangles.push(...siteTriangles)
   }
-  const west = includeSite ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }) : undefined
+  const west = includeSite && showWestHouse ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, false) : undefined
   const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east)
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
@@ -850,7 +929,12 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   }
   group.updateMatrixWorld(true)
   const surroundings = includeSite && (walk || showRoof || floorId === 'KG') ? createSurroundings() : undefined
-  if (surroundings) { group.add(surroundings.neighborhood, surroundings.garden); colliders.push(...surroundings.colliders) }
+  if (surroundings) {
+    const westParking = surroundings.garden.getObjectByName('parking-area-west')
+    if (westParking) westParking.visible = showWestHouse
+    group.add(surroundings.neighborhood, surroundings.garden)
+    colliders.push(...surroundings.colliders)
+  }
   const model: SceneModel = { setRaffstores(extension, tilt) { if (Number.isFinite(extension) && extension > 0) for (const door of doors.filter(door => door.closedPitch !== undefined)) model.setOpening(door.id, 0); for (const blind of blinds) blind.set(extension, tilt); west?.setRaffstores(extension, tilt) }, activateVehicle(object) { return surroundings?.activateVehicle(object) ?? false }, updateVehicle(delta, reducedMotion = false) { return surroundings?.updateVehicle(delta, reducedMotion) ?? false }, setDaylight(strength) { indirectLighting.setDaylight(strength); west?.setDaylight(strength) }, group, colliders, triangles, doors, setLighting(states, activeFloor) { roomLighting.update(states, activeFloor); indirectLighting.update(states, activeFloor); party?.setEnabled(states['KG-party-effects'] ?? true, activeFloor === 'KG'); west?.setLighting(Object.fromEntries(Object.entries(states).filter(([id]) => id.startsWith('west-')).map(([id, value]) => [id.slice(5), value])), activeFloor) }, updateAnimations(seconds) { party?.update(seconds); const westActive = west?.updateAnimations(seconds); return !!party || !!westActive }, setCladding(composition, tone, profile = 'boards', house = 'east', options) { surroundings?.setWoodTone(house, tone); if (house === 'west') { west?.setCladding(composition, tone, profile, 'east', options); return } facadeFinish.setComposition('plaster', tone, profile); cladding.set(composition, tone, profile, options); canopyFinish.setComposition(composition, tone, 'boards') }, toggleOpening(id) {
     const door = doors.find(door => door.id === id); if (!door) return false
     return model.setOpening(id, door.amount > 0 ? 0 : 1)
@@ -869,7 +953,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     material.color.set(color)
     if (key === 'roof') roofCourseMaterial.color.copy(roofMaterial.color).multiplyScalar(.72)
     if (key === 'entryDoor') {
-      const map = color === initialAppearance.entryDoor ? oak : null
+      const map = color === finishes.entryDoor[0].color ? oak : null
       if (entryDoorMaterial.map !== map) { entryDoorMaterial.map = map; entryDoorMaterial.needsUpdate = true }
     }
     if (key === 'interiorDoor') {

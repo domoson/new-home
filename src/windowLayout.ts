@@ -1,7 +1,7 @@
 import type { Opening } from './model'
 
-export const windowFrame = .05
-export const windowJoint = .06
+export const windowFrame = .07
+export const windowJoint = .08
 export const windowGap = .004
 
 export const windowMullionStart = (opening: Opening) => (opening.windowLayout?.split !== undefined ? opening.width * opening.windowLayout.split : opening.windowLayout?.ventilationSide === 'start' ? opening.windowLayout.ventilationWidth ?? opening.width / 2 : opening.width - (opening.windowLayout?.ventilationWidth ?? opening.width / 2)) - windowJoint / 2

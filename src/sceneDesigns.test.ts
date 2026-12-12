@@ -6,17 +6,17 @@ import { deleteDesign, emptyDesignLibrary, mergeDesigns, parseDesignLibrary, rea
 
 describe('saved scene designs', () => {
   it('round trips independent window edits and rejects malformed or overlapping windows', () => {
-    const original = makeFloor('OG').walls.find(wall => wall.id === 'south')!.openings.find(opening => opening.id === 'south-east')!
-    const settings = { ...initialSettings, windows: { 'OG-south-east': { ...windowDraft(original), width: 1.2 } } }
+    const original = makeFloor('OG').walls.find(wall => wall.id === 'south')!.openings.find(opening => opening.id === 'o05-study-south')!
+    const settings = { ...initialSettings, windows: { 'OG-o05-study-south': { ...windowDraft(original), width: 1.4 } } }
     const library = savedSnapshot(emptyDesignLibrary(), 'Fenster', settings)
     expect(startupScene(parseDesignLibrary(JSON.stringify(library))).windows).toEqual(settings.windows)
     expect(startupScene(library).west.windows).toBeUndefined()
     expect(readSceneSettings(initialSettings).windows).toBeUndefined()
-    settings.windows['OG-south-east'].width = 1.1
-    expect(startupScene(library).windows!['OG-south-east'].width).toBe(1.2)
+    settings.windows['OG-o05-study-south'].width = 1.3
+    expect(startupScene(library).windows!['OG-o05-study-south'].width).toBe(1.4)
     expect(() => readSceneSettings({ ...settings, windows: { 'OG-unknown': windowDraft(original) } })).toThrow()
-    expect(() => readSceneSettings({ ...settings, windows: { 'OG-south-east': { ...windowDraft(original), start: .9 } } })).toThrow('überschneidet')
-    expect(() => readSceneSettings({ ...settings, windows: { 'OG-south-east': { ...windowDraft(original), windowLayout: { columns: 2, fields: [] } } } })).toThrow('Fensteraufteilung')
+    expect(() => readSceneSettings({ ...settings, windows: { 'OG-o05-study-south': { ...windowDraft(original), start: 1.5, sill: .5 } } })).toThrow('überschneidet')
+    expect(() => readSceneSettings({ ...settings, windows: { 'OG-o05-study-south': { ...windowDraft(original), windowLayout: { columns: 2, fields: [] } } } })).toThrow('Fensteraufteilung')
   })
   it('stores complete independent snapshots and restores only the explicitly saved version', () => {
     const working = readSceneSettings(initialSettings)

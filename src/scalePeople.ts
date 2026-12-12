@@ -8,32 +8,40 @@ type Placement = { height: number; x: number; z: number; bottom?: number; angle?
 
 export function peoplePlacements(id: FloorId, furnished: boolean): Placement[] {
   const floor = makeFloor(id)
-  const bed = (itemId: string, height: number): Placement => {
-    const item = floor.furniture.find(entry => entry.id === itemId)!
+  const fallback = (height: number, index: number): Placement => {
+    const room = floor.rooms[index % floor.rooms.length]
+    return { height, x: room.spawn[0], z: room.spawn[1], pose: 'standing' }
+  }
+  const bed = (itemId: string, height: number, index: number): Placement => {
+    const item = floor.furniture.find(entry => entry.id === itemId)
+    if (!item) return fallback(height, index)
     if (Math.abs(item.angle ?? 0) === Math.PI / 2) {
-      const eastHead = (item.angle ?? 0) < 0
-      return { height, x: eastHead ? item.x + .12 : item.x + item.width - .12, z: item.z + item.depth / 2, bottom: item.height + .015 + height * .065, angle: eastHead ? -Math.PI / 2 : Math.PI / 2, pose: 'lying' }
+      const westHead = (item.angle ?? 0) < 0
+      return { height, x: westHead ? item.x + .35 : item.x + item.width - .35, z: item.z + item.depth / 2, bottom: item.height + .015 + height * .065, angle: westHead ? Math.PI / 2 : -Math.PI / 2, pose: 'lying' }
     }
     const south = item.angle === Math.PI
     return { height, x: item.x + item.width / 2, z: south ? item.z + .12 : item.z + item.depth - .12, bottom: item.height + .015 + height * .065, angle: south ? Math.PI : 0, pose: 'lying' }
   }
-  const seat = (itemId: string, height: number, seatHeight: number, angle = 0): Placement => {
-    const item = floor.furniture.find(entry => entry.id === itemId)!
+  const seat = (itemId: string, height: number, seatHeight: number, angle = 0, index = 0): Placement => {
+    const item = floor.furniture.find(entry => entry.id === itemId)
+    if (!item) return fallback(height, index)
     return { height, x: item.x + item.width / 2, z: item.z + item.depth / 2, pose: 'sitting', seat: seatHeight, angle }
   }
   const placements: Placement[] = id === 'EG' ? [
-    { height: 1.75, x: 3.6, z: 6.9, pose: 'walking' },
-    { height: 1.65, x: 1.95, z: 9.6, pose: 'sitting', seat: .43, angle: Math.PI },
-    { height: 1.2, x: 5.2, z: 6.95, pose: 'standing', angle: -.6 },
-    { height: .95, x: 2.9, z: 7.7, pose: 'standing', angle: .5 },
+    { height: 1.75, x: 3.8, z: 6.9, pose: 'walking' },
+    { height: 1.65, x: 1.95, z: 6.85, pose: 'sitting', seat: .43, angle: 0 },
+    { height: 1.2, x: 5.43, z: 6.32, pose: 'sitting', seat: .65, angle: Math.PI },
+    { height: .95, x: 3.1, z: 8.1, pose: 'standing', angle: .5 },
   ] : id === 'OG' ? [
-    { height: 1.75, x: 2.6, z: 1.8, pose: 'standing', angle: -Math.PI / 2 },
-    { height: 1.65, x: 3.3, z: 5.5, pose: 'standing' },
-    bed('bed-north', 1.2), seat('desk-chair-south', .95, .44),
+    bed('parents-bed', 1.75, 0),
+    seat('study-chair', 1.65, .45, Math.PI / 2, 1),
+    { height: 1.2, x: 3.1, z: 4.4, pose: 'standing' },
+    { height: .95, x: 4.5, z: 1.7, pose: 'standing', angle: -Math.PI / 2 },
   ] : id === 'DG' ? [
-    bed('parents-bed', 1.75), seat('office-chair', 1.65, .45, Math.PI),
-    { height: 1.2, x: 4.7, z: 4.3, pose: 'standing' },
-    { height: .95, x: 3.2, z: 7.2, pose: 'standing' },
+    bed('child1-bed', 1.2, 0),
+    seat('child2-chair', .95, .44, Math.PI, 1),
+    { height: 1.75, x: 3.2, z: 4.9, pose: 'standing' },
+    { height: 1.65, x: 3.3, z: 7.4, pose: 'standing' },
   ] : [
     { height: 1.75, x: 2.6, z: 2.1, pose: 'standing' },
     { height: 1.65, x: 3.3, z: 5.0, pose: 'standing' },
@@ -41,7 +49,7 @@ export function peoplePlacements(id: FloorId, furnished: boolean): Placement[] {
     { height: .95, x: 5.2, z: 8.2, pose: 'standing' },
   ]
   return placements.map((placement, index) => !furnished && ['sitting', 'lying'].includes(placement.pose)
-    ? { height: placement.height, x: floor.rooms[index % floor.rooms.length].spawn[0], z: floor.rooms[index % floor.rooms.length].spawn[1], pose: 'standing' }
+    ? fallback(placement.height, index)
     : placement)
 }
 

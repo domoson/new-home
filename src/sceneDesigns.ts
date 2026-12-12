@@ -4,7 +4,7 @@ import type { TimberArea } from './timberCladding'
 import { floorIds, makeFloor } from './model'
 import type { WindowEdit, WindowEdits } from './model'
 
-export const sceneDesignStorageKey = 'grundriss.scene-designs.v1'
+export const sceneDesignStorageKey = 'grundriss.eg-holzhaus-e3.scene-designs.v2'
 export type SceneDesign = { id: string; name: string; savedAt: string; settings: SceneSettings }
 export type SceneDesignLibrary = { format: 'grundriss-scene-designs'; version: 1; lastSavedId: string | null; designs: SceneDesign[] }
 export const emptyDesignLibrary = (): SceneDesignLibrary => ({ format: 'grundriss-scene-designs', version: 1, lastSavedId: null, designs: [] })
@@ -80,6 +80,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
   if (Object.keys(lights).length > 500) throw new Error('Zu viele Lichtkreise.')
   return {
     ...readHouse(settings), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
+    ...(settings.showWestHouse === undefined ? {} : { showWestHouse: boolean(settings.showWestHouse) }),
     people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: boolean(settings.landscaping), transparentGround: boolean(settings.transparentGround),
     hour: number(settings.hour, 0, 23.75), season: choice(settings.season, ['summer', 'spring', 'winter']), lightingMode: choice(settings.lightingMode, ['room', 'global']),
     raffstoreExtension: number(settings.raffstoreExtension, 0, 1), raffstoreTilt: number(settings.raffstoreTilt, 0, 75),

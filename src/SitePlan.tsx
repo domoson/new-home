@@ -113,17 +113,19 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
         {dimensions && item.width && item.depth && !item.id.startsWith('access') && <><Dimension start={(item.dimensionPoints ?? item.points)[0]} end={(item.dimensionPoints ?? item.points)[1]} offset={item.id.startsWith('bins') ? -.22 : .55} /><Dimension start={(item.dimensionPoints ?? item.points)[1]} end={(item.dimensionPoints ?? item.points)[2]} offset={.35} /></>}
         {dimensions && item.id.startsWith('path') && <Dimension start={[(item.points[0][0] + item.points[3][0]) / 2, (item.points[0][1] + item.points[3][1]) / 2]} end={[(item.points[1][0] + item.points[2][0]) / 2, (item.points[1][1] + item.points[2][1]) / 2]} label="0,90 m" />}
       </g>)}
-      <g pointerEvents="none" fill="none" stroke="#6d7c70" strokeWidth=".03" strokeDasharray=".18 .12">
-        {(['east', 'west'] as const).map(side => {
-          const cellar = siteBasementEnvelope(side)
-          return <rect key={side} data-basement-outline={side} x={cellar.x} y={cellar.z} width={cellar.width} height={cellar.depth}><title>Vollunterkellerung ({side === 'east' ? 'Ost' : 'West'}): {metres(cellar.width)} × {metres(cellar.depth)}</title></rect>
-        })}
-      </g>
       {siteParking.map(({ side, carport, covered, bins, gardenEdge, point, streetZ, open }) => <g key={side}>
-        {[covered, open].flatMap((rectangle, index) => [rectangle.width / 2 - .95, rectangle.width / 2 + .5].map(offset => <polygon key={`${index}-${offset}`} points={[[rectangle.x + offset, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, streetZ(rectangle.x + offset + .45)], [rectangle.x + offset, streetZ(rectangle.x + offset)]].map(([x, z]) => point(x, z).join(',')).join(' ')} fill="#d8dfcd" stroke="#b1bba6" strokeWidth=".02" pointerEvents="none" />))}
+        {[covered, open].filter((_, index) => side === 'west' || index === 1).flatMap((rectangle, index) => [rectangle.width / 2 - .95, rectangle.width / 2 + .5].map(offset => <polygon key={`${index}-${offset}`} points={[[rectangle.x + offset, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, streetZ(rectangle.x + offset + .45)], [rectangle.x + offset, streetZ(rectangle.x + offset)]].map(([x, z]) => point(x, z).join(',')).join(' ')} fill="#d8dfcd" stroke="#b1bba6" strokeWidth=".02" pointerEvents="none" />))}
         <path d={`M${point(carport.x, carport.z)} L${point(carport.x + carport.width, carport.z)}`} stroke="#55624b" strokeWidth=".12" />
-        <path d={`M${point(gardenEdge, carport.z + .16)} L${point(gardenEdge, carport.z + carport.depth - .16)}`} stroke="#55624b" strokeWidth=".06" strokeDasharray=".06 .04" pointerEvents="none" />
-        {[0, 1, 2].map(index => <polygon key={index} points={rectCorners({ x: bins.x + .075 + index * .75, z: bins.z + .04, width: .6, depth: .75 }).map(([x, z]) => point(x, z).join(',')).join(' ')} fill={['#71805d', '#565c59', '#4f7586'][index]} opacity=".7" pointerEvents="none" />)}
+        {side === 'west' && <path d={`M${point(gardenEdge, carport.z + .16)} L${point(gardenEdge, carport.z + carport.depth - .16)}`} stroke="#55624b" strokeWidth=".06" strokeDasharray=".06 .04" pointerEvents="none" />}
+        {(side === 'east'
+          ? [
+            { x: .12, w: .62, d: .66, color: '#3b6ea5' },
+            { x: .83, w: .62, d: .66, color: '#dcb434' },
+            { x: 1.54, w: .52, d: .56, color: '#3a3e3d' },
+            { x: 2.15, w: .52, d: .56, color: '#75533c' },
+          ]
+          : [0, 1, 2].map(index => ({ x: bins.x + .075 + index * .75, w: .6, d: .75, color: ['#71805d', '#565c59', '#4f7586'][index] }))
+        ).map((bin, index) => <polygon key={index} points={rectCorners({ x: bin.x, z: side === 'east' ? carport.z - bin.d - .18 : bins.z + .04, width: bin.w, depth: bin.d }).map(([x, z]) => point(x, z).join(',')).join(' ')} fill={bin.color} opacity=".82" pointerEvents="none" />)}
         {dimensions && (() => {
           const corners = rectCorners(carport).map(([x, z]) => point(x, z)), start = corners.reduce((best, corner) => boundaryDistance(corner, 2) < boundaryDistance(best, 2) ? corner : best)
           const south = siteBoundary[2], west = siteBoundary[3], length = lineLength(south, west), gap = boundaryDistance(start, 2)

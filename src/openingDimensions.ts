@@ -6,7 +6,7 @@ export type OpeningLabel = { id: string; side: 'north' | 'east' | 'south'; x: nu
 const centimetres = (value: number) => (value * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })
 const openingSize = (width: number, height: number) => `${centimetres(width)} \u00d7 ${centimetres(height)} cm`
 
-export const openingTitle = (opening: Opening) => opening.infill === 'aluminium' ? 'Alu-Seitenteil' : opening.id === 'entrance-fixed' ? 'Haust\u00fcr-Seitenteil' : opening.id === 'terrace' ? 'Hebeschiebet\u00fcr' : opening.kind === 'window' ? windowPanels(opening).every(panel => panel.fixed) ? 'Festverglasung' : opening.sill === 0 && opening.windowLayout?.lowerFixed ? 'Fenstert\u00fcr' : 'Fenster' : opening.kind === 'passage' ? 'Durchgang' : 'T\u00fcr'
+export const openingTitle = (opening: Opening) => opening.infill === 'aluminium' ? 'Alu-Seitenteil' : opening.id === 'entrance' ? 'Haust\u00fcr (E01)' : opening.id === 'entrance-fixed' ? 'Haust\u00fcr-Seitenteil' : opening.id === 'terrace' ? 'Hebeschiebet\u00fcr' : opening.id === 'garden-door-west' ? 'Terrassenelement (E06)' : opening.kind === 'window' ? windowPanels(opening).every(panel => panel.fixed) ? 'Festverglasung' : opening.sill === 0 && opening.windowLayout?.lowerFixed ? 'Fenstert\u00fcr' : 'Fenster' : opening.kind === 'passage' ? 'Durchgang' : 'T\u00fcr'
 
 function windowExecution(opening: Opening): string[] {
   const panels = windowPanels(opening)
@@ -21,9 +21,9 @@ function windowExecution(opening: Opening): string[] {
 
 export function openingLabels(floor: Floor): OpeningLabel[] {
   const labels: OpeningLabel[] = floor.walls.filter(wall => ['north', 'east', 'south'].includes(wall.id)).flatMap(wall => {
-    const terrace = wall.openings.find(opening => opening.id === 'terrace')
-    return wall.openings.filter(opening => opening.kind === 'window' && !(terrace && opening.id === 'garden-fixed') || opening.id === 'terrace').map(opening => {
-      const fixed = opening.id === 'terrace' ? wall.openings.find(other => other.id === 'garden-fixed') : undefined
+    const terrace = wall.openings.find(opening => opening.id === 'terrace' || opening.id === 'garden-door-west')
+    return wall.openings.filter(opening => (opening.kind === 'window' && !(terrace && opening.id === 'garden-fixed')) || opening.id === 'terrace' || opening.id === 'garden-door-west' || opening.id === 'entrance').map(opening => {
+      const fixed = (opening.id === 'terrace' || opening.id === 'garden-door-west') ? wall.openings.find(other => other.id === 'garden-fixed') : undefined
       const width = opening.width + (fixed?.width ?? 0)
       return {
         id: opening.id, side: wall.id as OpeningLabel['side'],
@@ -31,7 +31,11 @@ export function openingLabels(floor: Floor): OpeningLabel[] {
         z: wall.z + (wall.axis === 'z' ? opening.start + width / 2 : wall.id === 'north' ? 0 : wall.depth),
         title: openingTitle(opening),
         size: openingSize(width, opening.height),
-        execution: [...(opening.id === 'terrace' ? [`1 Schiebefl\u00fcgel${fixed ? ' + Festfeld' : ''}`] : windowExecution(opening)), `BRH ${centimetres(opening.sill)} cm`],
+        execution: opening.id === 'entrance'
+          ? ['1 T\u00fcrfl\u00fcgel mit Lichtausschnitt']
+          : opening.id === 'garden-door-west'
+            ? [`1 Drehfl\u00fcgel${fixed ? ' + Festfeld' : ''}`, `BRH ${centimetres(opening.sill)} cm`]
+            : [...(opening.id === 'terrace' ? [`1 Schiebefl\u00fcgel${fixed ? ' + Festfeld' : ''}`] : windowExecution(opening)), `BRH ${centimetres(opening.sill)} cm`],
         ...(fixed ? { detail: `Fl\u00fcgel ${centimetres(opening.width)} + Festfeld ${centimetres(fixed.width)} cm` } : {}),
       }
     })

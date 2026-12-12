@@ -37,7 +37,8 @@ export function windowEditError(floor: Floor, wall: Wall, opening: Opening): str
   if (opening.start < 0 || opening.start + opening.width > length + 1e-6 || opening.sill < 0) return 'Das Fenster muss innerhalb der Wand liegen.'
   const north = wall.z + (wall.axis === 'z' ? opening.start : 0), south = north + (wall.axis === 'z' ? opening.width : wall.depth)
   const top = floor.id === 'DG' ? Math.min(floor.height, roofHeight(north), roofHeight(south)) : floor.height
-  if (opening.sill + opening.height + .24 > top + 1e-6) return 'Zu wenig Platz unter Decke oder Dach für Fenster und Sonnenschutz (24 cm).'
+  const sunshadeBox = raffstores(floor).length ? .24 : 0
+  if (opening.sill + opening.height + sunshadeBox > top + 1e-6) return sunshadeBox ? 'Zu wenig Platz unter Decke oder Dach für Fenster und Sonnenschutz (24 cm).' : 'Zu wenig Platz unter Decke oder Dach für dieses Fenster.'
   const overlap = wall.openings.find(other => other.id !== opening.id && opening.start < other.start + other.width - 1e-6 && opening.start + opening.width > other.start + 1e-6 && opening.sill < other.sill + other.height - 1e-6 && opening.sill + opening.height > other.sill + 1e-6)
   if (overlap) return 'Das Fenster überschneidet sich mit einer anderen Öffnung.'
   const lower = opening.windowLayout?.lowerFixed ?? 0

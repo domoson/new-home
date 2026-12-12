@@ -6,22 +6,21 @@ import FloorPlan from './FloorPlan'
 import SectionView from './SectionView'
 import SitePlan from './SitePlan'
 import SetbackDetails from './SetbackDetails'
+import ProviderDetails from './ProviderDetails'
 import { siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { siteArea } from './context'
 import { readDesignStorage, startupScene } from './sceneDesigns'
-import { referenceAreas } from './providerPlan'
-import ProviderDetails from './ProviderDetails'
 import { downloadBlob, planPng } from './exportImage'
 import './App.css'
 
 const HouseScene = lazy(() => import('./HouseScene'))
 export default function App() {
-  const house = houseEnvelope()
   const cellar = basementEnvelope()
   const [floorId, setFloorId] = useState<FloorId>('EG')
+  const house = houseEnvelope(floorId)
   const [exterior, setExterior] = useState(false)
-  const [siteItem, setSiteItem] = useState<SiteItem>(siteItems.find(item => item.id === 'carport-west')!)
+  const [siteItem, setSiteItem] = useState<SiteItem>(siteItems.find(item => item.id === 'carport-east')!)
   const [designStartup] = useState(() => readDesignStorage({ getItem: key => window.localStorage.getItem(key) }))
   const [designLibrary, setDesignLibrary] = useState(designStartup.library)
   const [designId, setDesignId] = useState(designStartup.library.lastSavedId ?? '')
@@ -31,7 +30,7 @@ export default function App() {
   const [dimensions, setDimensions] = useState(true)
   const [section, setSection] = useState(false)
   const [furnished, setFurnished] = useState(true)
-  const [roof, setRoof] = useState(false)
+  const [roof, setRoof] = useState(true)
   const [cutWalls, setCutWalls] = useState(false)
   const [zoom, setZoom] = useState(1)
   const [reset, setReset] = useState(0)
@@ -93,7 +92,7 @@ export default function App() {
   const activeRoom = floor.rooms.find(room => room.id === selected) ?? floor.rooms[0]
   const total = floor.rooms.reduce((sum, room) => sum + roomArea(room, floorId).floor, 0)
   const living = floor.rooms.reduce((sum, room) => sum + roomArea(room, floorId).living, 0)
-  const changeFloor = (next: FloorId) => { setExterior(false); setFloorId(next); setSelected(next === 'EG' ? 'living' : next === 'DG' ? 'bedroom' : 'bath'); setZoom(1); setSettings(value => ({ ...value, transparentGround: next === 'KG' })) }
+  const changeFloor = (next: FloorId) => { setExterior(false); setFloorId(next); setSelected(next === 'EG' ? 'living' : next === 'DG' ? 'child-north' : 'bath'); setZoom(1); setSettings(value => ({ ...value, transparentGround: next === 'KG' })) }
   const inspect = (id: string) => { setSelected(id); setRoomsOpen(false) }
   const download = () => {
     const svg = document.querySelector('.floor-plan')
@@ -121,7 +120,7 @@ export default function App() {
       <div className="brand-mark"><Layers2 size={24} strokeWidth={1.6} /></div>
       <div className="brand">
         <h1>Doppelhausentwurf <span>Ost</span></h1>
-        <p>DOPPELHAUSHÄLFTE · VORENTWURF</p>
+        <p>EG HOLZHAUS · ENTWURF E3 · OHNE KELLER</p>
       </div>
       <div className="project-state">
         {versions.length > 0 ? (
@@ -145,7 +144,7 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <><span className="status-dot" /> Vorentwurf <span className="revision">01</span></>
+          <><span className="status-dot" /> Entwurf <span className="revision">E3</span></>
         )}
       </div>
       <button className="icon-button" onClick={() => setInfo(true)} title="Planungsannahmen" aria-label="Planungsannahmen"><Info size={20} /></button>
@@ -153,15 +152,15 @@ export default function App() {
     <div className="workspace">
       <aside className={`sidebar ${roomsOpen ? 'is-open' : ''}`}>
         {exterior ? <><div className="sidebar-heading"><span className="eyebrow">GRUNDSTÜCK</span><span className="small-index">OST + WEST</span></div><div className="floor-heading"><h2>Außenanlagen</h2></div><div className="level-metrics"><div><strong>{format(siteArea)}<small> m²</small></strong><span>Grundstück gesamt</span></div><div><strong>4</strong><span>Stellplätze</span></div></div><div className="room-list" aria-label="Außenobjekte">{siteItems.filter(item => !item.id.startsWith('approach') && !item.id.startsWith('access')).map(item => <button key={item.id} className={`room-row ${siteItem.id === item.id ? 'active' : ''}`} aria-pressed={siteItem.id === item.id} onClick={() => setSiteItem(item)}><span className="room-swatch" style={{ background: item.color }} /><span>{item.name}</span></button>)}</div><section className="room-detail" aria-live="polite"><div className="eyebrow">AUSSENMASSE</div><h3>{siteItem.name}</h3><p>{siteItem.details}</p>{siteItem.id.startsWith('carport') && <p>3,00 m Mindestabstand zur Südgrenze. Rückwand geschlossen, Gartenseite vertikale Holzlamellen bis unter den Träger, Zaunseite und Einfahrt offen; Tonnenfläche dahinter.</p>}{siteItem.id.startsWith('bins') && <p>Kompost, Restmüll, Papier: je eine schematische 240-l-Tonne, 60 × 75 cm. Bedienfläche davor 0,90 m tief.</p>}{siteItem.id.startsWith('open') && <p>5,00 m Stellplatzlänge plus mindestens 0,45 m Vorfläche zur schrägen Südgrenze.</p>}</section></> : <>
-        <div className="sidebar-heading"><span className="eyebrow">ENTWURF</span><span className="small-index">01 / OST</span></div>
-        <div className="variant-label">{(floorId === 'KG' ? cellar : house).width.toLocaleString('de-DE', { minimumFractionDigits: 2 })} × {(floorId === 'KG' ? cellar : house).depth.toLocaleString('de-DE', { minimumFractionDigits: 2 })} m · {floorId === 'KG' ? 'Vollkeller' : 'Osthälfte'}</div>
+        <div className="sidebar-heading"><span className="eyebrow">ENTWURF</span><span className="small-index">E3 / OST</span></div>
+        <div className="variant-label">{(floorId === 'KG' ? cellar : house).width.toLocaleString('de-DE', { minimumFractionDigits: 2 })} × {(floorId === 'KG' ? cellar : house).depth.toLocaleString('de-DE', { minimumFractionDigits: 2 })} m · Osthälfte · Ohne Keller</div>
         <div className="floor-heading"><h2>{floor.name}</h2><span>{floorId}</span></div>
-        <div className="level-metrics"><div><strong>{format(total)}<small> m²</small></strong><span>Lichte Raumflächen</span></div><div><strong>{floorId === 'DG' ? '35°' : floor.height.toLocaleString('de-DE', { minimumFractionDigits: 2 })}<small>{floorId === 'DG' ? '' : ' m'}</small></strong><span>{floorId === 'DG' ? 'Dachneigung' : 'Lichte Höhe'}</span></div></div>
+        <div className="level-metrics"><div><strong>{format(total)}<small> m²</small></strong><span>Lichte Raumflächen</span></div><div><strong>{floorId === 'DG' ? '35°' : floor.height.toLocaleString('de-DE', { minimumFractionDigits: 2 })}<small>{floorId === 'DG' ? '' : ' m'}</small></strong><span>{floorId === 'DG' ? 'Dachneigung' : 'Lichte Höhe*'}</span></div></div>
         <div className="room-list" aria-label="Räume">{floor.rooms.map((room, index) => {
           const areas = roomArea(room, floorId)
           const showsWoflv = floorId === 'KG' || floorId === 'DG'
           const woflvArea = floorId === 'KG' ? areas.living : atticLivingArea(room)
-          return <button key={room.id} className={`room-row ${activeRoom.id === room.id ? 'active' : ''}`} onClick={() => inspect(room.id)} aria-pressed={activeRoom.id === room.id}><span className="room-number">{String(index + 1).padStart(2, '0')}</span><span className="room-swatch" style={{ background: room.color }} /><span>{room.name}</span><strong>{format(areas.floor)}<small> m²</small>{showsWoflv && <small> ({format(woflvArea)} m² WoFlV*)</small>}</strong></button>
+          return <button key={room.id} className={`room-row ${activeRoom.id === room.id ? 'active' : ''}`} onClick={() => inspect(room.id)} aria-pressed={activeRoom.id === room.id}><span className="room-number">{String(index + 1).padStart(2, '0')}</span><span className="room-swatch" style={{ background: room.color }} /><span>{room.name}</span><strong>{format(areas.floor)}<small> m²</small>{room.id === 'tech' ? <small> (Zubehör)</small> : showsWoflv && <small> ({format(woflvArea)} m² WoFlV*)</small>}</strong></button>
         })}</div>
         <section className="room-detail" aria-live="polite">
           <div className="eyebrow">RAUMDETAIL</div>
@@ -169,7 +168,6 @@ export default function App() {
           <p>{activeRoom.note}</p>
           <dl>
             <div><dt>Lichte Grundfläche</dt><dd>{format(roomArea(activeRoom, floorId).floor)} m²</dd></div>
-            {referenceAreas[floorId]?.[activeRoom.id] !== undefined && <div><dt>Beschriftung der Vorlage</dt><dd>{format(referenceAreas[floorId]![activeRoom.id])} m²</dd></div>}
             <div><dt>Wohnfläche, überschlägig</dt><dd>{format(roomArea(activeRoom, floorId).living)} m²</dd></div>
             {floorId === 'KG' && <div><dt>Kelleransatz (WoFlV*)</dt><dd>{format(roomArea(activeRoom, floorId).living)} m²</dd></div>}
             {floorId === 'DG' && <div><dt>Höhengewichtung (WoFlV*)</dt><dd>{format(atticLivingArea(activeRoom))} m²</dd></div>}
@@ -183,7 +181,7 @@ export default function App() {
       </aside>
       <main className="drawing-area">
         <div className="toolbar"><nav className="floor-tabs" aria-label="Geschoss">{floorIds.map(id => <button key={id} aria-pressed={!exterior && floorId === id} onClick={() => changeFloor(id)}>{id}</button>)}<button aria-label="Außenanlagen" title="Außenanlagen" aria-pressed={exterior} onClick={() => { setExterior(true); setMode('plan'); setSection(false); setZoom(1) }}><Trees size={18} /></button></nav><div className="mode-tabs" aria-label="Ansicht"><button aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}><Layers2 size={16} />2D</button><button aria-pressed={mode === 'orbit'} onClick={() => { setMode('orbit'); if (exterior) { setRoof(true); setSettings(value => ({ ...value, transparentGround: false })) } }}><Box size={16} />3D</button><button aria-label="Rundgang" aria-pressed={mode === 'walk'} onClick={() => setMode('walk')}><Footprints size={16} /><span>Rundgang</span></button></div></div>
-        <div className="canvas-area" ref={canvasArea}><div className="drawing-title"><span className="eyebrow">{mode === 'plan' ? exterior ? 'AUSSENANLAGEN' : section ? 'GEBÄUDESCHNITT' : 'GRUNDRISS' : mode === 'orbit' ? 'RAUMMODELL' : 'AUGENHÖHE · 1,65 M'}</span><span>{exterior ? 'Grundstück Ost + West' : mode === 'plan' && section ? 'Alle Geschosse' : floor.name} <i>/</i> Hauptentwurf</span></div>
+        <div className="canvas-area" ref={canvasArea}><div className="drawing-title"><span className="eyebrow">{mode === 'plan' ? exterior ? 'AUSSENANLAGEN' : section ? 'GEBÄUDESCHNITT' : 'GRUNDRISS' : mode === 'orbit' ? '3D-MODELL · E3' : 'AUGENHÖHE · 1,65 M'}</span><span>{exterior ? 'Grundstück Ost + West' : mode === 'plan' && section ? 'Alle Geschosse' : roof && mode === 'orbit' ? 'EG Holzhaus · Entwurf E3' : floor.name} <i>/</i> {roof && mode === 'orbit' ? 'Außenansicht' : 'Entwurf E3'}</span></div>
           {mode === 'plan' ? exterior ? <SitePlan key={reset} dimensions={dimensions} zoom={zoom} onZoom={setZoom} selected={siteItem.id} onSelect={item => { setSiteItem(item); setRoomsOpen(true) }} /> : section ? <SectionView key={reset} floorId={floorId} furnished={furnished} zoom={zoom} onZoom={setZoom} windows={settings.windows} /> : <FloorPlan key={`${floorId}-${reset}`} floor={floor} selected={activeRoom.id} onSelect={inspect} dimensions={dimensions} furnished={furnished} zoom={zoom} onZoom={setZoom} showCanopy={Boolean(settings.entryCanopy)} /> : <Suspense fallback={<div className="loading">Raummodell wird aufgebaut…</div>}><HouseScene key={`${floorId}-${mode}-${furnished}-${roof}-${cutWalls}-${activeRoom.id}-${reset}`} floorId={floorId} mode={mode} furnished={furnished} roof={roof} cutWalls={cutWalls} selected={activeRoom.id} reset={reset} settings={settings} onSettings={setSettings} captureImage={captureImage} designs={{ library: designLibrary, onLibrary: setDesignLibrary, selectedId: designId, onSelect: setDesignId, storageError: designStartup.error }} /></Suspense>}
           {exportError && <div className="export-error" role="alert">{exportError}<button className="icon-button" aria-label="Exportmeldung schließen" onClick={() => setExportError('')}><X size={16} /></button></div>}
           {mode === 'orbit' && !roof && <button className={`icon-button section-toggle ${cutWalls ? 'on' : ''}`} title={cutWalls ? 'Volle Wandhöhe anzeigen' : 'Wände auf 1,05 m schneiden'} aria-label="Wände schneiden" aria-pressed={cutWalls} onClick={() => setCutWalls(!cutWalls)}><BrickWall size={19} /></button>}
@@ -195,7 +193,7 @@ export default function App() {
     </div>
     <button className="mobile-room-toggle" onClick={() => setRoomsOpen(!roomsOpen)}>{roomsOpen ? <X size={18} /> : <Layers2 size={18} />}{roomsOpen ? 'Schließen' : exterior ? 'Objekte & Maße' : 'Räume & Flächen'}</button>
     {info && <div className="modal-backdrop" onClick={() => setInfo(false)}><section className="modal" role="dialog" aria-modal="true" aria-label="Planungsannahmen" onClick={event => event.stopPropagation()}>
-      <button className="icon-button modal-close" autoFocus aria-label="Schließen" onClick={() => setInfo(false)}><X size={20} /></button><span className="eyebrow">PLANUNGSANNAHMEN</span><h2>Ein Entwurf. Kein Bauplan.</h2>
+      <button className="icon-button modal-close" autoFocus aria-label="Schließen" onClick={() => setInfo(false)}><X size={20} /></button><span className="eyebrow">PLANUNGSANNAHMEN · E3</span><h2>Ein Entwurf. Kein Bauplan.</h2>
       <ProviderDetails />
     </section></div>}
   </div>

@@ -1,22 +1,23 @@
 import { houseEnvelope, lightWells, makeFloor, rect } from './model'
 import { partnerEnvelope, siteHouseEnvelope, siteHouseRect } from './context'
+import { terraceMain } from './terrace'
 import type { SiteRect } from './parking'
 
 export const splashStripWidth = .4
-export const splashStripLevel = -.14
+export const splashStripLevel = -.29
 export const siteLightWells = [...lightWells.map(well => siteHouseRect(well)), ...lightWells.map(well => siteHouseRect(well, 'west'))]
 export const siteEntrySteps = (['east', 'west'] as const).map(side => {
   const wall = makeFloor('EG', side).walls.find(wall => wall.id === 'east')!
   const openings = wall.openings.filter(opening => ['entrance', 'entrance-fixed'].includes(opening.id))
-  const start = wall.z + Math.min(...openings.map(opening => opening.start)) - .1
-  const end = wall.z + Math.max(...openings.map(opening => opening.start + opening.width)) + .1
+  const start = wall.z + Math.min(...openings.map(opening => opening.start)) - .21
+  const end = wall.z + Math.max(...openings.map(opening => opening.start + opening.width)) + .269
   const envelope = houseEnvelope()
-  return siteHouseRect(rect(envelope.x + envelope.width, start, .9, end - start), side)
+  return siteHouseRect(rect(envelope.x + envelope.width, start, .607, end - start), side)
 })
 
 const buildings = [siteHouseEnvelope(), partnerEnvelope()]
 const envelopes = buildings.map(bounds => ({ x: bounds.x - splashStripWidth, z: bounds.z - splashStripWidth, width: bounds.width + 2 * splashStripWidth, depth: bounds.depth + 2 * splashStripWidth }))
-const exclusions = [...buildings, ...siteLightWells, ...siteEntrySteps]
+const exclusions = [...buildings, ...siteLightWells, ...siteEntrySteps, siteHouseRect(terraceMain, 'east')]
 const bounds = [...envelopes, ...exclusions]
 const eastings = [...new Set(bounds.flatMap(part => [part.x, part.x + part.width]))].sort((first, second) => first - second)
 const southings = [...new Set(bounds.flatMap(part => [part.z, part.z + part.depth]))].sort((first, second) => first - second)

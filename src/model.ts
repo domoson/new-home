@@ -1,6 +1,7 @@
 import { winderCore, winderSteps } from './winderStair'
 import type { StairPoint } from './winderStair'
 import { buildProviderFloor } from './providerPlan'
+import { buildEgHolzhausE3Floor } from './egHolzhausE3'
 import { kitchenModules } from './kitchenStorage'
 import { applyWindowEdits } from './windowEdits'
 
@@ -14,33 +15,33 @@ export type Opening = { start: number; width: number; sill: number; height: numb
 export type Wall = Rect & { id: string; axis: 'x' | 'z'; openings: Opening[]; height?: number; recesses?: (Rect & { bottom: number; height: number })[] }
 export type Furniture = Rect & { id: string; kind: 'bed' | 'sofa' | 'chaise' | 'bookcase' | 'table' | 'chair' | 'bench' | 'cabinet' | 'coat-rack' | 'counter' | 'sink' | 'wc' | 'shower' | 'bath' | 'desk' | 'tv' | 'plant' | 'machine' | 'hob' | 'espresso'; height: number; bottom?: number; angle?: number; color?: string; shape?: 'round'; concealedFittings?: boolean; seatHeight?: number; front?: 'north' | 'south' | 'east' | 'west'; frontBottom?: number; niche?: { bottom: number; height: number }; baseInset?: { west: number; south: number } }
 export type Floor = { id: FloorId; name: string; elevation: number; height: number; rooms: Room[]; walls: Wall[]; furniture: Furniture[] }
-export const construction = { exteriorWall: .3475, southWallEG: .39, partyWall: .3475, basementWall: .3, basementInset: .03, clearHeight: 2.55, upperClearHeight: 2.54, atticClearHeight: 2.535, basementClearHeight: 2.53, timberFloor: .43, atticFloor: .44, basementCeiling: .36, foundationPackage: .41, roofNormal: .508, ridgeCapAllowance: .07, terrain: -.2 }
+
+// E3 Bezugshöhen relativ zu OK FFB EG = 0.00 m (entspricht z_E3 - 0.16 m; RFB EG = -0.16 m, Gelände Ost = -0.31 m)
+export const e3DatumOffset = .16
+export const construction = { exteriorWall: .35, southWallEG: .351, partyWall: .348, basementWall: .3, basementInset: .03, clearHeight: 2.6, upperClearHeight: 2.6, atticClearHeight: 2.6, basementClearHeight: 2.53, timberFloor: .43, atticFloor: .4, basementCeiling: .41, foundationPackage: .41, roofNormal: .4489, ridgeCapAllowance: .0024, terrain: -.31 }
 export const facadeGrid = .3
-export const house = { width: 7.1, depth: 10.7, west: .3475, east: 6.7525, north: .3475, south: 10.3525, pitch: 35, knee: .275 }
+export const house = { width: 7.2, depth: 10.59, west: .348, east: 6.85, north: .347, south: 10.239, pitch: 35, knee: .285 }
 export const basementEastSetback = 0
-export const basement = { west: .33, east: 6.77, north: .33, south: 10.37 }
-export const houseEnvelope = () => ({ x: 0, z: 0, width: house.width, depth: house.depth })
-export const basementEnvelope = () => rect(.03, .03, 7.04, 10.64)
+export const basement = { west: .33, east: 6.87, north: .33, south: 10.26 }
+export const houseEnvelope = (_id: FloorId = 'EG') => ({ x: 0, z: 0, width: house.width, depth: house.depth })
+export const basementEnvelope = () => rect(0, 0, house.width, house.depth)
 export const frostSkirtDepth = .8
 export function frostSkirts(): Rect[] {
   return []
 }
-export const housePlacement = { x: 0, z: .2 }
+export const housePlacement = { x: 0, z: 0 }
 export const stair = winderCore
-export const interiorWallThickness = .175
-export const standardDoor = { width: .885, height: 2.11, frame: .03 }
+export const interiorWallThickness = .155
+export const standardDoor = { width: .885, height: 2.01, frame: .03 }
 export const stairFor = () => stair
-export const floorIds: FloorId[] = ['KG', 'EG', 'OG', 'DG']
-export const elevations: Record<FloorId, number> = { KG: -2.89, EG: 0, OG: 2.98, DG: 5.96 }
+export const floorIds: FloorId[] = ['EG', 'OG', 'DG']
+export const elevations: Record<FloorId, number> = { KG: -2.89, EG: 0, OG: 3.03, DG: 6.03 }
+export const timberSplitElevation = 2.84 // z_E3 = 3.00 m (OK RFB OG / Oberkante Eingangsrahmen)
 export const slabThickness = (id: FloorId) => id === 'KG' ? construction.foundationPackage : id === 'EG' ? construction.basementCeiling : id === 'OG' ? construction.timberFloor : construction.atticFloor
 export const storeyRise = (id: FloorId) => id === 'KG' ? elevations.EG - elevations.KG : id === 'EG' ? elevations.OG - elevations.EG : elevations.DG - elevations.OG
 export const rect = (x: number, z: number, width: number, depth: number): Rect => ({ x, z, width, depth })
-export function entryCanopy(floor: Floor) {
-  const wall = floor.walls.find(wall => wall.id === 'east')!
-  const openings = wall.openings.filter(opening => opening.id.startsWith('entrance'))
-  const start = wall.z + .06
-  const end = wall.z + Math.max(...openings.map(opening => opening.start + opening.width)) + .14
-  return { ...rect(wall.x + wall.width, start, .9, end - start), bottom: 2.24, height: .12, sideThickness: .08 }
+export function entryCanopy(_floor: Floor) {
+  return { ...rect(house.width, .06, 1, 2.21), bottom: 2.51, height: .33, sideThickness: .23 }
 }
 export function furnitureVolumes(item: Furniture): (Rect & { bottom: number; height: number })[] {
   const { x, z, width, depth, height } = item
@@ -61,16 +62,15 @@ export function furnitureVolumes(item: Furniture): (Rect & { bottom: number; hei
   ]
   return [{ ...rect(x, z, width, depth), bottom: 0, height }]
 }
-export const stairRecess = rect(stair.x + stair.turnSize, stair.z + stair.runWidth, stair.width - stair.turnSize, stair.depth - 2 * stair.runWidth)
-export const stairOpeningParts = [rect(stair.x, stair.z, stair.width, stair.depth)]
+export const stairRecess = rect(1.347, 4.861, 2.534 - 1.347, 5.076 - 4.861)
+export const stairOpeningParts = [
+  rect(.347, 3.861, 1, 2.214),
+  rect(1.347, 3.861, .927, 1),
+  rect(1.347, 5.076, .927, .999),
+]
 export const basementWindow = { width: 1, height: .75, sill: 1.68 }
 export const lightWellSize = { width: 1.13, depth: .685 }
-const wellOverhang = (lightWellSize.width - basementWindow.width) / 2
-export const lightWells = [
-  rect(1.28 - wellOverhang, -lightWellSize.depth, lightWellSize.width, lightWellSize.depth),
-  rect(house.width, 6.72 - wellOverhang, lightWellSize.depth, lightWellSize.width),
-  rect(1.285 - wellOverhang, house.depth, lightWellSize.width, lightWellSize.depth),
-]
+export const lightWells: Rect[] = []
 export function lightWellBars(well: Rect): Rect[] {
   const alongX = well.width >= well.depth
   const crossLength = alongX ? well.depth : well.width
@@ -78,17 +78,13 @@ export function lightWellBars(well: Rect): Rect[] {
     ? rect(well.x, well.z + .08 + index * .12, well.width, .012)
     : rect(well.x + .08 + index * .12, well.z, .012, well.depth))
 }
-const roofWindowWidth = .94
-const roofWindowLength = 1.18
-const roofWindowDepth = roofWindowLength * Math.cos(house.pitch * Math.PI / 180)
-const roofWindowX = 3.08
 export const roofWindows: (Rect & { id: string; name: string; length: number })[] = [
-  { ...rect(roofWindowX, 1.71, roofWindowWidth, roofWindowDepth), id: 'DG-north-skylight', name: 'Dachfenster Nord', length: roofWindowLength },
-  { ...rect(roofWindowX, house.depth - 1.71 - roofWindowDepth, roofWindowWidth, roofWindowDepth), id: 'DG-south-skylight', name: 'Dachfenster S\u00fcd', length: roofWindowLength },
+  { ...rect(4.15, 1.615, .94, 1.147), id: 'DG-north-skylight', name: 'Dachfenster Nord (D03)', length: 1.4 },
+  { ...rect(2.7, 7.828, .94, 1.147), id: 'DG-south-skylight', name: 'Dachfenster S\u00fcd (D04)', length: 1.4 },
 ]
-export const roofEdgeDetail = { vergeOverhang: .1, eavesOverhang: .1, thickness: .055, ventilationGap: .015, flashingHeight: .065, flashingThickness: .004 } as const
+export const roofEdgeDetail = { vergeOverhang: .1, eavesOverhang: .11, thickness: .055, ventilationGap: .015, flashingHeight: .065, flashingThickness: .004 } as const
 export function roofEnvelope(): Rect {
-  const envelope = houseEnvelope()
+  const envelope = houseEnvelope('DG')
   return rect(envelope.x, envelope.z - roofEdgeDetail.eavesOverhang, envelope.width + roofEdgeDetail.vergeOverhang, envelope.depth + 2 * roofEdgeDetail.eavesOverhang)
 }
 export function roofPanels(windows = roofWindows): Rect[] {
@@ -114,7 +110,7 @@ export function atticLivingArea(room: Room) {
   const band = (height: number) => room.parts.reduce((sum, part) => sum + part.width * Math.max(0, Math.min(part.z + part.depth, house.depth - heightLine(height)) - Math.max(part.z, heightLine(height))), 0)
   return (band(1) + band(2)) / 2
 }
-export const atticCeiling = { height: construction.atticClearHeight, thickness: .36 }
+export const atticCeiling = { height: construction.atticClearHeight, thickness: .28 }
 export const ceilingHeight = (south: number) => Math.min(roofHeight(south), atticCeiling.height)
 export function atticCeilingPanels(): Rect[] {
   const edge = heightLine(atticCeiling.height), full = heightLine(atticCeiling.height + atticCeiling.thickness)
@@ -122,12 +118,12 @@ export function atticCeilingPanels(): Rect[] {
 }
 export function roomArea(room: Room, floor: FloorId) {
   const gross = area(room.parts)
-  if (floor === 'KG') return { floor: gross, living: 0 }
+  if (floor === 'KG' || room.id === 'tech') return { floor: gross, living: 0 }
   if (floor !== 'DG') return { floor: gross, living: gross }
   return { floor: gross, living: atticLivingArea(room) }
 }
 export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', windows: WindowEdits = {}): Floor {
-  return applyWindowEdits(buildProviderFloor(id, houseSide), windows)
+  return applyWindowEdits(id === 'KG' ? buildProviderFloor(id, houseSide) : buildEgHolzhausE3Floor(id, houseSide), windows)
 }
 export type Solid = Rect & { bottom: number; height: number; kind: 'wall' | 'stair' | 'floor' | 'rail'; id: string; footprint?: StairPoint[] }
 export function wallSolids(wallData: Wall, height: number): Solid[] {
@@ -163,33 +159,43 @@ export function wallSolids(wallData: Wall, height: number): Solid[] {
     ].filter(part => part.width > .00001 && part.depth > .00001 && part.height > .00001)
   }), parts)
 }
-export function stairSolids(rise: number): Solid[] {
-  return winderSteps(rise).map(step => {
+export function stairSolids(rise: number, floorId?: FloorId): Solid[] {
+  const stepThickness = rise / stair.risers + .03
+  return winderSteps(rise, floorId).map(step => {
     const east = step.footprint.map(point => point[0]), south = step.footprint.map(point => point[1])
-    return { ...rect(Math.min(...east), Math.min(...south), Math.max(...east) - Math.min(...east), Math.max(...south) - Math.min(...south)), footprint: step.footprint, bottom: step.height - .2, height: .2, kind: 'stair', id: step.id }
+    return { ...rect(Math.min(...east), Math.min(...south), Math.max(...east) - Math.min(...east), Math.max(...south) - Math.min(...south)), footprint: step.footprint, bottom: step.height - stepThickness, height: stepThickness, kind: 'stair', id: step.id }
   })
 }
 export function floorSlabs(id: FloorId): Rect[] {
   if (id === 'KG') return [basementEnvelope()]
-  const envelope = houseEnvelope()
-  const core = stairFor()
-  return [rect(envelope.x, envelope.z, envelope.width, core.z - envelope.z), rect(envelope.x, core.z, core.x - envelope.x, core.depth), rect(core.x + core.width, core.z, envelope.x + envelope.width - core.x - core.width, core.depth), rect(envelope.x, core.end, envelope.width, envelope.z + envelope.depth - core.end)]
+  const envelope = houseEnvelope(id)
+  if (id === 'EG') return [envelope]
+  const northCutEnd = id === 'DG' ? 2.534 : 2.274
+  const southCutEnd = id === 'DG' ? 2.499 : 2.274
+  return [
+    rect(envelope.x, envelope.z, envelope.width, 3.861 - envelope.z),
+    rect(envelope.x, 3.861, .347 - envelope.x, 6.075 - 3.861),
+    rect(northCutEnd, 3.861, envelope.x + envelope.width - northCutEnd, 4.861 - 3.861),
+    rect(1.347, 4.861, envelope.x + envelope.width - 1.347, 5.076 - 4.861),
+    rect(southCutEnd, 5.076, envelope.x + envelope.width - southCutEnd, 6.075 - 5.076),
+    rect(envelope.x, 6.075, envelope.width, envelope.z + envelope.depth - 6.075),
+  ]
 }
-export function stairInnerWall(rise: number): Solid[] {
-  return [{ ...rect(stairRecess.x - stairRecess.depth / 2, stairRecess.z, stairRecess.width + stairRecess.depth / 2, stairRecess.depth), bottom: 0, height: rise, kind: 'wall', id: 'stair-center-wall' }]
+export function stairInnerWall(_rise: number): Solid[] {
+  return []
 }
-export function stairGuards(rise: number): Solid[] {
-  return stairInnerWall(1).map(wall => ({ ...wall, bottom: rise, kind: 'rail', id: 'center-wall-guard' }))
+export function stairGuards(_rise: number): Solid[] {
+  return []
 }
 export const format = (value: number) => value.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-export function stairHandrails(rise: number): { from: [number, number, number]; to: [number, number, number] }[] {
+export function stairHandrails(rise: number, floorId?: FloorId): { from: [number, number, number]; to: [number, number, number] }[] {
   const point = ([east, south]: StairPoint, height: number): [number, number, number] => [
-    east + (Math.abs(east - stair.x) < 1e-8 ? .06 : 0),
-    height + .97,
-    south + (Math.abs(south - stair.z) < 1e-8 ? .06 : Math.abs(south - stair.end) < 1e-8 ? -.06 : 0),
+    east + (east < .42 ? .05 : 0),
+    height + .95,
+    south + (south < 3.94 ? .05 : south > 5.98 ? -.05 : 0),
   ]
-  return winderSteps(rise).map(step => {
-    const outer = step.id.startsWith('winder') ? [step.footprint[1], step.footprint[2]] : step.inner.map(([east, south]): StairPoint => [east, south < stair.z + stair.depth / 2 ? stair.z : stair.end])
-    return { from: point(outer[0], step.height), to: point(outer[1], step.height - rise / stair.risers) }
-  })
+  return winderSteps(rise, floorId).map(step => ({
+    from: point(step.outer[0], step.height - rise / stair.risers),
+    to: point(step.outer[1], step.height),
+  }))
 }

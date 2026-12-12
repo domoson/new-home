@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { boundaryX, boundaryZ, initialAppearance, partnerEnvelope, siteBoundary, siteHouseEnvelope, woodTones } from './context'
+import { construction } from './model'
 import { flatGeometry } from './geometry'
-import { carportRoof, carportScreen, parkingEntrance, rectCorners, siteParking } from './parking'
+import { carportRoof, carportScreen, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
+import { terracePlantBed } from './terrace'
 import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
 import { addDirectNeighbors } from './directNeighbors'
 import { createSeatLeon } from './seatLeon'
@@ -57,6 +59,7 @@ export function createSummerLawnTexture() {
 export function createSurroundings() {
   const neighborhood = new THREE.Group(), garden = new THREE.Group()
   neighborhood.name = 'neighborhood'; garden.name = 'landscaping'
+  neighborhood.position.y = construction.terrain + .14
   const materials: THREE.Material[] = [], textures: THREE.Texture[] = []
   const colliders: { position: THREE.Vector3; size: THREE.Vector3; rotation: THREE.Quaternion }[] = []
   let carParking: ReturnType<typeof createCarParking> | undefined
@@ -277,14 +280,77 @@ export function createSurroundings() {
   seed = gardenVegetationSeed
   const removedGardenTreeRandomSamples = 10
   for (let sample = 0; sample < removedGardenTreeRandomSamples; sample++) random()
+  const paverCanvas = document.createElement('canvas'); paverCanvas.width = paverCanvas.height = 256
+  const paverCtx = paverCanvas.getContext('2d')!
+  paverCtx.fillStyle = '#dddcd3'; paverCtx.fillRect(0, 0, 256, 256)
+  paverCtx.strokeStyle = '#bcbab0'; paverCtx.lineWidth = 2
+  for (let row = -2; row < 10; row++) for (let col = -2; col < 10; col++) {
+    const px = col * 32, py = row * 32
+    paverCtx.fillStyle = (row + col) % 2 === 0 ? '#e3e1d8' : '#d7d5cc'
+    paverCtx.fillRect(px + 1, py + 1, 30, 14)
+    paverCtx.strokeRect(px + 1, py + 1, 30, 14)
+    paverCtx.fillStyle = (row + col) % 2 === 0 ? '#dad8cf' : '#e5e3da'
+    paverCtx.fillRect(px + 17, py + 15, 14, 30)
+    paverCtx.strokeRect(px + 17, py + 15, 14, 30)
+  }
+  const paverTexture = new THREE.CanvasTexture(paverCanvas)
+  paverTexture.wrapS = paverTexture.wrapT = THREE.RepeatWrapping
+  paverTexture.repeat.set(1.2, 1.2); paverTexture.colorSpace = THREE.SRGBColorSpace; paverTexture.anisotropy = 8; textures.push(paverTexture)
+  const herringbonePaving = material('#ffffff', paverTexture)
+  const carportWhite = material('#f2efe8'), carportAttic = material('#7a7e7d')
+
+  // E3 Zufahrt & Eingangsweg im Fischgrätenverband + Pflanzband West neben Terrasse
+  band(garden, e3DrivewayPolygon, construction.terrain + .012, herringbonePaving, 'e3-driveway')
+  band(garden, rectCorners(terracePlantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed')
+  for (let idx = 0; idx < 4; idx++) {
+    box(garden, terracePlantBed.x + .45 + (idx % 2) * .8, construction.terrain, terracePlantBed.z + .4 + idx * .62, .55, .42 + (idx % 3) * .14, .55, foliage[idx % foliage.length]).name = 'terrace-bed-shrub'
+  }
+
   for (const { side, carport, covered, open, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach } of siteParking) {
     const parking = new THREE.Group(); parking.name = `parking-area-${side}`; parking.position.set(origin.x, 0, origin.z); parking.rotation.y = -angle; garden.add(parking)
     const structure = new THREE.Group(); structure.name = `carport-${side}`; parking.add(structure)
+    const groundY = construction.terrain
     const solid = (x: number, y: number, z: number, width: number, height: number, depth: number, finish: THREE.Material, name: string) => {
       const mesh = box(structure, x, y, z, width, height, depth, finish); mesh.name = name
       const center = point(mesh.position.x, mesh.position.z)
       colliders.push({ position: new THREE.Vector3(center[0], mesh.position.y, center[1]), size: new THREE.Vector3(width, height, depth), rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -angle) })
       return mesh
+    }
+    if (side === 'east') {
+      // E3 Carport: heller, schlichter Flachdachkörper mit geschlossenen Seiten (N/O/W) und dünner grauer Attika, Südseite offen
+      const wallH = 2.45, wallT = .12
+      solid(carport.x, groundY, carport.z, carport.width, wallH, wallT, carportWhite, 'carport-back-wall')
+      solid(carport.x, groundY, carport.z + wallT, wallT, wallH, carport.depth - wallT, carportWhite, 'carport-west-wall')
+      solid(carport.x + carport.width - wallT, groundY, carport.z + wallT, wallT, wallH, carport.depth - wallT, carportWhite, 'carport-east-wall')
+      solid(carport.x, groundY + wallH, carport.z, carport.width, .14, carport.depth, carportWhite, 'carport-roof')
+      box(structure, carport.x - .015, groundY + wallH + .08, carport.z - .015, carport.width + .03, .085, carport.depth + .03, carportAttic).name = 'carport-attika'
+      band(parking, rectCorners(carport), groundY + .014, herringbonePaving, 'carport-floor')
+      // 4 Mülltonnen nördlich vor dem Carport: Blau, Gelb, Schwarz, Braun (2 größere, 2 kleinere)
+      const binSpecs = [
+        { color: '#3b6ea5', body: '#365e8c', w: .62, d: .66, h: 1.06 },
+        { color: '#dcb434', body: '#4a4f4d', w: .62, d: .66, h: 1.06 },
+        { color: '#3a3e3d', body: '#3a3e3d', w: .52, d: .56, h: .96 },
+        { color: '#75533c', body: '#654835', w: .52, d: .56, h: .96 },
+      ]
+      let binX = .12
+      for (const [index, spec] of binSpecs.entries()) {
+        const south = carport.z - spec.d - .18
+        solid(carport.x + binX, groundY + .015, south, spec.w, spec.h - .06, spec.d, material(spec.body), `bin-east-${index}`)
+        box(structure, carport.x + binX - .015, groundY + .015 + spec.h - .06, south - .015, spec.w + .03, .06, spec.d + .03, material(spec.color)).name = 'bin-lid'
+        binX += spec.w + .09
+      }
+      // Offener Stellplatz in Rasengitterstein westlich der Zufahrt
+      const openStall = new THREE.Group(); openStall.name = 'parking-east-open'; parking.add(openStall)
+      band(openStall, rectCorners({ ...open, depth: streetZ(open.x + open.width / 2) - open.z }), groundY + .01, grassPaving, 'grass-parking')
+      for (let row = 0; row < 12; row++) {
+        box(openStall, open.x + .08, groundY + .012, open.z + .2 + row * .42, open.width - .16, .006, .08, paving).castShadow = false
+      }
+      const car = createSeatLeon(materials)
+      car.position.set(covered.x + covered.width / 2, groundY + .02, carport.z + carport.depth / 2)
+      car.rotation.y = Math.PI
+      parking.add(car)
+      carParking = createCarParking(car, streetZ(car.position.x) + 3.9)
+      continue
     }
     const wood = carportWood[side]
     const slope = Math.tan(carportRoof.pitch * Math.PI / 180)
@@ -296,69 +362,51 @@ export function createSurroundings() {
       const collider = colliders[colliders.length - 1]; collider.position.y += depth * slope / 2; collider.size.y += depth * slope
       return mesh
     }
-    sloped(carport.x + .16, -.14, carport.z, carport.width - .32, carportRoof.lowEdge + .14, .08, wood, 'carport-back-wall')
-    band(parking, rectCorners(binAccess), -.105, paving, 'bin-access')
-    band(parking, rectCorners(bins), -.105, paving, 'bin-pad')
+    sloped(carport.x + .16, groundY, carport.z, carport.width - .32, carportRoof.lowEdge - groundY, .08, wood, 'carport-back-wall')
+    band(parking, rectCorners(binAccess), groundY + .015, paving, 'bin-access')
+    band(parking, rectCorners(bins), groundY + .015, paving, 'bin-pad')
     for (const [index, color] of ['#71805d', '#565c59', '#4f7586'].entries()) {
       const east = bins.x + .075 + index * .75, south = bins.z + .04
-      solid(east, -.1, south, .6, 1.03, .75, material('#737b74'), `bin-${side}-${index}`)
-      box(structure, east - .015, .93, south - .01, .63, .06, .77, material(color)).name = 'bin-lid'
+      solid(east, groundY + .02, south, .6, 1.03, .75, material('#737b74'), `bin-${side}-${index}`)
+      box(structure, east - .015, groundY + 1.05, south - .01, .63, .06, .77, material(color)).name = 'bin-lid'
     }
     for (const east of [carport.x, carport.x + carport.width - .16]) for (const south of [carport.z, carport.z + carport.depth - .16]) {
-      solid(east, -.14, south, .16, 2.38 + (south - carport.z) * slope, .16, wood, 'carport-post')
-      box(structure, east - .01, -.14, south - .01, .18, .1, .18, roofEdge)
+      solid(east, groundY, south, .16, 2.38 - groundY + (south - carport.z) * slope, .16, wood, 'carport-post')
+      box(structure, east - .01, groundY, south - .01, .18, .1, .18, roofEdge)
     }
     for (const east of [carport.x, carport.x + carport.width - .16]) sloped(east, 2.24, carport.z, .16, .26, carport.depth, wood, 'carport-beam')
     for (let offset = .16; offset < carport.depth - .08; offset += .6) sloped(carport.x + .16, 2.34, carport.z + offset, carport.width - .32, .16, .08, wood, 'carport-rafter')
     sloped(carport.x, carportRoof.lowEdge, carport.z, carport.width, carportRoof.thickness, carport.depth, roofMetal, 'carport-roof')
-    for (let offset = .12; offset < carport.width - .06; offset += .25) sloped(carport.x + offset, carportRoof.lowEdge + carportRoof.thickness, carport.z + .08, .045, .025, carport.depth - .08, roofEdge, 'carport-roof-rib')
     for (const east of [carport.x - .02, carport.x + carport.width]) sloped(east, 2.43, carport.z, .02, .16, carport.depth, roofEdge, 'carport-roof-flashing')
     solid(carport.x + .16, 2.38, carport.z + .08, carport.width - .32, .1, .1, roofEdge, 'carport-gutter')
-    const pipeX = side === 'east' ? carport.x + carport.width - .27 : carport.x + .18
-    solid(pipeX, -.1, carport.z + .09, .08, 2.48, .08, roofEdge, 'carport-downpipe')
-    const screenX = side === 'east' ? gardenEdge : gardenEdge - carportScreen.depth
+    const pipeX = carport.x + .18
+    solid(pipeX, groundY + .02, carport.z + .09, .08, 2.36 - groundY, .08, roofEdge, 'carport-downpipe')
+    const screenX = gardenEdge - carportScreen.depth
     const beamBottom = (south: number) => 2.24 + (south - carport.z) * slope
     const span = carport.depth - .32, slatCount = Math.floor((span - .08 - carportScreen.width) / carportScreen.pitch) + 1
     const firstSlat = carport.z + .16 + (span - ((slatCount - 1) * carportScreen.pitch + carportScreen.width)) / 2
     const screen = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), wood, slatCount)
     for (let index = 0; index < slatCount; index++) {
-      const south = firstSlat + index * carportScreen.pitch + carportScreen.width / 2, height = beamBottom(south) - carportScreen.base
-      screen.setMatrixAt(index, new THREE.Matrix4().compose(new THREE.Vector3(screenX + carportScreen.depth / 2, carportScreen.base + height / 2, south), new THREE.Quaternion(), new THREE.Vector3(carportScreen.depth, height, carportScreen.width)))
+      const south = firstSlat + index * carportScreen.pitch + carportScreen.width / 2, height = beamBottom(south) - groundY
+      screen.setMatrixAt(index, new THREE.Matrix4().compose(new THREE.Vector3(screenX + carportScreen.depth / 2, groundY + height / 2, south), new THREE.Quaternion(), new THREE.Vector3(carportScreen.depth, height, carportScreen.width)))
     }
     screen.castShadow = true; screen.receiveShadow = true; screen.name = 'carport-slat-screen'; structure.add(screen)
-    const screenCenter = point(screenX + carportScreen.depth / 2, carport.z + .16 + span / 2), screenHeight = beamBottom(carport.z + carport.depth) - carportScreen.base
-    colliders.push({ position: new THREE.Vector3(screenCenter[0], carportScreen.base + screenHeight / 2, screenCenter[1]), size: new THREE.Vector3(carportScreen.depth, screenHeight, span), rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -angle) })
+    const screenCenter = point(screenX + carportScreen.depth / 2, carport.z + .16 + span / 2), screenHeight = beamBottom(carport.z + carport.depth) - groundY
+    colliders.push({ position: new THREE.Vector3(screenCenter[0], groundY + screenHeight / 2, screenCenter[1]), size: new THREE.Vector3(carportScreen.depth, screenHeight, span), rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -angle) })
     for (const [kind, rectangle] of [['covered', carport], ['open', open]] as const) {
       const stall = new THREE.Group(); stall.name = `parking-${side}-${kind}`; parking.add(stall)
-      band(stall, [[rectangle.x, rectangle.z], [rectangle.x + rectangle.width, rectangle.z], [rectangle.x + rectangle.width, rectangle.z + rectangle.depth], [rectangle.x, rectangle.z + rectangle.depth]], -.119, grassPaving, 'grass-parking')
-      for (const offset of [rectangle.width / 2 - .95, rectangle.width / 2 + .5]) {
-        const east = rectangle.x + offset
-        band(stall, [[east, rectangle.z + .2], [east + .45, rectangle.z + .2], [east + .45, streetZ(east + .45)], [east, streetZ(east)]], -.105, paving, 'permeable-wheel-track')
-        for (let south = rectangle.z + .5; south < Math.min(streetZ(east), streetZ(east + .45)) - .1; south += .32) {
-          box(stall, east, -.104, south, .45, .004, .055, grassPaving).castShadow = false
-        }
-      }
+      band(stall, [[rectangle.x, rectangle.z], [rectangle.x + rectangle.width, rectangle.z], [rectangle.x + rectangle.width, rectangle.z + rectangle.depth], [rectangle.x, rectangle.z + rectangle.depth]], groundY + .01, grassPaving, 'grass-parking')
     }
-    band(parking, passagePoints, -.105, paving, 'garden-path')
-    band(garden, approach, -.105, paving, 'entrance-path')
-    if (side === 'east') {
-      const car = createSeatLeon(materials)
-      car.position.set(covered.x + covered.width / 2, -.1, carport.z + carport.depth / 2)
-      car.rotation.y = Math.PI
-      parking.add(car)
-      carParking = createCarParking(car, streetZ(car.position.x) + 3.9)
-    }
+    band(parking, passagePoints, groundY + .015, paving, 'garden-path')
+    band(garden, approach, groundY + .015, paving, 'entrance-path')
   }
   for (const [start, end] of [[Math.max(boundaryZ(-.225, 0), boundaryZ(.225, 0)), siteHouseEnvelope().z], [partnerEnvelope().z + partnerEnvelope().depth, Math.min(boundaryZ(-.225, 2), boundaryZ(.225, 2))]]) {
-    const hedge = box(garden, -.225, -.14, start, .45, 1.45, end - start, foliage[0]); hedge.name = 'division-hedge'
+    const hedge = box(garden, -.225, construction.terrain, start, .45, 1.45, end - start, foliage[0]); hedge.name = 'division-hedge'
   }
   for (const side of [1, 3] as const) for (let south = 13.8; south < 20; south += 1.1) {
     const east = boundaryX(south, side) + (side === 3 ? .65 : -1.25)
-    if (siteParking.some(({ carport, point }) => {
-      const corners = rectCorners({ ...carport, z: carport.z - 2, depth: carport.depth + 5.5 }).map(([x, z]) => point(x, z))
-      return east + .6 > Math.min(...corners.map(corner => corner[0])) && east < Math.max(...corners.map(corner => corner[0])) && south + .8 > Math.min(...corners.map(corner => corner[1])) && south < Math.max(...corners.map(corner => corner[1]))
-    })) continue
-    box(garden, east, -.14, south, .6, .45 + random() * .35, .8, foliage[Math.floor(random() * foliage.length)])
+    if (side === 1) continue
+    box(garden, east, construction.terrain, south, .6, .45 + random() * .35, .8, foliage[Math.floor(random() * foliage.length)])
   }
   const fenceMatrices: THREE.Matrix4[] = []
   for (let side = 0; side < siteBoundary.length; side++) {
@@ -368,7 +416,7 @@ export function createSurroundings() {
       const east = x + (endX - x) * index / count, south = z + (endZ - z) * index / count
       if (side === 2 && parkingEntrance(east)) continue
       const height = index % 12 === 0 ? 1.12 : 1
-      fenceMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(east, -.14 + height / 2, south), new THREE.Quaternion(), new THREE.Vector3(.036, height, .036)))
+      fenceMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(east, construction.terrain + height / 2, south), new THREE.Quaternion(), new THREE.Vector3(.036, height, .036)))
     }
   }
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fence, fenceMatrices.length)

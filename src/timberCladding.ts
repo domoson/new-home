@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { elevations, entryCanopy, house, houseEnvelope, makeFloor, roofEdgeDetail, roofFacadeRise, roofHeight, slabThickness } from './model'
+import { elevations, entryCanopy, house, houseEnvelope, makeFloor, roofEdgeDetail, roofFacadeRise, roofHeight, slabThickness, timberSplitElevation } from './model'
 import type { FloorId, WindowEdits } from './model'
 import { woodTones } from './context'
 import type { FacadeComposition } from './context'
@@ -11,6 +11,7 @@ export const timberProfiles = {
   rhombus: { width: .06, pitch: .072, thickness: .026 },
   slats: { width: .038, pitch: .053, thickness: .032 },
   horizontal: { width: .14, pitch: .143, thickness: .024 },
+  'e3-horizontal': { width: .071, pitch: .075, thickness: .018 },
   shiplap: { width: .19, pitch: .174, thickness: .024 },
   'variable-width': { width: .19, pitch: .432, thickness: .024 },
   grooved: { width: .19, pitch: .193, thickness: .024 },
@@ -62,7 +63,7 @@ export function timberBoardSections(profile: TimberProfile, start: number, end: 
       add(0, .045, .024, 0, 0, repeat * 2)
       add(.055, .13, .04, 0, 0, repeat * 2 + 1)
     } else {
-      add(0, spec.width, spec.thickness, 0, 0, repeat, 'board', profile === 'rhombus' ? .16 : profile === 'horizontal' ? -.055 : 0)
+      add(0, spec.width, spec.thickness, 0, 0, repeat, 'board', profile === 'rhombus' ? .16 : profile === 'horizontal' || profile === 'e3-horizontal' ? -.035 : 0)
       if (profile === 'board-batten') add(.1025, .1425, .02, .022, 0, repeat, 'batten')
     }
   }
@@ -112,10 +113,10 @@ function coverageBounds(areas: TimberArea[], extent: Bounds): Bounds[] {
 function presetRegions(composition: FacadeComposition, face: TimberArea['face'], extent: Bounds, base: number): Bounds[] {
   const regions: Bounds[] = [], upper = elevations.OG - slabThickness('OG'), attic = elevations.DG - slabThickness('DG')
   if (composition === 'timber' || composition === 'custom') regions.push(extent)
-  if (composition === 'upper') regions.push({ ...extent, bottom: Math.max(extent.bottom, upper) })
+  if (composition === 'upper') regions.push({ ...extent, bottom: Math.max(extent.bottom, timberSplitElevation) })
   if (composition === 'gable' && face === 'east') regions.push({ ...extent, bottom: Math.max(base, elevations.DG) })
   if (composition === 'og' || composition === 'og-entry') regions.push({ ...extent, bottom: Math.max(extent.bottom, upper), top: Math.min(extent.top, attic) })
-  if ((composition === 'entry' || composition === 'og-entry') && face === 'east' && base === 0) regions.push({ left: .25, right: 2.38, bottom: 0, top: Math.min(upper, extent.top) })
+  if ((composition === 'entry' || composition === 'og-entry') && face === 'east' && base === 0) regions.push({ left: .05, right: 2.25, bottom: 0, top: Math.min(timberSplitElevation, extent.top) })
   if (composition === 'panels') regions.push({ ...extent, left: face === 'east' ? 2.7 : 4.2, right: face === 'east' ? 4.9 : 6.4 })
   return regions
 }
@@ -145,9 +146,10 @@ export function timberPresetAreas(composition: FacadeComposition, profile: Timbe
 export function timberPieces(floors: FloorId[], composition: FacadeComposition, profile: TimberProfile, cut = false, side: 'east' | 'west' = 'east', windows: WindowTimber = 'none', areas: TimberArea[] = [], windowEdits?: WindowEdits): TimberPiece[] {
   if (composition === 'plaster') return []
   const pieces: TimberPiece[] = [], spec = timberProfiles[profile]
-  const horizontal = profile === 'horizontal'
+  const horizontal = profile === 'horizontal' || profile === 'e3-horizontal'
   for (const id of floors.filter(floor => floor !== 'KG')) {
     const floor = makeFloor(id, side, windowEdits), base = floor.elevation
+    const skipStoreyJoint = profile === 'e3-horizontal'
     for (const face of ['east', 'north', 'south'] as const) {
       const wall = floor.walls.find(wall => wall.id === face)!
       const along = face === 'east' ? wall.z : wall.x
@@ -170,7 +172,7 @@ export function timberPieces(floors: FloorId[], composition: FacadeComposition, 
         const bounds = { left: Math.max(extent.left, region.left), right: Math.min(extent.right, region.right), bottom: Math.max(extent.bottom, region.bottom), top: Math.min(extent.top, region.top) }
         if (bounds.top <= bounds.bottom || bounds.right <= bounds.left) continue
         const emit = (polygon: Point[], kind: TimberPiece['kind'], board: number, back: number, thickness: number, slope = 0, slopeOrigin = board * spec.pitch, frontSlope = 0) => {
-          if (kind === 'board' || kind === 'batten') polygon = clip(polygon, point => point[1] - bounds.bottom - timberStoreyJoint.height - timberStoreyJoint.gap)
+          if (!skipStoreyJoint && (kind === 'board' || kind === 'batten')) polygon = clip(polygon, point => point[1] - bounds.bottom - timberStoreyJoint.height - timberStoreyJoint.gap)
           let parts = [roofClip(polygon)]
           for (const hole of holes) parts = parts.flatMap(part => subtract(part, hole))
           for (const part of parts.flatMap(cover).filter(part => part.length >= 3)) pieces.push({ face, plane, polygon: part, kind, board, back, thickness, slope, slopeOrigin, frontSlope, horizontal })
@@ -181,14 +183,16 @@ export function timberPieces(floors: FloorId[], composition: FacadeComposition, 
           emit(rectangle(horizontal ? { ...bounds, left: position, right: Math.min(position + .04, supportEnd) } : { ...bounds, bottom: position, top: Math.min(position + .04, supportEnd) }), 'batten', 3, .02, .02)
         }
         if (profile === 'boards' || horizontal) emit(rectangle(bounds), 'batten', 0, .033, .007)
-        const jointFront = Math.min(front + timberStoreyJoint.projection, roofEdgeDetail.eavesOverhang - .002)
-        const jointBounds = {
-          ...bounds,
-          left: face === 'east' && bounds.left === extent.left ? along - jointFront : bounds.left,
-          right: bounds.right === extent.right ? face === 'east' ? along + length + jointFront : envelope.x + envelope.width + .006 : bounds.right,
-          top: Math.min(bounds.bottom + timberStoreyJoint.height, bounds.top),
+        if (!skipStoreyJoint) {
+          const jointFront = Math.min(front + timberStoreyJoint.projection, Math.min(roofEdgeDetail.eavesOverhang, roofEdgeDetail.vergeOverhang) - .002)
+          const jointBounds = {
+            ...bounds,
+            left: face === 'east' && bounds.left === extent.left ? along - jointFront : bounds.left,
+            right: bounds.right === extent.right ? face === 'east' ? along + length + jointFront : envelope.x + envelope.width + .006 : bounds.right,
+            top: Math.min(bounds.bottom + timberStoreyJoint.height, bounds.top),
+          }
+          emit(rectangle(jointBounds), 'storey-joint', 0, .006, jointFront - .006)
         }
-        emit(rectangle(jointBounds), 'storey-joint', 0, .006, jointFront - .006)
         const start = horizontal ? bounds.bottom : bounds.left, end = horizontal ? bounds.top : bounds.right
         for (const section of timberBoardSections(profile, start, end)) {
           emit(rectangle(horizontal ? { ...bounds, bottom: section.start, top: section.end } : { ...bounds, left: section.start, right: section.end }), section.kind, section.board, .04 + section.back, section.thickness, section.slope, section.origin, section.frontSlope)
@@ -204,7 +208,7 @@ export function timberPieces(floors: FloorId[], composition: FacadeComposition, 
           for (const edge of [hole.left, hole.right - lining]) addDetail({ left: edge, right: edge + lining, bottom: hole.bottom + lining, top: hole.top - lining }, windows === 'none' ? 'flashing' : 'reveal', inner, .078 - inner)
           addDetail({ ...hole, top: hole.bottom + lining }, 'flashing', inner, .088 - inner)
           addDetail({ ...hole, bottom: hole.top - lining }, windows === 'none' ? 'flashing' : 'reveal', -.012, .09)
-          if (windows === 'screen' && face === 'east' && id === 'OG' && hole.left < 5) {
+          if (windows === 'screen' && face === 'east' && id === 'OG') {
             for (let position = hole.left + .07; position < hole.left + (hole.right - hole.left) * .28; position += .1) addDetail({ ...hole, left: position, right: position + .03 }, 'screen', .105, .04)
             for (const height of [hole.bottom + .05, hole.top - .07]) addDetail({ left: hole.left, right: hole.left + (hole.right - hole.left) * .28 + .03, bottom: height, top: height + .02 }, 'flashing', .085, .018)
           }
@@ -277,11 +281,12 @@ function grainTexture(strength = 1, knotCount = 5) {
 }
 
 export function canopyTimberGeometry(canopy: ReturnType<typeof entryCanopy>, profile: TimberProfile) {
-  const horizontal = profile === 'horizontal'
+  const horizontal = profile === 'horizontal' || profile === 'e3-horizontal'
+  const wingBase = -.16
   const panels = [
-    { width: canopy.width, height: canopy.bottom + canopy.height, position: [canopy.x + canopy.width, 0, canopy.z], rotation: [0, Math.PI, 0] },
-    { width: canopy.width, height: canopy.bottom - .003, position: [canopy.x, 0, canopy.z + canopy.sideThickness], rotation: [0, 0, 0] },
-    { width: canopy.sideThickness, height: canopy.bottom, position: [canopy.x + canopy.width, 0, canopy.z + canopy.sideThickness], rotation: [0, Math.PI / 2, 0] },
+    { width: canopy.width, height: canopy.bottom + canopy.height - wingBase, position: [canopy.x + canopy.width, wingBase, canopy.z], rotation: [0, Math.PI, 0] },
+    { width: canopy.width, height: canopy.bottom - .003 - wingBase, position: [canopy.x, wingBase, canopy.z + canopy.sideThickness], rotation: [0, 0, 0] },
+    { width: canopy.sideThickness, height: canopy.bottom - wingBase, position: [canopy.x + canopy.width, wingBase, canopy.z + canopy.sideThickness], rotation: [0, Math.PI / 2, 0] },
     { width: canopy.width, height: canopy.depth, position: [canopy.x, canopy.bottom + canopy.height, canopy.z + canopy.depth], rotation: [-Math.PI / 2, 0, 0] },
     { width: canopy.width, height: canopy.depth - canopy.sideThickness - .003, position: [canopy.x, canopy.bottom, canopy.z + canopy.sideThickness + .003], rotation: [Math.PI / 2, 0, 0] },
     { width: canopy.depth, height: canopy.height, position: [canopy.x + canopy.width, canopy.bottom, canopy.z + canopy.depth], rotation: [0, Math.PI / 2, 0] },

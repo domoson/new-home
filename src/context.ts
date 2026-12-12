@@ -30,9 +30,9 @@ export const finishes = {
   interiorDoor: [{ name: 'Eiche natur', color: '#dfd6c2' }, { name: 'Reinweiß', color: '#ffffff' }, { name: 'Gebrochenes Weiß', color: '#f2efe6' }, { name: 'Hellgrau', color: '#c4c7c4' }],
   facade: [{ name: 'Kreideweiß', color: '#fafafa' }, { name: 'Lichtgrau', color: '#d3d7d6' }, { name: 'Salbeigrau', color: '#bfc9bd' }, { name: 'Muschelweiß', color: '#eeeae0' }, { name: 'Nebelblau', color: '#bdcdd3' }, { name: 'Mineralgrün', color: '#9eaea4' }, { name: 'Steingrau', color: '#b4b4b0' }, { name: 'Kohle', color: '#666b68' }, { name: 'Cremeweiß', color: '#eee8d8' }],
   roof: [{ name: 'Graphit', color: '#424749' }, { name: 'Ziegelrot', color: '#99584c' }, { name: 'Zinkgrau', color: '#89928f' }, { name: 'Schwarz', color: '#252927' }, { name: 'Naturrot', color: '#b66b52' }, { name: 'Warmes Schiefergrau', color: '#747a78' }, { name: 'Basaltgrau', color: '#686f6e' }, { name: 'Kaffeebraun', color: '#5b493f' }, { name: 'Umbra', color: '#665247' }, { name: 'Mangan', color: '#4c4641' }, { name: 'Schieferanthrazit', color: '#353b43' }],
-  frame: [{ name: 'Weiß', color: '#f7f7f4' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Eiche', color: '#b79a70' }, { name: 'Aluminium', color: '#a8b1b0' }, { name: 'Moosgrün', color: '#536b5d' }, { name: 'Bronze', color: '#8b7760' }, { name: 'Warmgrau', color: '#756f65' }, { name: 'Hellgrau', color: '#bcbdb7' }],
+  frame: [{ name: 'Weiß', color: '#f7f7f4' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Eiche', color: '#b79a70' }, { name: 'Aluminium', color: '#a8b1b0' }, { name: 'Moosgrün', color: '#536b5d' }, { name: 'Bronze', color: '#8b7760' }, { name: 'Warmgrau', color: '#756f65' }, { name: 'Hellgrau', color: '#bcbdb7' }, { name: 'Mittelgrau (E3)', color: '#7a7a7a' }],
   roofTrim: [{ name: 'Weiß', color: '#ffffff' }, { name: 'Hellgrau', color: '#c4c7c4' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Eiche natur', color: '#b79a70' }],
-  entryDoor: [{ name: 'Eiche natur', color: '#dfd6c2' }, { name: 'Hellgrau', color: '#bcbdb7' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Weiß', color: '#f7f7f4' }, { name: 'Moosgrün', color: '#536b5d' }, { name: 'Bronze', color: '#8b7760' }],
+  entryDoor: [{ name: 'Eiche natur', color: '#dfd6c2' }, { name: 'Hellgrau', color: '#bcbdb7' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Weiß', color: '#f7f7f4' }, { name: 'Moosgrün', color: '#536b5d' }, { name: 'Bronze', color: '#8b7760' }, { name: 'Schiefergrau (E3)', color: '#686c70' }],
 } as const
 export type FinishKey = keyof typeof finishes | 'frameInside'
 export const facadeCompositions = [{ id: 'plaster', name: 'Putz durchgehend' }, { id: 'timber', name: 'Holzfassade ab EG' }, { id: 'upper', name: 'Putz + Holz OG und DG' }, { id: 'gable', name: 'Putz + Holzgiebelfeld' }, { id: 'entry', name: 'Putz + Holz am Eingang' }, { id: 'og', name: 'Nur OG in Holz' }, { id: 'og-entry', name: 'OG + Eingang in Holz' }, { id: 'panels', name: 'Vertikale Holzfelder' }, { id: 'custom', name: 'Freie Holzflächen' }] as const
@@ -44,6 +44,7 @@ export const woodProfiles = [
   { id: 'rhombus', name: 'C · Rhombus · 60 / 12 mm' },
   { id: 'slats', name: 'D · Schmale Leisten · 38 / 15 mm' },
   { id: 'horizontal', name: 'E · Horizontal · 140 mm' },
+  { id: 'e3-horizontal', name: 'E3 · Horizontal-Leisten · 75 mm' },
   { id: 'shiplap', name: 'F · Vertikaler Stufenfalz · 190 mm' },
   { id: 'variable-width', name: 'G · Wechselbreiten · 90 / 140 / 190 mm' },
   { id: 'grooved', name: 'H · Genutete Breitbretter · 190 mm' },
@@ -53,23 +54,23 @@ export const woodProfiles = [
 ] as const
 export type WoodProfile = typeof woodProfiles[number]['id']
 export type HouseAppearance = { facade: string; roof: string; roofTrim: string; entryDoor: string; frame: string; frameInside: string; composition: FacadeComposition; woodTone: number; woodProfile: WoodProfile; timber?: TimberOptions; entryCanopy?: boolean; windows?: WindowEdits }
-export type SceneSettings = HouseAppearance & { people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; season: 'summer' | 'spring' | 'winter'; west: HouseAppearance; surroundings: boolean; landscaping: boolean; transparentGround: boolean; lights: Record<string, boolean>; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number }
-export const initialAppearance: HouseAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[1].color, frame: finishes.frame[7].color, frameInside: finishes.frame[0].color, composition: 'plaster', woodTone: 3, woodProfile: 'boards', entryCanopy: false }
+export type SceneSettings = HouseAppearance & { people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; season: 'summer' | 'spring' | 'winter'; west: HouseAppearance; showWestHouse?: boolean; surroundings: boolean; landscaping: boolean; transparentGround: boolean; lights: Record<string, boolean>; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number }
+export const initialAppearance: HouseAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, frameInside: finishes.frame[0].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', entryCanopy: true, timber: { surface: 'fresh', windows: 'reveals' } }
 type ExteriorAppearance = Omit<HouseAppearance, 'frameInside'>
-const originalExterior: ExteriorAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[0].color, roofTrim: finishes.roofTrim[0].color, entryDoor: finishes.entryDoor[0].color, frame: finishes.frame[6].color, composition: 'entry', woodTone: 3, woodProfile: 'boards' }
+const originalExterior: ExteriorAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', timber: { surface: 'fresh', windows: 'reveals' } }
 export const exteriorStyles: { id: string; name: string; appearance: ExteriorAppearance }[] = [
+  { id: 'e3-standard', name: 'EG Holzhaus E3 (Original)', appearance: originalExterior },
   { id: 'cream-grey', name: 'Kiesel & Creme', appearance: { ...originalExterior, facade: finishes.facade[8].color, frame: finishes.frame[7].color, entryDoor: finishes.entryDoor[1].color, roofTrim: finishes.roofTrim[1].color, composition: 'plaster' } },
   { id: 'bronze-slate', name: 'Bronze & Schiefer', appearance: { ...originalExterior, frame: finishes.frame[5].color, entryDoor: finishes.entryDoor[5].color, roof: finishes.roof[10].color, roofTrim: finishes.roofTrim[2].color, composition: 'plaster' } },
   { id: 'silver-terracotta', name: 'Silber & Terrakotta', appearance: { ...originalExterior, frame: finishes.frame[7].color, entryDoor: finishes.entryDoor[1].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, composition: 'plaster' } },
   { id: 'graphite-terracotta', name: 'Graphit & Terrakotta', appearance: { ...originalExterior, facade: finishes.facade[8].color, frame: finishes.frame[1].color, entryDoor: finishes.entryDoor[2].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[2].color, composition: 'plaster' } },
   { id: 'oak-terracotta', name: 'Eiche & Terrakotta', appearance: { ...originalExterior, facade: finishes.facade[8].color, frame: finishes.frame[2].color, entryDoor: finishes.entryDoor[0].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[3].color, composition: 'plaster' } },
-  { id: 'original', name: 'Bisheriger Entwurf', appearance: originalExterior },
   { id: 'timber-natural', name: 'Holz · Lärche / heller Putz', appearance: { ...originalExterior, composition: 'upper', woodTone: 0, woodProfile: 'boards', frame: finishes.frame[7].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[1].color, timber: { surface: 'fresh', windows: 'none' } } },
 ]
 export function exteriorStyleId(appearance: HouseAppearance) {
   return exteriorStyles.find(style => (Object.keys(style.appearance) as (keyof ExteriorAppearance)[]).every(key => key === 'timber' ? (appearance.timber?.surface ?? 'fresh') === (style.appearance.timber?.surface ?? 'fresh') && (appearance.timber?.windows ?? 'none') === (style.appearance.timber?.windows ?? 'none') : appearance[key] === style.appearance[key]))?.id ?? 'custom'
 }
-export const initialSettings: SceneSettings = { ...initialAppearance, people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...initialAppearance }, hour: 14, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lightingMode: 'global', raffstoreExtension: 0, raffstoreTilt: 30 }
+export const initialSettings: SceneSettings = { ...initialAppearance, people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...initialAppearance }, showWestHouse: false, hour: 13.5, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lightingMode: 'global', raffstoreExtension: 0, raffstoreTilt: 30 }
 export function sunPosition(hour: number, season: SceneSettings['season']) {
   const [month, day, offset] = { summer: [5, 21, 2], spring: [2, 20, 1], winter: [11, 21, 1] }[season]
   const date = new Date(Date.UTC(2026, month, day, 0, Math.round((hour - offset) * 60)))

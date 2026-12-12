@@ -6,7 +6,8 @@ import { atticLivingArea, basement, basementEnvelope, construction, entryCanopy,
 import { stairWalkingLine } from './winderStair'
 import { contains, distance, metres, planObjects, snapPoint } from './measure'
 import type { Measurable, PlanPoint } from './measure'
-import { terraceArea, terraceFurniture, terraceMain, terraceOutline } from './terrace'
+import { outdoorHeatPump, terraceArea, terraceFurniture, terraceOutline, terraceStep } from './terrace'
+import { e3ReserveBath } from './egHolzhausE3'
 import { partyRoom } from './partyRoomData'
 import { kitchenModules, moduleFront } from './kitchenStorage'
 import { windowMullionStart } from './windowLayout'
@@ -23,6 +24,7 @@ function Furnishing({ item }: { item: Furniture }) {
   if ((kind === 'wc' || kind === 'sink') && item.angle === Math.PI / 2) return <g transform={`translate(${x + width} ${z}) rotate(90)`}><Furnishing item={{ ...item, x: 0, z: 0, width: depth, depth: width, angle: 0 }} /></g>
   if (kind === 'cabinet' && item.angle === -Math.PI) return <g transform={`translate(${x + width} ${z}) scale(-1 1)`}><Furnishing item={{ ...item, x: 0, z: 0, angle: Math.PI }} /></g>
   if (kind === 'bed' && item.angle === Math.PI / 2) return <g transform={`translate(${x + width} ${z}) rotate(90)`}><Furnishing item={{ ...item, x: 0, z: 0, width: depth, depth: width, angle: 0 }} /></g>
+  if (kind === 'bed' && item.angle === -Math.PI / 2) return <g data-bed-head="west" transform={`translate(${x} ${z + depth}) rotate(-90)`}><Furnishing item={{ ...item, x: 0, z: 0, width: depth, depth: width, angle: 0 }} /></g>
   if (kind === 'bed' && item.angle === Math.PI) return <g data-bed-head="south" transform={`translate(${x + width} ${z + depth}) rotate(180)`}><Furnishing item={{ ...item, x: 0, z: 0, angle: 0 }} /></g>
   if (kind === 'sofa' && item.angle === Math.PI / 2) return <g transform={`translate(${x + width} ${z}) rotate(90)`}><Furnishing item={{ ...item, x: 0, z: 0, width: depth, depth: width, angle: 0 }} /></g>
   if (kind === 'sofa' && item.angle === -Math.PI / 2) return <g data-furniture-part={item.id} transform={`translate(${x} ${z + depth}) rotate(-90)`}><Furnishing item={{ ...item, x: 0, z: 0, width: depth, depth: width, angle: 0 }} /></g>
@@ -30,7 +32,7 @@ function Furnishing({ item }: { item: Furniture }) {
   if (['sink', 'wc', 'shower'].includes(kind) && item.angle === -Math.PI / 2) return <g transform={`translate(${x} ${z + depth}) rotate(-90)`}><Furnishing item={{ ...item, x: 0, z: 0, width: depth, depth: width, angle: 0 }} /></g>
   if (['sink', 'wc', 'shower'].includes(kind) && item.angle === Math.PI) return <g transform={`translate(${x + width} ${z + depth}) rotate(180)`}><Furnishing item={{ ...item, x: 0, z: 0, angle: 0 }} /></g>
   return <g data-furniture={item.id} data-concealed-fittings={item.concealedFittings || undefined} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".018" fill={item.color ?? (kitchenModules(item).length ? '#ebede7' : ['fridge', 'kitchen-tall'].includes(item.id) ? '#cfdcd5' : kind === 'cabinet' || kind === 'counter' ? '#d3bb94' : kind === 'plant' ? '#93a88b' : '#faf9f5')}>
-    {kind === 'table' && item.shape === 'round' ? <circle data-round-table={item.id} cx={width / 2} cy={depth / 2} r={width / 2} /> : <rect width={width} height={depth} rx={['sofa', 'bed', 'bath', 'wc', 'chair'].includes(kind) ? .08 : .015} />}
+    {(kind === 'table' || kind === 'machine') && item.shape === 'round' ? <circle data-round-table={item.id} cx={width / 2} cy={depth / 2} r={width / 2} /> : <rect width={width} height={depth} rx={['sofa', 'bed', 'bath', 'wc', 'chair'].includes(kind) ? .08 : .015} />}
     {kind === 'chair' && (item.seatHeight ? <g data-barstool={item.id}><rect x=".055" y=".055" width={width - .11} height={depth - .11} rx=".06" fill="#c5b08b" /><path d={`M.06 ${depth / 2} H${width - .06}`} /></g> : <rect data-chair-back={item.id} x={item.angle && item.angle !== Math.PI && item.angle > 0 ? width - .065 : 0} y={item.angle === Math.PI ? depth - .065 : 0} width={item.angle && item.angle !== Math.PI ? .065 : width} height={item.angle && item.angle !== Math.PI ? depth : .065} fill="#b09a79" />)}
     {item.baseInset && <rect data-legroom={item.id} x={item.baseInset.west} y="0" width={width - item.baseInset.west} height={depth - item.baseInset.south} fill="none" strokeDasharray=".05 .025" />}
     {item.niche && <rect data-cabinet-niche={item.id} x=".025" y=".025" width={width - .05} height={depth - .025} fill="#edf0e8" strokeDasharray=".04 .025" />}
@@ -79,13 +81,13 @@ function OpeningDimensionChain({ wall }: { wall: Wall }) {
 }
 
 export default function FloorPlan({ floor, selected, onSelect, dimensions, furnished, zoom, onZoom, showCanopy = false }: { floor: Floor; selected: string; onSelect: (id: string) => void; dimensions: boolean; furnished: boolean; zoom: number; onZoom: (zoom: number) => void; showCanopy?: boolean }) {
-  const envelope = houseEnvelope()
+  const envelope = houseEnvelope(floor.id)
   const cellar = basementEnvelope()
   const planEnvelope = floor.id === 'KG' ? cellar : envelope
   const clearWest = floor.id === 'KG' ? basement.west : house.west
   const clearEast = floor.id === 'KG' ? basement.east : house.east
   const clearNorth = floor.id === 'KG' ? basement.north : house.north
-  const clearSouth = floor.id === 'KG' ? basement.south : floor.id === 'EG' ? house.depth - construction.southWallEG : house.south
+  const clearSouth = floor.id === 'KG' ? basement.south : floor.id === 'EG' ? envelope.depth - construction.southWallEG : house.south
   const unexcavatedX = cellar.x + cellar.width
   const unexcavatedWidth = envelope.x + envelope.width - unexcavatedX
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -109,11 +111,9 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     setHover(!measuring && object ? { object, left: Math.max(8, Math.min(event.clientX + 16, window.innerWidth - 276)), top: Math.max(8, Math.min(event.clientY + 18, window.innerHeight - 126)) } : null)
   }
   const labels: Record<string, [number, number]> = Object.fromEntries(floor.rooms.map(room => [room.id, room.spawn]))
-  const viewWidth = (dimensions ? 12.2 : 10.2) / zoom, viewHeight = (house.depth + (dimensions ? 6.4 : 2.6)) / zoom
+  const viewWidth = (dimensions ? 12.2 : 10.2) / zoom, viewHeight = (house.depth + (dimensions ? 7.4 : 2.6)) / zoom
   const core = stairFor()
-  const walkingLine = stairWalkingLine(storeyRise(floor.id))
-  walkingLine[0][0] = core.x + core.width - .05
-  walkingLine[walkingLine.length - 1][0] = core.x + core.width - .05
+  const walkingLine = stairWalkingLine(storeyRise(floor.id), floor.id)
   const beyondPlanCut = (height: number) => floor.id === 'DG' ? height < storeyRise(floor.id) / 2 : height > storeyRise(floor.id) / 2
   const arrowEnd = walkingLine.at(-1)!, arrowBefore = walkingLine.at(-2)!
   const arrowAngle = Math.atan2(arrowEnd[2] - arrowBefore[2], arrowEnd[0] - arrowBefore[0]) * 180 / Math.PI
@@ -123,9 +123,10 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     move(event)
     gestures.pointerDown(event)
   }} onClickCapture={event => { if (measuring) event.stopPropagation(); else gestures.clickCapture(event) }} onPointerMove={move} onPointerLeave={() => setHover(null)} onPointerUp={gestures.pointerUp} onPointerCancel={gestures.pointerUp} onKeyDown={event => { if (event.key === 'Escape') { setOrigin(null); setHover(null) } if (event.key === 'Delete') { setLines([]); setOrigin(null) } }} style={{ fontFamily: 'IBM Plex Sans, sans-serif', touchAction: 'none', cursor: measuring ? 'crosshair' : 'grab' }}>
-    <defs><pattern id="terrace-plan" width=".15" height="3" patternUnits="userSpaceOnUse"><rect width=".144" height="3" fill="#c8ad80" /><path d="M.03 0 V3 M.09 0 V3" stroke="#b49c77" strokeWidth=".005" /></pattern><pattern id="closed-eaves" width=".18" height=".18" patternUnits="userSpaceOnUse"><rect width=".18" height=".18" fill="#e4e6e4" /><path d="M0 .18 L.18 0" stroke="#c5cbc6" strokeWidth=".018" /></pattern><pattern id="unexcavated-plan" width=".24" height=".24" patternUnits="userSpaceOnUse"><rect width=".24" height=".24" fill="#eef1eb" /><path d="M0 .24 L.24 0" stroke="#d3dad0" strokeWidth=".015" /></pattern></defs>
-    <rect x={envelope.x - .22} y={envelope.z} width=".22" height={envelope.depth} fill="#c7cac4" /><text x={envelope.x - .4} y="5" fontSize=".12" fill="#868b80" textAnchor="middle" transform={`rotate(-90 ${envelope.x - .4} 5)`}>HAUSTRENNWAND · NACHBAR WEST</text>
-    {floor.id === 'EG' && terraceArea > 0 && <g><polygon data-terrace="east" points={terraceOutline.map(point => point.join(',')).join(' ')} fill="url(#terrace-plan)" /><rect x={terraceMain.x} y="13" width={terraceMain.width} height=".28" fill="#c6d7bc" /><text x="5.75" y="12.65" textAnchor="middle" fontSize=".2" fill="#526452">Terrasse · {format(terraceArea)} m²</text>{furnished && terraceFurniture.map(item => <Furnishing key={item.id} item={item} />)}</g>}
+    <defs><pattern id="terrace-plan" width="5" height=".15" patternUnits="userSpaceOnUse"><rect width="5" height=".144" fill="#c8ad80" /><path d="M0 .03 H5 M0 .09 H5" stroke="#b49c77" strokeWidth=".005" /></pattern><pattern id="closed-eaves" width=".18" height=".18" patternUnits="userSpaceOnUse"><rect width=".18" height=".18" fill="#e4e6e4" /><path d="M0 .18 L.18 0" stroke="#c5cbc6" strokeWidth=".018" /></pattern><pattern id="unexcavated-plan" width=".24" height=".24" patternUnits="userSpaceOnUse"><rect width=".24" height=".24" fill="#eef1eb" /><path d="M0 .24 L.24 0" stroke="#d3dad0" strokeWidth=".015" /></pattern></defs>
+    <rect x={envelope.x - .22} y={envelope.z} width=".22" height={envelope.depth} fill="#c7cac4" /><text x={envelope.x - .4} y="5" fontSize=".12" fill="#868b80" textAnchor="middle" transform={`rotate(-90 ${envelope.x - .4} 5)`}>KOMMUNWAND · NACHBAR WEST</text>
+    {floor.id === 'EG' && <g data-outdoor-heatpump="true" pointerEvents="none"><rect x={outdoorHeatPump.pad.x} y={outdoorHeatPump.pad.z} width={outdoorHeatPump.pad.width} height={outdoorHeatPump.pad.depth} fill="#dfe4e1" stroke="#8b9691" strokeWidth=".02" /><rect x={outdoorHeatPump.unit.x} y={outdoorHeatPump.unit.z} width={outdoorHeatPump.unit.width} height={outdoorHeatPump.unit.depth} fill="#f7f9f7" stroke="#64746f" strokeWidth=".02" /><text x={outdoorHeatPump.unit.x + outdoorHeatPump.unit.width / 2} y={outdoorHeatPump.unit.z + outdoorHeatPump.unit.depth / 2 + .04} textAnchor="middle" fontSize=".125" fill="#43554b">Außengerät</text></g>}
+    {floor.id === 'EG' && terraceArea > 0 && <g><polygon data-terrace="east" points={terraceOutline.map(point => point.join(',')).join(' ')} fill="url(#terrace-plan)" /><rect data-terrace-step="east" x={terraceStep.x} y={terraceStep.z} width={terraceStep.width} height={terraceStep.depth} fill="url(#terrace-plan)" stroke="#9a825c" strokeWidth=".015" /><text x="3.1" y="13.25" textAnchor="middle" fontSize=".18" fill="#4b3c27">Terrasse · {format(terraceArea)} m²</text>{furnished && terraceFurniture.map(item => <Furnishing key={item.id} item={item} />)}</g>}
     {floor.id === 'KG' && unexcavatedWidth > .1 && <g data-unexcavated-area="true"><rect x={unexcavatedX} y={envelope.z} width={unexcavatedWidth} height={envelope.depth} fill="url(#unexcavated-plan)" stroke="#929e90" strokeWidth=".02" strokeDasharray=".12 .07" /><g pointerEvents="none" fill="#5d6b5e" textAnchor="middle"><text x={unexcavatedX + unexcavatedWidth / 2} y={envelope.z + envelope.depth / 2 - .22} fontSize=".135" fontWeight="600">Nicht unterkellert</text><text x={unexcavatedX + unexcavatedWidth / 2} y={envelope.z + envelope.depth / 2 + .02} fontSize=".115">EG-Bodenplatte darüber</text><text x={unexcavatedX + unexcavatedWidth / 2} y={envelope.z + envelope.depth / 2 + .24} fontSize=".11" fill="#6d7b6e">~5,6–7,0 m zur Garage Ost</text></g></g>}
     {floor.id === 'KG' && unexcavatedWidth <= .1 && <rect data-eg-overhang="true" x={envelope.x} y={envelope.z} width={envelope.width} height={envelope.depth} fill="none" stroke="#929e90" strokeWidth=".018" strokeDasharray=".1 .06" pointerEvents="none" />}
     {floor.id === 'KG' && <g fill="#e2e7e3" stroke="#8b9b90" strokeWidth=".025">{lightWells.map((well, wellIndex) => <g key={`${well.x}-${well.z}`}><rect data-light-well="true" x={well.x} y={well.z} width={well.width} height={well.depth} />{lightWellBars(well).map((bar, index) => <rect key={index} data-light-well-bar={wellIndex} x={bar.x} y={bar.z} width={bar.width} height={bar.depth} fill="#8b9b90" stroke="none" />)}</g>)}</g>}
@@ -135,14 +136,12 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {floor.rooms.flatMap(room => (room.tileParts ?? []).map((part, index) => <rect key={`${room.id}-${index}`} data-entry-tiles="true" x={part.x} y={part.z} width={part.width} height={part.depth} fill="#e7e4d9" fillOpacity=".65" stroke="#bab8ac" strokeWidth=".012" pointerEvents="none" />))}
     <g data-stair="half-turn-winder">
       {stairOpeningParts.map((part, index) => <rect key={index} x={part.x} y={part.z} width={part.width} height={part.depth} fill="#f4f0e8" />)}
-      {stairSolids(storeyRise(floor.id)).map(solid => { const hidden = beyondPlanCut(solid.bottom + solid.height); return <polygon key={solid.id} data-step={solid.id} data-hidden-step={hidden} points={solid.footprint!.map(point => point.join(',')).join(' ')} fill={hidden ? 'none' : '#e6d1af'} stroke="#aa9473" strokeWidth=".016" strokeDasharray={hidden ? '.09 .06' : undefined} opacity={hidden ? .4 : 1} /> })}
+      {stairSolids(storeyRise(floor.id), floor.id).map(solid => { const hidden = beyondPlanCut(solid.bottom + solid.height); return <polygon key={solid.id} data-step={solid.id} data-hidden-step={hidden} points={solid.footprint!.map(point => point.join(',')).join(' ')} fill={hidden ? 'none' : '#e6d1af'} stroke="#aa9473" strokeWidth=".016" strokeDasharray={hidden ? '.09 .06' : undefined} opacity={hidden ? .4 : 1} /> })}
       {walkingLine.slice(1).map((point, index) => { const previous = walkingLine[index], hidden = beyondPlanCut((previous[1] + point[1]) / 2); return <line key={index} data-stair-direction={hidden ? 'hidden' : 'visible'} x1={previous[0]} y1={previous[2]} x2={point[0]} y2={point[2]} stroke="#746e61" strokeWidth=".025" strokeDasharray={hidden ? '.09 .06' : undefined} opacity={hidden ? .45 : 1} /> })}
       <circle data-stair-start="true" cx={walkingLine[0][0]} cy={walkingLine[0][2]} r=".065" fill="none" stroke="#746e61" strokeWidth=".025" />
       <path d="M-.18 -.1 L0 0 L-.18 .1" transform={`translate(${arrowEnd[0]} ${arrowEnd[2]}) rotate(${arrowAngle})`} fill="none" stroke="#746e61" strokeWidth=".025" opacity=".45" />
-      {floor.id === 'DG' && <rect x={core.x + core.width} y={core.end - core.runWidth} width=".065" height={core.runWidth} fill="#777d73" />}
       {stairInnerWall(storeyRise(floor.id)).map(wall => <rect key={wall.id} data-stair-center-wall="true" x={wall.x} y={wall.z} width={wall.width} height={wall.depth} fill="#647064" />)}
-      <text x={core.x + .72} y={core.z + core.depth / 2} textAnchor="middle" fontSize=".105" fill="#655f51">½</text>
-      <text x={core.x + .6} y={core.z + .15} textAnchor="middle" fontSize=".13" fill="#655f51">{floor.id === 'DG' ? '↑ von OG' : '↑ ' + (floor.id === 'KG' ? 'EG' : floor.id === 'EG' ? 'OG' : 'DG')}</text>
+      <text x={core.x + 1.35} y={core.end - .22} textAnchor="middle" fontSize=".12" fill="#655f51">{floor.id === 'DG' ? '↑ von OG' : '↑ ' + (floor.id === 'EG' ? 'OG (16 STG)' : 'DG (16 STG)')}</text>
     </g>
     {floor.walls.map(wall => <g key={wall.id}>{wall.footprint ? <polygon data-angled-wall={wall.id} points={wall.footprint.map(point => point.join(',')).join(' ')} fill={wall.openings.length ? '#f7f8f4' : '#647064'} stroke="#647064" strokeWidth=".012" /> : <rect x={wall.x} y={wall.z} width={wall.width} height={wall.depth} fill={['west', 'east', 'north', 'south'].includes(wall.id) ? '#424a43' : '#647064'} />}{(wall.footprint ? [] : wall.openings).map(opening => {
       const east = wall.x + (wall.axis === 'x' ? opening.start : 0), south = wall.z + (wall.axis === 'z' ? opening.start : 0)
@@ -169,7 +168,8 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
       return <rect key={`${wall.id}-${opening.id}`} data-window-mullion={opening.id} x={east} y={south} width={wall.axis === 'x' ? .06 : .08} height={wall.axis === 'x' ? .08 : .06} fill="#739d9e" />
     }))}
       <g pointerEvents="none" fill="none" stroke="#756f65" strokeWidth=".016">{raffstores(floor).map(blind => <g key={blind.id} data-raffstore={blind.id} data-sunshade-kind={blind.kind}><rect data-raffstore-box="true" x={blind.box.x} y={blind.box.z} width={blind.box.width} height={blind.box.depth} strokeDasharray=".05 .035" /><path d={`M${blind.x} ${blind.z} ${blind.axis === 'x' ? `h${blind.width}` : `v${blind.width}`}`} /></g>)}</g>
-    {floor.id === 'EG' && showCanopy && (() => { const canopy = entryCanopy(floor); return <g data-entry-canopy="true" pointerEvents="none" stroke="#687b7b" strokeWidth=".018"><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.depth} fill="none" strokeDasharray=".08 .04" /><rect x={canopy.x} y={canopy.z + canopy.depth - canopy.sideThickness} width={canopy.width} height={canopy.sideThickness} fill="#bcbdb7" /></g> })()}
+    {floor.id === 'EG' && showCanopy && (() => { const canopy = entryCanopy(floor); return <g data-entry-canopy="true" pointerEvents="none" stroke="#8a6b48" strokeWidth=".018"><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.depth} fill="none" strokeDasharray=".08 .04" /><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.sideThickness} fill="#c8a87e" /></g> })()}
+    {floor.id === 'DG' && <g data-reserve-bath="true" pointerEvents="none" fill="none" stroke="#6d827c"><rect x={e3ReserveBath.x} y={e3ReserveBath.z} width={e3ReserveBath.width} height={e3ReserveBath.depth} strokeWidth=".02" strokeDasharray=".1 .07" /><path d="M2.75 3.861 V4.72 A.86 .86 0 0 0 3.61 3.861" strokeWidth=".016" strokeDasharray=".07 .05" /><text x={e3ReserveBath.x + e3ReserveBath.width / 2} y={e3ReserveBath.z + .38} textAnchor="middle" fontSize=".135" fill="#526963" stroke="none">mögl. Badezimmer (Reserve)</text></g>}
     {furnished && <g pointerEvents="none">{floor.furniture.map(item => <Furnishing key={item.id} item={item} />)}</g>}
     {floor.id === 'DG' && <g pointerEvents="none">{[1, 2].flatMap(height => [heightLine(height), house.depth - heightLine(height)].map(south => <g key={`${height}-${south}`}><line x1={house.west} x2={house.east} y1={south} y2={south} stroke="#608c94" strokeDasharray=".09 .06" strokeWidth=".022" /><text x={house.width - .25} y={south + .04} fontSize=".13" fill="#60818c">{height} m</text></g>))}<line x1={house.west} x2={house.east} y1={house.depth / 2} y2={house.depth / 2} stroke="#a4aaa1" strokeWidth=".012" strokeDasharray=".25 .05" /></g>}
     {dimensions && floor.rooms.map(room => {
@@ -201,8 +201,8 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {dimensions && <g data-opening-labels="true" pointerEvents="none">{openingLabels(floor).map(label => {
       const east = label.side === 'east'
       const x = east ? envelope.x + envelope.width + 1.3 : label.x
-      const z = east ? Math.max(.35, label.z) : label.side === 'north' ? -1.65 : house.depth + 1.35
-      const endZ = east ? z + .16 : label.side === 'north' ? z + .4 : z - .14
+      const z = east ? Math.max(.35, label.z) : label.side === 'north' ? (floor.id === 'EG' ? -3.15 : -1.65) : house.depth + 1.35
+      const endZ = east ? z + .16 : label.side === 'north' ? z + .45 : z - .14
       return <g key={label.id} data-opening-label={label.id}>
         <path data-opening-leader={label.id} d={`M${label.x} ${label.z} L${east ? x - .12 : x} ${endZ}`} stroke="#42858c" strokeWidth=".014" fill="none" />
         <circle cx={label.x} cy={label.z} r=".04" fill="#42858c" />

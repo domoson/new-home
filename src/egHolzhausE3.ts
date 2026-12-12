@@ -1,0 +1,647 @@
+import type { Floor, FloorId, Furniture, Opening, Rect, Room, Wall } from './model'
+
+const box = (xmin: number, zmin: number, xmax: number, zmax: number): Rect => ({
+  x: xmin,
+  z: zmin,
+  width: xmax - xmin,
+  depth: zmax - zmin,
+})
+
+const wallFromBounds = (
+  id: string,
+  xmin: number,
+  zmin: number,
+  xmax: number,
+  zmax: number,
+  axis: 'x' | 'z' = xmax - xmin >= zmax - zmin ? 'x' : 'z',
+  openings: Opening[] = [],
+  height?: number,
+): Wall => ({
+  id,
+  axis,
+  ...box(xmin, zmin, xmax, zmax),
+  openings,
+  ...(height !== undefined ? { height } : {}),
+})
+
+const interiorDoor = (
+  id: string,
+  wallOrigin: number,
+  from: number,
+  to: number,
+  options: { hinge?: 'end'; swing?: 'reverse' } = {},
+): Opening => ({
+  id,
+  kind: 'door',
+  start: from - wallOrigin,
+  width: to - from,
+  sill: 0,
+  height: 2.01,
+  frame: .03,
+  ...options,
+})
+
+const itemFromBounds = (
+  id: string,
+  kind: Furniture['kind'],
+  xmin: number,
+  zmin: number,
+  xmax: number,
+  zmax: number,
+  height: number,
+  extra: Partial<Furniture> = {},
+): Furniture => ({
+  id,
+  kind,
+  ...box(xmin, zmin, xmax, zmax),
+  height,
+  ...extra,
+})
+
+const roomSpec = (
+  id: string,
+  name: string,
+  parts: Rect[],
+  spawn: [number, number],
+  color: string,
+  note: string,
+  tileParts?: Rect[],
+): Room => ({
+  id,
+  name,
+  parts,
+  spawn,
+  color,
+  note,
+  ...(tileParts ? { tileParts } : {}),
+})
+
+// Plan-Flächenwerte laut E3 (Blätter 2–4): [Plan-Bodenfläche m², WoFlV-Wohnfläche m²]
+export const e3PlanAreas: Record<'EG' | 'OG' | 'DG', Record<string, [number, number]>> = {
+  EG: {
+    wc: [3.181, 3.181],
+    tech: [5.643, 0],
+    entry: [8.919, 8.919],
+    living: [42.27, 42.27],
+  },
+  OG: {
+    tech: [6.706, 0],
+    bath: [10.813, 10.813],
+    store: [4.594, 4.594],
+    hall: [4.154, 4.154],
+    bedroom: [14.663, 14.663],
+    office: [14.31, 14.31],
+  },
+  DG: {
+    'child-north': [18.041, 14.162],
+    'child-south': [19.944, 16.066],
+    hall: [2.437, 2.437],
+  },
+}
+
+export const e3ReferenceAreas: Partial<Record<FloorId, Record<string, number>>> = {
+  EG: { wc: 3.181, tech: 5.643, entry: 8.919, living: 42.27 },
+  OG: { tech: 6.706, bath: 10.813, store: 4.594, hall: 4.154, bedroom: 14.663, office: 14.31 },
+  DG: { 'child-north': 18.041, 'child-south': 19.944, hall: 2.437 },
+}
+
+export const e3ReserveBath = box(.347, 1.615, 3.753, 3.646)
+
+function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
+  const westInner = id === 'EG' ? .348 : .347
+  const eastInner = 6.85
+  const northInner = .347
+  const southInner = 10.239
+
+  const northOpenings: Opening[] = id === 'EG'
+    ? [
+      // E02: Gäste-WC 0.62 x 1.02, Band W
+      {
+        id: 'e02-wc',
+        kind: 'window',
+        start: .65 - westInner,
+        width: .62,
+        sill: 1.19,
+        height: 1.02,
+        windowLayout: { columns: 1, fields: [{ fixed: false, hinge: 'start' }] },
+      },
+      // E03: Diele 1.82 x 0.52, komplett FIX ohne Mittelpfosten
+      {
+        id: 'e03-hall-fixed',
+        kind: 'window',
+        start: 4.235 - westInner,
+        width: 1.82,
+        sill: 1.69,
+        height: .52,
+        windowLayout: { columns: 1, fixed: true, fields: [{ fixed: true, hinge: 'start' }] },
+      },
+    ]
+    : id === 'OG'
+      ? [
+        // O01: HWR/Technik 0.62 x 1.32, Band W
+        {
+          id: 'o01-hwr',
+          kind: 'window',
+          start: .65 - westInner,
+          width: .62,
+          sill: .89,
+          height: 1.32,
+          windowLayout: { columns: 1, fields: [{ fixed: false, hinge: 'start' }] },
+        },
+        // O02: Familienbad 1.82 x 1.32, Teilung x=5.075 (West 0.84 Flügel Band W, Ost 0.98 FIX)
+        {
+          id: 'o02-bath',
+          kind: 'window',
+          start: 4.235 - westInner,
+          width: 1.82,
+          sill: .89,
+          height: 1.32,
+          windowLayout: {
+            columns: 2,
+            split: (5.075 - 4.235) / 1.82,
+            fields: [
+              { fixed: false, hinge: 'start' },
+              { fixed: true, hinge: 'end' },
+            ],
+          },
+        },
+      ]
+      : []
+
+  const eastOpenings: Opening[] = id === 'EG'
+    ? [
+      // E01: Haustür 1.12 x 2.19, Band S, öffnet nach W in die Diele, Lichtausschnitt im Blatt
+      {
+        id: 'entrance',
+        kind: 'door',
+        start: .5,
+        width: 1.12,
+        sill: 0,
+        height: 2.19,
+        frame: .05,
+        hinge: 'end',
+        swing: 'reverse',
+      },
+      // E04: Küche 2.12 x 1.02, Teilung y=4.36 (Nord 0.84 Flügel Band N, Süd 1.28 FIX)
+      {
+        id: 'e04-kitchen',
+        kind: 'window',
+        start: 3.52,
+        width: 2.12,
+        sill: 1.19,
+        height: 1.02,
+        windowLayout: {
+          columns: 2,
+          split: (4.36 - 3.52) / 2.12,
+          fields: [
+            { fixed: false, hinge: 'start' },
+            { fixed: true, hinge: 'end' },
+          ],
+        },
+      },
+      // E05: Wohnen 1.82 x 2.22, bodennahe ungeteilte Festverglasung
+      {
+        id: 'e05-living-fixed',
+        kind: 'window',
+        start: 8.27,
+        width: 1.82,
+        sill: 0,
+        height: 2.22,
+        windowLayout: { columns: 1, fixed: true, fields: [{ fixed: true, hinge: 'start' }] },
+      },
+    ]
+    : id === 'OG'
+      ? [
+        // O03: Büro/Gast 1.22 x 2.22, Riegel z=4.10 (0.91 über FFB), unten FIX, oben Drehflügel Band S
+        {
+          id: 'o03-study-east',
+          kind: 'window',
+          start: 5.87,
+          width: 1.22,
+          sill: 0,
+          height: 2.22,
+          windowLayout: {
+            columns: 1,
+            lowerFixed: .91,
+            fields: [{ fixed: false, hinge: 'end' }],
+          },
+        },
+      ]
+      : [
+        // D01: Kind 1 Giebelfenster 1.219 x 2.22, unten FIX (0.91), oben Drehflügel Band S
+        {
+          id: 'd01-child1-east',
+          kind: 'window',
+          start: 3.519,
+          width: 1.219,
+          sill: 0,
+          height: 2.22,
+          windowLayout: {
+            columns: 1,
+            lowerFixed: .91,
+            fields: [{ fixed: false, hinge: 'end' }],
+          },
+        },
+        // D02: Kind 2 Giebelfenster 1.219 x 2.22, unten FIX (0.91), oben Drehflügel Band N
+        {
+          id: 'd02-child2-east',
+          kind: 'window',
+          start: 5.873,
+          width: 1.219,
+          sill: 0,
+          height: 2.22,
+          windowLayout: {
+            columns: 1,
+            lowerFixed: .91,
+            fields: [{ fixed: false, hinge: 'start' }],
+          },
+        },
+      ]
+
+  const southOpenings: Opening[] = id === 'EG'
+    ? [
+      // E06: Terrassenelement 2.82 x 2.22 (x=3.88..6.70), Teilung x=4.86:
+      // West 0.98 nach innen öffnende Glastür (Band W), Ost 1.84 festes Glas (keine Schiebetür)
+      {
+        id: 'garden-door-west',
+        kind: 'door',
+        start: 3.88 - westInner,
+        width: .98,
+        sill: 0,
+        height: 2.22,
+        frame: .05,
+      },
+      {
+        id: 'garden-fixed',
+        kind: 'window',
+        start: 4.86 - westInner,
+        width: 1.84,
+        sill: 0,
+        height: 2.22,
+        windowLayout: { columns: 1, fixed: true, fields: [{ fixed: true, hinge: 'start' }] },
+      },
+    ]
+    : id === 'OG'
+      ? [
+        // O04: Schlafen 1.22 x 2.22, unten FIX (0.91), oben Drehflügel Band W
+        {
+          id: 'o04-sleep-south',
+          kind: 'window',
+          start: 1.5 - westInner,
+          width: 1.22,
+          sill: 0,
+          height: 2.22,
+          windowLayout: {
+            columns: 1,
+            lowerFixed: .91,
+            fields: [{ fixed: false, hinge: 'start' }],
+          },
+        },
+        // O05: Büro/Gast Süd 1.82 x 1.32, Teilung x=5.86 (West 0.98 FIX, Ost 0.84 Drehflügel Band O)
+        {
+          id: 'o05-study-south',
+          kind: 'window',
+          start: 4.88 - westInner,
+          width: 1.82,
+          sill: .89,
+          height: 1.32,
+          windowLayout: {
+            columns: 2,
+            split: (5.86 - 4.88) / 1.82,
+            fields: [
+              { fixed: true, hinge: 'start' },
+              { fixed: false, hinge: 'end' },
+            ],
+          },
+        },
+      ]
+      : []
+
+  return [
+    wallFromBounds('west', 0, 0, westInner, 10.59, 'z'),
+    wallFromBounds('east', eastInner, 0, 7.2, 10.59, 'z', eastOpenings),
+    wallFromBounds('north', westInner, 0, eastInner, northInner, 'x', northOpenings),
+    wallFromBounds('south', westInner, southInner, eastInner, 10.59, 'x', southOpenings),
+  ]
+}
+
+export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west' = 'east'): Floor {
+  const elevation = id === 'EG' ? 0 : id === 'OG' ? 3.03 : 6.03
+  const walls = e3Shell(id)
+  if (side === 'west') {
+    return {
+      id,
+      name: id === 'EG' ? 'Erdgeschoss' : id === 'OG' ? 'Obergeschoss' : 'Dachgeschoss',
+      elevation,
+      height: 2.6,
+      rooms: [],
+      walls,
+      furniture: [],
+    }
+  }
+
+  if (id === 'EG') {
+    walls.push(
+      wallFromBounds('eg_wc_e', 2.399, .347, 2.554, 1.897, 'z', [
+        interiorDoor('wc', .347, 1.032, 1.792, { hinge: 'end', swing: 'reverse' }),
+      ]),
+      wallFromBounds('eg_wc_s', .348, 1.897, 2.554, 2.112, 'x'),
+      wallFromBounds('eg_tech_e', 2.399, 2.112, 2.554, 4.861, 'z', [
+        interiorDoor('tech', 2.112, 2.721, 3.606, { hinge: 'end', swing: 'reverse' }),
+      ]),
+      wallFromBounds('eg_understair_w', .348, 4.861, 1.347, 5.016, 'x', [], 1.48),
+      wallFromBounds('eg_understair_s', 1.347, 4.861, 2.554, 5.076, 'x'),
+      wallFromBounds('eg_hall_kitchen', 3.653, 2.367, 6.85, 2.569, 'x'),
+      wallFromBounds('eg_stair_s', .348, 6.075, 3.346, 6.29, 'x'),
+    )
+
+    const entryParts = [
+      box(2.554, .347, 3.653, 2.05),
+      box(3.653, .347, 6.85, 2.367),
+    ]
+
+    const rooms: Room[] = [
+      roomSpec(
+        'wc',
+        'Gäste-WC',
+        [box(.348, .347, 2.399, 1.897)],
+        [1.45, 1.35],
+        '#d8e8ea',
+        'Gäste-WC im Nordwesten (3,18 m² laut E3-Plan) mit Nordfenster 62 × 102 cm (BRH 119 cm), WC und Handwaschbecken.',
+      ),
+      roomSpec(
+        'tech',
+        'Technik',
+        [box(.348, 2.112, 2.399, 4.861)],
+        [1.6, 3.15],
+        '#dfe6e5',
+        'EG-Technikraum (5,64 m² Zubehörfläche laut E3-Plan, ohne Keller) mit Hausanschlüssen, Enthärtungsanlage, Stapelpuffer sowie Bereich unter dem nördlichen Treppenlauf für Wärmepumpen-Inneneinheit (Vitocal, reduzierte lichte Höhe unter Tritt 10/11 beachten) und Stromspeicher/Wechselrichter.',
+      ),
+      roomSpec(
+        'entry',
+        'Diele / Flur',
+        entryParts,
+        [4.5, 1.2],
+        '#e8e4d8',
+        'Großzügige Diele (8,92 m² laut E3-Plan) mit einflügeliger Haustür 112 × 219 cm im Osten (Lichtausschnitt, L-förmiges Holzvordach mit Nordwange), hohem Festverglasungs-Lichtband 182 × 52 cm im Norden und breiter Garderobenschrankzeile.',
+        entryParts,
+      ),
+      roomSpec(
+        'living',
+        'Wohnen / Essen / Kochen',
+        [
+          box(2.554, 2.05, 3.653, 6.075),
+          box(3.653, 2.569, 6.85, 6.075),
+          box(3.346, 6.075, 6.85, 6.29),
+          box(.348, 6.29, 6.85, 10.239),
+        ],
+        [3.6, 7.2],
+        '#eee8cf',
+        'Offener Koch-, Ess- und Wohnbereich (42,27 m² laut E3-Plan). U-Küche mit angehängter Koch-Halbinsel und 4 Barhockern, Küchenfenster 212 × 102 cm (Drehflügel über Spüle + Festfeld), bodennahe Festverglasung 182 × 222 cm im Osten sowie Terrassenelement 282 × 222 cm (Drehtür 98 cm + Festverglasung 184 cm) zur 15 m² Holzterrasse.',
+      ),
+    ]
+
+    const furniture: Furniture[] = [
+      // Diele: Garderobenschränke Rücken an Küchenwand
+      itemFromBounds('entry-wardrobe', 'cabinet', 3.653, 1.767, 6.84, 2.367, 2.25, { front: 'north' }),
+      // Küche Nordzeile (Hochschränke West + Arbeitszeile Nordost)
+      itemFromBounds('fridge', 'cabinet', 3.653, 2.581, 4.253, 3.181, 2.2),
+      itemFromBounds('kitchen-tall', 'cabinet', 4.253, 2.581, 4.853, 3.181, 2.2),
+      itemFromBounds('kitchen-north-counter', 'counter', 4.853, 2.581, 6.84, 3.181, .92),
+      // Küche Ostzeile mit Spüle am Drehflügel (y=3.52..4.36)
+      itemFromBounds('kitchen', 'counter', 6.25, 3.181, 6.84, 4.675, .92),
+      itemFromBounds('kitchen-sink', 'sink', 6.28, 3.62, 6.81, 4.34, .92, { angle: Math.PI / 2 }),
+      // Koch-Halbinsel mit Thekenüberstand Süd + 4 Barhocker
+      itemFromBounds('e3-peninsula', 'counter', 4.596, 4.675, 6.84, 6.075, .92, { baseInset: { west: 0, south: .32 } }),
+      itemFromBounds('induction', 'hob', 5.25, 4.82, 6.09, 5.34, .025, { bottom: .92 }),
+      ...[4.88, 5.43, 5.99, 6.55].map((centerX, index) =>
+        itemFromBounds(`kitchen-stool-${index}`, 'chair', centerX - .2, 6.12, centerX + .2, 6.52, .68, { seatHeight: .65 }),
+      ),
+      // Essplatz längs N/S mit je 3 Stühlen West/Ost
+      itemFromBounds('dining', 'table', 5.151, 7.29, 5.95, 9.039, .75),
+      ...[7.42, 7.95, 8.48].map((zPos, index) =>
+        itemFromBounds(`dining-chair-w-${index}`, 'chair', 4.58, zPos, 5.01, zPos + .43, .8, { angle: -Math.PI / 2 }),
+      ),
+      ...[7.42, 7.95, 8.48].map((zPos, index) =>
+        itemFromBounds(`dining-chair-e-${index}`, 'chair', 6.09, zPos, 6.52, zPos + .43, .8, { angle: Math.PI / 2 }),
+      ),
+      // L-Sofa als 2 überlappende/anschließende Module (Rücken Nord, Schenkel West, Blick Süd)
+      itemFromBounds('sofa', 'sofa', .418, 6.361, 3.159, 7.25, .8),
+      itemFromBounds('sofa-west-wing', 'sofa', .418, 7.25, 1.28, 8.551, .8, { angle: -Math.PI / 2 }),
+      itemFromBounds('coffee', 'table', 1.508, 7.451, 2.508, 7.95, .38),
+      // TV-Bank + TV an Südwand westlich der Terrassentür
+      itemFromBounds('tv-lowboard', 'cabinet', .617, 9.819, 3.616, 10.229, .52, { front: 'north' }),
+      itemFromBounds('tv', 'tv', 1.42, 10.12, 2.82, 10.2, 1.42, { angle: -Math.PI / 2 }),
+      // Pflanze Südost-Eck
+      itemFromBounds('living-plant', 'plant', 6.05, 9.24, 6.79, 9.98, 1.35),
+      // Gäste-WC Ausstattung
+      itemFromBounds('guest-wc', 'wc', .62, .36, .97, 1.02, .43, { concealedFittings: true }),
+      itemFromBounds('guest-sink', 'sink', 1.509, .36, 2.009, .82, .85, { concealedFittings: true }),
+      // Technik EG
+      itemFromBounds('water-meter', 'machine', .497, 2.182, 1.196, 2.342, .32, { bottom: .85 }),
+      itemFromBounds('water-softener', 'machine', .36, 2.41, .74, 2.92, 1.1),
+      itemFromBounds('buffer-tank', 'machine', .547, 2.912, 1.291, 3.656, 1.85, { shape: 'round' }),
+      itemFromBounds('vitocal-indoor', 'machine', .36, 3.706, .717, 4.156, 1.65),
+      itemFromBounds('battery-inverter', 'machine', 1.814, 4.563, 2.385, 4.848, 1.22),
+    ]
+
+    return { id, name: 'Erdgeschoss', elevation, height: 2.6, rooms, walls, furniture }
+  }
+
+  if (id === 'OG') {
+    walls.push(
+      wallFromBounds('og_tech_e', 2.379, .347, 2.534, 3.646, 'z', [
+        interiorDoor('tech', .347, 2.661, 3.546, { hinge: 'end', swing: 'reverse' }),
+      ]),
+      wallFromBounds('og_stair_n', .347, 3.646, 2.534, 3.861, 'x'),
+      wallFromBounds('og_bath_entry', 2.534, 2.382, 3.788, 2.537, 'x', [
+        interiorDoor('bath', 2.534, 2.634, 3.518),
+      ]),
+      wallFromBounds('og_hall_e', 3.633, 2.537, 3.788, 6.075, 'z', [
+        interiorDoor('store', 2.537, 3.851, 4.736, { hinge: 'end' }),
+        interiorDoor('office', 2.537, 5.091, 5.975),
+      ]),
+      wallFromBounds('og_bath_store', 3.788, 3.181, 6.85, 3.336, 'x'),
+      wallFromBounds('og_store_study', 3.788, 4.836, 6.85, 4.991, 'x'),
+      wallFromBounds('og_sleep_n', .347, 6.075, 4.213, 6.29, 'x', [
+        interiorDoor('bedroom', .347, 2.424, 3.308, { hinge: 'end', swing: 'reverse' }),
+      ]),
+      wallFromBounds('og_sleep_e', 4.058, 6.29, 4.213, 10.239, 'z'),
+      wallFromBounds('og_bath_shower_partition', 5.59, 2.12, 5.74, 3.181, 'z', [], 2.2),
+      wallFromBounds('og_bath_privacy', 5.74, 1.12, 6.85, 1.27, 'x', [], 1.35),
+      wallFromBounds('og_stair_mid', 1.347, 4.861, 2.534, 5.076, 'x'),
+    )
+
+    const rooms: Room[] = [
+      roomSpec(
+        'tech',
+        'Technik / HWR',
+        [box(.347, .347, 2.379, 3.646)],
+        [1.35, 2.25],
+        '#dfe6e5',
+        'Kombinierter Technik- und Hauswirtschaftsraum im Nordwesten (6,71 m² Zubehörfläche laut E3-Plan) mit nebeneinander stehender Waschmaschine und Trockner, zentraler Lüftungsanlage (KWL), Bügelplatz und Nordfenster 62 × 132 cm.',
+      ),
+      roomSpec(
+        'bath',
+        'Familienbad',
+        [
+          box(2.534, .347, 3.788, 2.382),
+          box(3.788, .347, 5.59, 3.181),
+          box(5.59, .347, 5.74, 2.12),
+          box(5.74, .347, 6.85, 1.12),
+          box(5.74, 1.27, 6.85, 3.181),
+        ],
+        [4.55, 1.65],
+        '#d8e8ea',
+        'Großes Familienbad (10,81 m² laut E3-Plan) mit 1,70 m Waschtisch im Norden, Badewanne 180 × 80 cm, abgetrennter bodengleicher Dusche im Südosten, WC-Nische hinter halbhoher Sichtschutzwand und zweigeteiltem Nordfenster 182 × 132 cm.',
+      ),
+      roomSpec(
+        'store',
+        'Abstellraum',
+        [box(3.788, 3.336, 6.85, 4.836)],
+        [5.1, 4.25],
+        '#e9e7d6',
+        'Separater Abstellraum östlich des Flurs (4,59 m² Wohnfläche laut E3-Plan) mit L-förmigem Schrankband (40 cm tief Nord, 60 cm tief Ost).',
+      ),
+      roomSpec(
+        'hall',
+        'Flur OG',
+        [
+          box(2.274, 3.861, 2.534, 4.861),
+          box(2.274, 5.076, 2.534, 6.075),
+          box(2.534, 2.537, 3.633, 6.075),
+        ],
+        [3.08, 4.4],
+        '#eeeee8',
+        'Zentraler OG-Flur (4,15 m² laut E3-Plan) als kompakter Verteiler zu allen fünf Räumen sowie Treppenan- und -austritt.',
+      ),
+      roomSpec(
+        'bedroom',
+        'Schlafen',
+        [box(.347, 6.29, 4.058, 10.239)],
+        [2.65, 8.2],
+        '#e7ecd9',
+        'Elternschlafzimmer im Südwesten (14,66 m² laut E3-Plan) mit Doppelbett an der Kommunwand, durchgehendem 3,95 m Kleiderschrank an der Ostwand und bodentiefer Fenstertür 122 × 222 cm mit festem Unterlicht.',
+      ),
+      roomSpec(
+        'office',
+        'Büro / Gast',
+        [
+          box(3.788, 4.991, 6.85, 6.075),
+          box(4.213, 6.075, 6.85, 10.239),
+        ],
+        [5.45, 7.4],
+        '#e7ecd9',
+        'Großes Arbeits- und Gästezimmer im Südosten (14,31 m² laut E3-Plan) mit Schreibtisch am bodentiefen Ostfenster 122 × 222 cm (festes Unterlicht), Südfenster 182 × 132 cm, Gästeschlafsofa und Sideboard.',
+      ),
+    ]
+
+    const furniture: Furniture[] = [
+      // Schlafen: Doppelbett Kopf West + 2 Nachttische + Schrankwand Ost
+      itemFromBounds('parents-bed', 'bed', .36, 7.28, 2.34, 9.08, .52, { angle: -Math.PI / 2 }),
+      itemFromBounds('nightstand-n', 'cabinet', .36, 6.76, .82, 7.22, .48, { front: 'east' }),
+      itemFromBounds('nightstand-s', 'cabinet', .36, 9.14, .82, 9.6, .48, { front: 'east' }),
+      itemFromBounds('sleep-wardrobe', 'cabinet', 3.458, 6.3, 4.048, 10.229, 2.25, { front: 'west' }),
+      // Büro / Gast (inkl. Westwand-Schrank, Pflanze und TV gemäß Blatt 3)
+      itemFromBounds('study-storage', 'cabinet', 5.451, 5.001, 6.84, 5.39, 2.15, { front: 'south' }),
+      itemFromBounds('study-west-cabinet', 'cabinet', 4.223, 6.3, 4.623, 7.9, 2.15, { front: 'east' }),
+      itemFromBounds('study-desk', 'desk', 6.05, 5.39, 6.84, 7.19, .75, { angle: -Math.PI / 2 }),
+      itemFromBounds('study-chair', 'chair', 5.48, 6.05, 5.96, 6.53, .82, { angle: -Math.PI / 2 }),
+      itemFromBounds('study-plant', 'plant', 6.28, 7.75, 6.78, 8.25, 1.25),
+      itemFromBounds('guest-sofa', 'sofa', 4.284, 8.269, 4.934, 9.968, .8, { angle: -Math.PI / 2 }),
+      itemFromBounds('study-sideboard', 'cabinet', 6.48, 8.459, 6.84, 9.669, .55, { front: 'west' }),
+      itemFromBounds('study-tv', 'tv', 6.62, 8.66, 6.7, 9.46, 1.35, { angle: Math.PI }),
+      // Abstell
+      itemFromBounds('store-cabinet-n', 'cabinet', 3.8, 3.346, 6.84, 3.736, 2.2, { front: 'south' }),
+      itemFromBounds('store-cabinet-e', 'cabinet', 6.25, 3.746, 6.84, 4.826, 2.2, { front: 'west' }),
+      // Familienbad
+      itemFromBounds('bath-vanity', 'sink', 2.55, .36, 4.233, .81, .85, { concealedFittings: true }),
+      itemFromBounds('bath-tub', 'bath', 3.798, 2.382, 5.58, 3.171, .6),
+      itemFromBounds('bath-shower', 'shower', 5.75, 2.13, 6.84, 3.17, .04, { angle: Math.PI, concealedFittings: true }),
+      itemFromBounds('bath-wc', 'wc', 6.175, .611, 6.84, .971, .43, { angle: Math.PI / 2, concealedFittings: true }),
+      // Technik / HWR (WM, TR, Ausgussbecken, Technikschrank, KWL, Bügelbrett gemäß Blatt 3)
+      itemFromBounds('washer', 'machine', 1.716, .397, 2.369, 1.02, .85),
+      itemFromBounds('dryer', 'machine', 1.716, 1.03, 2.369, 1.63, .85),
+      itemFromBounds('hwr-sink', 'sink', 1.92, 1.733, 2.369, 2.233, .85, { angle: Math.PI / 2 }),
+      itemFromBounds('hwr-cabinet', 'cabinet', .36, 2.15, .947, 2.75, 1.95, { front: 'east' }),
+      itemFromBounds('kwl-unit', 'machine', .36, 2.869, .947, 3.636, 1.65),
+      itemFromBounds('ironing-board', 'table', .42, .62, .82, 1.98, .85),
+    ]
+
+    return { id, name: 'Obergeschoss', elevation, height: 2.6, rooms, walls, furniture }
+  }
+
+  // DG (Blatt 4)
+  walls.push(
+    wallFromBounds('knee-north', .347, 1.46, 6.85, 1.615, 'x'),
+    wallFromBounds('knee-south', .347, 8.97, 6.85, 9.125, 'x'),
+    wallFromBounds('dg_stair_n', .347, 3.646, 3.908, 3.861, 'x'),
+    wallFromBounds('dg_hall_to_n', 3.753, 3.861, 3.908, 5.285, 'z', [
+      interiorDoor('child-north', 3.861, 3.961, 4.846, { hinge: 'end' }),
+    ]),
+    wallFromBounds('dg_child_separator', 3.908, 5.285, 6.85, 5.44, 'x'),
+    wallFromBounds('dg_hall_to_s_e', 3.753, 5.285, 3.908, 6.29, 'z'),
+    wallFromBounds('dg_stair_and_hall_s', .347, 6.075, 3.753, 6.29, 'x', [
+      interiorDoor('child-south', .347, 2.748, 3.633, { swing: 'reverse' }),
+    ]),
+    wallFromBounds('dg_stair_mid', 1.347, 4.861, 2.653, 5.075, 'x', [], 1),
+    wallFromBounds('dg_stair_return', 2.499, 5.075, 2.653, 6.075, 'z', [], 1),
+  )
+
+  const rooms: Room[] = [
+    roomSpec(
+      'child-north',
+      'Kind 1 (Nord)',
+      [
+        box(.347, 1.615, 3.908, 3.646),
+        box(3.908, 1.615, 6.85, 5.285),
+      ],
+      [4.75, 3.45],
+      '#e7ecd9',
+      'Nördliches Kinderzimmer im Dachgeschoss (18,04 m² Bodenfläche, 14,16 m² Wohnfläche nach WoFlV laut E3-Plan) mit bodentiefem Ostgiebelfenster 122 × 222 cm (festes Unterlicht) und großem Dachflächenfenster 94 × 140 cm. Im Nordwesten über dem OG-HWR ist optional ein späteres Reserve-Bad gestrichelt vorgesehen.',
+    ),
+    roomSpec(
+      'hall',
+      'Flur DG',
+      [
+        box(2.534, 3.861, 2.653, 4.861),
+        box(2.653, 3.861, 3.753, 6.075),
+      ],
+      [3.2, 4.95],
+      '#eeeee8',
+      'Heller Dachgeschoss-Flur (2,44 m² laut E3-Plan) am Austritt der Treppe mit direktem Zugang zu beiden Kinderzimmern.',
+    ),
+    roomSpec(
+      'child-south',
+      'Kind 2 (Süd)',
+      [
+        box(.347, 6.29, 3.908, 8.97),
+        box(3.908, 5.44, 6.85, 8.97),
+      ],
+      [3.15, 7.35],
+      '#e7ecd9',
+      'Südliches Kinderzimmer im Dachgeschoss (19,94 m² Bodenfläche, 16,07 m² Wohnfläche nach WoFlV laut E3-Plan) mit bodentiefem Ostgiebelfenster 122 × 222 cm (festes Unterlicht) und Dachflächenfenster 94 × 140 cm.',
+    ),
+  ]
+
+  const furniture: Furniture[] = [
+    // Kind 1 (Nord)
+    itemFromBounds('child1-bed', 'bed', 5.08, 1.71, 6.84, 2.61, .52, { angle: Math.PI / 2 }),
+    itemFromBounds('child1-nightstand', 'cabinet', 6.4, 2.62, 6.84, 3.04, .48, { front: 'west' }),
+    itemFromBounds('child1-desk', 'desk', 5.25, 4.486, 6.84, 5.275, .75, { angle: Math.PI }),
+    itemFromBounds('child1-chair', 'chair', 5.8, 3.9, 6.28, 4.38, .82),
+    itemFromBounds('child1-low-west', 'cabinet', .36, 1.625, .947, 3.046, 1.05, { front: 'east' }),
+    itemFromBounds('child1-wardrobe', 'cabinet', .36, 3.056, 3.898, 3.636, 2.1, { front: 'north' }),
+    // Kind 2 (Süd)
+    itemFromBounds('child2-bed', 'bed', 4.85, 8.03, 6.84, 8.93, .52, { angle: Math.PI / 2 }),
+    itemFromBounds('child2-nightstand', 'cabinet', 6.4, 7.57, 6.84, 7.99, .48, { front: 'west' }),
+    itemFromBounds('child2-desk', 'desk', 3.92, 5.45, 5.507, 6.24, .75),
+    itemFromBounds('child2-chair', 'chair', 4.46, 6.32, 4.94, 6.8, .82, { angle: Math.PI }),
+    itemFromBounds('child2-plant', 'plant', 5.98, 5.54, 6.56, 6.12, 1.25),
+    itemFromBounds('child2-wardrobe', 'cabinet', .36, 6.3, 2.346, 6.89, 2.1, { front: 'south' }),
+    itemFromBounds('child2-wardrobe-w', 'cabinet', .36, 6.9, .947, 7.5, 1.85, { front: 'east' }),
+    itemFromBounds('child2-low-west', 'cabinet', .36, 7.51, .947, 8.96, 1.05, { front: 'east' }),
+  ]
+
+  return { id, name: 'Dachgeschoss', elevation, height: 2.6, rooms, walls, furniture }
+}

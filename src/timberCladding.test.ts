@@ -89,13 +89,11 @@ describe('3D timber facade', () => {
     for (const side of ['east', 'west'] as const) {
       const floor = makeFloor('EG', side), canopy = entryCanopy(floor)
       const wall = floor.walls.find(wall => wall.id === 'east')!
-      const door = wall.openings.find(opening => opening.id === 'entrance')!
-      const doorStart = wall.z + door.start
       const entranceStart = wall.z + Math.min(...wall.openings.filter(opening => ['entrance', 'entrance-fixed'].includes(opening.id)).map(opening => opening.start))
       expect(canopy.z).toBeCloseTo(wall.z + .06)
       expect(canopy.depth).toBeGreaterThan(2.2)
       expect(canopy.depth).toBeLessThan(2.3)
-      expect(canopy.z + canopy.depth).toBeCloseTo(doorStart + (door.width - .3 + 2.5) / 2)
+      expect(canopy.z + canopy.depth).toBeCloseTo(2.27, 2)
       for (const profile of Object.keys(timberProfiles) as (keyof typeof timberProfiles)[]) {
         for (const { geometry } of canopyTimberGeometry(canopy, profile)) {
           const positions = geometry.getAttribute('position')
@@ -146,8 +144,9 @@ describe('3D timber facade', () => {
     expect(screens.length).toBeGreaterThan(0)
     expect(screens.every(piece => piece.face === 'east' && piece.back > .1)).toBe(true)
   })
-  it('uses raised 40 mm storey joints with clearance to every timber profile', () => {
-    for (const profile of Object.keys(timberProfiles) as (keyof typeof timberProfiles)[]) {
+  it('uses raised 40 mm storey joints on classic profiles and omits joints on e3-horizontal', () => {
+    expect(timberPieces(['OG', 'DG'], 'upper', 'e3-horizontal').filter(piece => piece.kind === 'storey-joint')).toEqual([])
+    for (const profile of (Object.keys(timberProfiles) as (keyof typeof timberProfiles)[]).filter(profile => profile !== 'e3-horizontal')) {
       const pieces = timberPieces(['OG', 'DG'], 'upper', profile)
       const joints = pieces.filter(piece => piece.kind === 'storey-joint')
       expect(joints.length).toBeGreaterThanOrEqual(6)

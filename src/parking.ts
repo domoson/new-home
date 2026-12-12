@@ -1,9 +1,24 @@
-import { boundaryDistance, boundaryX, siteBoundary } from './context'
+import { boundaryDistance, boundaryX, boundaryZ, siteBoundary } from './context'
 import { house, housePlacement } from './model'
 
 export type SiteRect = { x: number; z: number; width: number; depth: number }
-export const carportRoof = { pitch: 3, lowEdge: 2.5, thickness: .06 }
+export const carportRoof = { pitch: 0, lowEdge: 2.55, thickness: .14 }
 export const carportScreen = { depth: .06, width: .06, pitch: .1, base: -.04 }
+
+export const e3DrivewayPolygon: [number, number][] = [
+  [9.681, boundaryZ(9.681, 2)],
+  [siteBoundary[2][0], siteBoundary[2][1]],
+  [12.315, 10.467],
+  [9.244, 10.884],
+  [8.716, 2.029],
+  [8.716, 0],
+  [8.2, 0],
+  [8.2, .29],
+  [7.2, .29],
+  [7.2, 1.889],
+  [7.807, 1.889],
+  [8.348, 10.971],
+]
 
 export const rectCorners = ({ x, z, width, depth }: SiteRect): [number, number][] => [[x, z], [x + width, z], [x + width, z + depth], [x, z + depth]]
 
@@ -26,7 +41,7 @@ export const siteParking = (['east', 'west'] as const).map(side => {
     return -distance / rate
   }
   const openX = side === 'east' ? -3.4 : 4.15
-  const open = { x: openX, z: Math.min(streetZ(openX), streetZ(openX + 2.5)) - .45 - 5, width: 2.5, depth: 5 }
+  const open = { x: openX, z: Math.min(streetZ(openX), streetZ(openX + 2.5)) - (side === 'east' ? .05 : .45) - 5, width: 2.5, depth: 5 }
   const passage = { x: side === 'east' ? -.9 : carport.width, z: carport.z - 1.85, width: .9 }
   const gardenEdge = side === 'east' ? carport.x : carport.x + carport.width
   // Stall sits .125 m from the fence edge so the lamella side keeps .375 m for opening doors
@@ -41,6 +56,7 @@ export const siteParking = (['east', 'west'] as const).map(side => {
 })
 
 export function parkingEntrance(east: number) {
+  if (east >= 6.8 && east <= siteBoundary[2][0] + .1) return true
   return siteParking.some(({ carport, open, point, streetZ }) => {
     const edges = [carport.x, carport.x + carport.width, open.x, open.x + open.width].map(x => point(x, streetZ(x))[0])
     return east >= Math.min(...edges) - .1 && east <= Math.max(...edges) + .1

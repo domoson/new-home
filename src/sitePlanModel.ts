@@ -1,8 +1,8 @@
-import { boundaryDistance, partner, partnerEnvelope, siteBasementEnvelope, siteHouseEnvelope } from './context'
+import { partner, partnerEnvelope, siteHouseEnvelope } from './context'
 import { distance, metres } from './measure'
-import { rectCorners, siteParking } from './parking'
+import { e3DrivewayPolygon, rectCorners, siteParking } from './parking'
 import type { SiteRect } from './parking'
-import { terraceArea, terraceMain, terraceOutline } from './terrace'
+import { outdoorHeatPump, terraceArea, terraceMain, terraceOutline } from './terrace'
 import { contextAnnexes, contextBuildings, footprintPlacement, placementPoint } from './neighborhoodLayout'
 import { directAnnexPoint, directNeighborPoint, directNeighbors } from './directNeighbors'
 import { neighbor8, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
@@ -24,26 +24,26 @@ export const neighborItems: SiteItem[] = [
   return { ...item, width, depth, details: `ca. ${metres(width)} x ${metres(depth)} · schematische Umgebung, nicht vermessen` }
 })
 
-const eastCellar = siteBasementEnvelope('east')
-const eastCellarMinGap = boundaryDistance([eastCellar.x + eastCellar.width, eastCellar.z], 1)
-const eastCellarMaxGap = boundaryDistance([eastCellar.x + eastCellar.width, eastCellar.z + eastCellar.depth], 1)
-
 export const siteItems: SiteItem[] = [
-  { ...rectangle('house-east', 'Haus Ost', siteHouseEnvelope(), '#e9e7df'), details: `${metres(siteHouseEnvelope().width)} × ${metres(siteHouseEnvelope().depth)} · Vollkeller ${metres(eastCellar.width)} × ${metres(eastCellar.depth)} (ca. ${eastCellarMinGap.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}–${eastCellarMaxGap.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m Abstand zur Garage Nr. 8)` },
-  { ...rectangle('house-west', 'Haus West', partnerEnvelope(), '#e9e7df'), details: `${metres(partnerEnvelope().width)} × ${metres(partnerEnvelope().depth)} · Vollkeller ${metres(siteBasementEnvelope('west').width)} × ${metres(siteBasementEnvelope('west').depth)}` },
-  ...(['east', 'west'] as const).filter(() => terraceArea > 0).map(side => {
+  { ...rectangle('house-east', 'Haus Ost (E3)', siteHouseEnvelope(), '#e9e7df'), details: `${metres(siteHouseEnvelope().width)} × ${metres(siteHouseEnvelope().depth)} · EG + OG + DG auf Bodenplatte ohne Keller (Entwurf E3, ca. 305 m² Ostgrundstück)` },
+  { ...rectangle('house-west', 'Nachbar-DHH West', partnerEnvelope(), '#e9e7df'), details: `${metres(partnerEnvelope().width)} × ${metres(partnerEnvelope().depth)} · optionale Nachbar-Referenz an der Kommunwand` },
+  ...(['east'] as const).filter(() => terraceArea > 0).map(side => {
     const point = (east: number, south: number): [number, number] => side === 'east' ? [east, south] : [-east, south + partner.z]
-    return { ...rectangle(`terrace-${side}`, `Terrasse ${side === 'east' ? 'Ost' : 'West'}`, terraceMain, '#d7c5a6', point), points: terraceOutline.map(([east, south]) => point(east, south)), dimensionPoints: rectCorners(terraceMain).map(([east, south]) => point(east, south)), details: `5,00 m × 3,00 m + Rücklauf 0,75 m × 1,50 m · ${terraceArea.toLocaleString('de-DE', { maximumFractionDigits: 2 })} m²` }
+    return { ...rectangle(`terrace-${side}`, 'Terrasse Ost', terraceMain, '#d7c5a6', point), points: terraceOutline.map(([east, south]) => point(east, south)), dimensionPoints: rectCorners(terraceMain).map(([east, south]) => point(east, south)), details: `5,00 m × 3,00 m Holzdeck (Bretter West–Ost) + kleiner Osttritt 0,34 m × 1,21 m · ${terraceArea.toLocaleString('de-DE', { maximumFractionDigits: 2 })} m²` }
   }),
+  { ...rectangle('heatpump-east', 'Außengerät WP', outdoorHeatPump.pad, '#cfd6d4'), details: `${metres(outdoorHeatPump.unit.width)} × ${metres(outdoorHeatPump.unit.depth)} m Gerät auf ${metres(outdoorHeatPump.pad.width)} × ${metres(outdoorHeatPump.pad.depth)} m Aufstellpodest nördlich des Hauses` },
+  { id: 'approach-east', name: 'Zufahrt & Fußweg Ost', points: e3DrivewayPolygon, color: '#dfe1d8', details: 'Helles Rechteckpflaster im Fischgrätenverband von Haustür/Vordach bis zur Straße An der Röth' },
   ...siteParking.flatMap(({ side, carport, open, bins, binAccess, point, passagePoints, approach }) => {
     const house = side === 'east' ? 'Ost' : 'West'
     return [
-      { id: `approach-${side}`, name: `Hausweg ${house}`, points: approach, color: '#dfe1d8', details: `0,90 m Anschlussbreite · ${metres(distance({ x: approach[0][0], z: approach[0][1] }, { x: approach[3][0], z: approach[3][1] }))} Länge` },
-      { id: `path-${side}`, name: `Seitenweg ${house}`, points: passagePoints.map(([x, z]) => point(x, z)), color: '#dfe1d8', details: `0,90 m breit · ${metres(passagePoints[3][1] - passagePoints[0][1])} äußere Kante` },
+      ...(side === 'west' ? [
+        { id: `approach-${side}`, name: `Hausweg ${house}`, points: approach, color: '#dfe1d8', details: `0,90 m Anschlussbreite · ${metres(distance({ x: approach[0][0], z: approach[0][1] }, { x: approach[3][0], z: approach[3][1] }))} Länge` },
+        { id: `path-${side}`, name: `Seitenweg ${house}`, points: passagePoints.map(([x, z]) => point(x, z)), color: '#dfe1d8', details: `0,90 m breit · ${metres(passagePoints[3][1] - passagePoints[0][1])} äußere Kante` },
+      ] : []),
       rectangle(`access-${side}`, `Tonnenzugang ${house}`, binAccess, '#dfe1d8', point),
-      rectangle(`bins-${side}`, `Tonnen ${house}`, bins, '#b5c4bd', point),
-      rectangle(`open-${side}`, `Stellplatz ${house}`, open, '#cbd6b5', point),
-      { ...rectangle(`carport-${side}`, `Carport ${house}`, carport, '#c4cdcb', point), details: '3,00 m × 6,00 m · Pultdach 3° · Holz / beschichtetes Profilblech · Lamellenwand 6/6 cm, 4 cm Fugen zur Gartenseite' },
+      { ...rectangle(`bins-${side}`, `Mülltonnen ${house}`, bins, '#b5c4bd', point), details: side === 'east' ? '4 Tonnen (Blau / Gelb / Schwarz / Braun · 2 große, 2 kleinere) nördlich vor dem Carport' : '3 Tonnen nördlich vor dem Carport' },
+      { ...rectangle(`open-${side}`, `Stellplatz ${house}`, open, '#cbd6b5', point), details: '2,50 m × 5,00 m · Rasengitterstein westlich neben der Zufahrt' },
+      { ...rectangle(`carport-${side}`, `Carport ${house}`, carport, '#e2e5e2', point), details: side === 'east' ? '3,00 m × 6,00 m · heller Flachdachkörper mit geschlossenen Seiten und schmaler grauer Attika (Entwurf E3)' : '3,00 m × 6,00 m · Carport Nachbar West' },
     ]
   }),
 ]
