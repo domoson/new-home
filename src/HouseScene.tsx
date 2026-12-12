@@ -18,7 +18,7 @@ import { createScalePeople } from './scalePeople'
 import { daylightLevels, lightingCircuits } from './lighting'
 import { createOutdoorLighting } from './outdoorLighting'
 import { facadeCompositions, finishes, siteBoundary, sunPosition, woodProfiles, woodTones } from './context'
-import type { FacadeComposition, HouseAppearance, SceneSettings, WoodProfile } from './context'
+import type { FacadeComposition, HouseAppearance, SceneSettings, WestHouseView, WoodProfile } from './context'
 import { timberAreaExtent, timberPresetAreas } from './timberCladding'
 import type { TimberArea, WindowTimber, WoodSurface } from './timberCladding'
 import './scene-controls.css'
@@ -225,7 +225,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const savedView = useRef<{ identity: string; position: THREE.Vector3; target: THREE.Vector3; windows: string; openings: { id: string; amount: number }[] } | null>(null)
   const focusWindow = useRef<((target: WindowTarget) => void) | null>(null)
   const [editingWindows, setEditingWindows] = useState(false), [windowTarget, setWindowTarget] = useState<WindowTarget | null>(null), [windowError, setWindowError] = useState('')
-  const viewIdentity = JSON.stringify([floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, Boolean(settings.showWestHouse)])
+  const viewIdentity = JSON.stringify([floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.westHouseView])
   const windowSignature = JSON.stringify([settings.windows, settings.west.windows])
   const frameRef = useRef<FacadeFrame | null>(null), insetRef = useRef(0), overlayRef = useRef<HTMLElement>(null)
   useImperativeHandle(captureImage, () => async () => {
@@ -257,7 +257,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const sky = new THREE.DirectionalLight('#e5efff', .55); sky.position.set(-8, 35, -12); sky.target.position.set(0, 0, 5)
       sky.castShadow = true; sky.shadow.mapSize.set(2048, 2048); sky.shadow.camera.left = -18; sky.shadow.camera.right = 18; sky.shadow.camera.top = 18; sky.shadow.camera.bottom = -18; sky.shadow.camera.far = 70; sky.shadow.normalBias = .015; sky.shadow.bias = -.0001; scene.add(sky, sky.target)
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
-      const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, Boolean(latestSettings.current.showWestHouse)); scene.add(model.group)
+      const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, latestSettings.current.westHouseView); scene.add(model.group)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished)
       people.group.position.set(housePlacement.x, 0, housePlacement.z)
       scene.add(people.group)
@@ -740,7 +740,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       <fieldset className="finish-settings"><legend>Innentüren · alle Geschosse</legend><div className="finish-row"><span>Türen & Zargen</span><div>{finishes.interiorDoor.map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`Innentüren ${finish.name}`} aria-pressed={settings.interiorDoor === finish.color} onClick={() => update({ interiorDoor: finish.color })} />)}</div></div></fieldset>
       <fieldset className="finish-settings"><legend>Sonnenschutz · beide Häuser</legend><label htmlFor="raffstore-extension">Absenkung <output>{Math.round(settings.raffstoreExtension * 100)} %</output></label><input id="raffstore-extension" type="range" min="0" max="1" step=".01" value={settings.raffstoreExtension} onChange={event => update({ raffstoreExtension: Number(event.target.value) })} /><label htmlFor="raffstore-tilt">Raffstore-Lamellenwinkel <output>{settings.raffstoreTilt}°</output></label><input id="raffstore-tilt" type="range" min="0" max="75" step="5" value={settings.raffstoreTilt} onChange={event => update({ raffstoreTilt: Number(event.target.value) })} /></fieldset>
       <label className="check-setting"><input type="checkbox" checked={settings.transparentGround} onChange={event => update({ transparentGround: event.target.checked })} />Gelände transparent</label>
-      <label className="check-setting"><input type="checkbox" checked={Boolean(settings.showWestHouse)} onChange={event => update({ showWestHouse: event.target.checked })} />Nachbar-DHH West (Referenz)</label>
+      <label htmlFor="west-house-view">Nachbar-DHH West</label><select id="west-house-view" value={settings.westHouseView} onChange={event => update({ westHouseView: event.target.value as WestHouseView })}><option value="shell">Weiße Hülle</option><option value="detailed">Detailmodell</option><option value="hidden">Ausgeblendet</option></select>
       <label className="check-setting"><input type="checkbox" checked={settings.surroundings} onChange={event => update({ surroundings: event.target.checked })} />Nachbarschaft</label><label className="check-setting"><input type="checkbox" checked={settings.landscaping} onChange={event => update({ landscaping: event.target.checked })} />Garten, Hecke und Zaun</label>
       <fieldset className="finish-settings"><legend>Holzfassade · 3D</legend>
         <label className="check-setting"><input type="checkbox" checked={appearance.entryCanopy ?? false} onChange={event => updateAppearance({ entryCanopy: event.target.checked })} />Eingangsüberdachung</label>

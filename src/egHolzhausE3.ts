@@ -1,4 +1,6 @@
 import type { Floor, FloorId, Furniture, Opening, Rect, Room, Wall } from './model'
+import { standardDoor } from './model'
+import { kitchenFurniture } from './kitchenLayout'
 
 const box = (xmin: number, zmin: number, xmax: number, zmax: number): Rect => ({
   x: xmin,
@@ -36,8 +38,8 @@ const interiorDoor = (
   start: from - wallOrigin,
   width: to - from,
   sill: 0,
-  height: 2.01,
-  frame: .03,
+  height: standardDoor.height,
+  frame: standardDoor.frame,
   ...options,
 })
 
@@ -349,6 +351,8 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
   }
 
   if (id === 'EG') {
+    const height = 2.6
+    const kitchenWall = wallFromBounds('eg_hall_kitchen', 3.653, 2.367, 6.85, 2.569, 'x')
     walls.push(
       wallFromBounds('eg_wc_e', 2.399, .347, 2.554, 1.897, 'z', [
         interiorDoor('wc', .347, 1.032, 1.792, { hinge: 'end', swing: 'reverse' }),
@@ -359,7 +363,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       ]),
       wallFromBounds('eg_understair_w', .348, 4.861, 1.347, 5.016, 'x', [], 1.48),
       wallFromBounds('eg_understair_s', 1.347, 4.861, 2.554, 5.076, 'x'),
-      wallFromBounds('eg_hall_kitchen', 3.653, 2.367, 6.85, 2.569, 'x'),
+      kitchenWall,
       wallFromBounds('eg_stair_s', .348, 6.075, 3.346, 6.29, 'x'),
     )
 
@@ -391,7 +395,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         entryParts,
         [4.5, 1.2],
         '#e8e4d8',
-        'Großzügige Diele (8,92 m² laut E3-Plan) mit einflügeliger Haustür 112 × 219 cm im Osten (Lichtausschnitt, L-förmiges Holzvordach mit Nordwange), hohem Festverglasungs-Lichtband 182 × 52 cm im Norden und breiter Garderobenschrankzeile.',
+        'Diele (8,92 m² laut E3-Plan) mit einflügeliger Haustür 112 × 219 cm im Osten und festem Lichtband im Norden. Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC steht eine flache Kommode.',
         entryParts,
       ),
       roomSpec(
@@ -405,26 +409,23 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         ],
         [3.6, 7.2],
         '#eee8cf',
-        'Offener Koch-, Ess- und Wohnbereich (42,27 m² laut E3-Plan). U-Küche mit angehängter Koch-Halbinsel und 4 Barhockern, Küchenfenster 212 × 102 cm (Drehflügel über Spüle + Festfeld), bodennahe Festverglasung 182 × 222 cm im Osten sowie Terrassenelement 282 × 222 cm (Drehtür 98 cm + Festverglasung 184 cm) zur 15 m² Holzterrasse.',
+        'Offener Koch-, Ess- und Wohnbereich (42,27 m² laut E3-Plan). Fünf deckenhohe Hochschränke, Spülenzeile am Küchenfenster (212 × 102 cm, Drehflügel + Festfeld) und Kochhalbinsel (240 × 100 cm) mit zwei Hockern in der Sitznische. Bodennahe Festverglasung 182 × 222 cm im Osten sowie Terrassenelement 282 × 222 cm (Drehtür 98 cm + Festverglasung 184 cm) zur 15 m² Holzterrasse.',
       ),
     ]
 
+    const wardrobeX = kitchenWall.x + .007, back = kitchenWall.z
+    const extraX = wardrobeX + .95, benchX = extraX + .50, benchEnd = benchX + .84
+    const seat = .46, benchBottom = .12, overhead = 2.02
     const furniture: Furniture[] = [
-      // Diele: Garderobenschränke Rücken an Küchenwand
-      itemFromBounds('entry-wardrobe', 'cabinet', 3.653, 1.767, 6.84, 2.367, 2.25, { front: 'north' }),
-      // Küche Nordzeile (Hochschränke West + Arbeitszeile Nordost)
-      itemFromBounds('fridge', 'cabinet', 3.653, 2.581, 4.253, 3.181, 2.2),
-      itemFromBounds('kitchen-tall', 'cabinet', 4.253, 2.581, 4.853, 3.181, 2.2),
-      itemFromBounds('kitchen-north-counter', 'counter', 4.853, 2.581, 6.84, 3.181, .92),
-      // Küche Ostzeile mit Spüle am Drehflügel (y=3.52..4.36)
-      itemFromBounds('kitchen', 'counter', 6.25, 3.181, 6.84, 4.675, .92),
-      itemFromBounds('kitchen-sink', 'sink', 6.28, 3.62, 6.81, 4.34, .92, { angle: Math.PI / 2 }),
-      // Koch-Halbinsel mit Thekenüberstand Süd + 4 Barhocker
-      itemFromBounds('e3-peninsula', 'counter', 4.596, 4.675, 6.84, 6.075, .92, { baseInset: { west: 0, south: .32 } }),
-      itemFromBounds('induction', 'hob', 5.25, 4.82, 6.09, 5.34, .025, { bottom: .92 }),
-      ...[4.88, 5.43, 5.99, 6.55].map((centerX, index) =>
-        itemFromBounds(`kitchen-stool-${index}`, 'chair', centerX - .2, 6.12, centerX + .2, 6.52, .68, { seatHeight: .65 }),
-      ),
+      itemFromBounds('entry-wardrobe', 'cabinet', wardrobeX, back - .60, extraX, back, height, { front: 'north' }),
+      itemFromBounds('entry-wardrobe-extra', 'cabinet', extraX, back - .60, benchX, back, height, { front: 'north' }),
+      itemFromBounds('entry-shoe-bench', 'bench', benchX, back - .46, benchEnd, back, seat - benchBottom, { bottom: benchBottom, front: 'north' }),
+      itemFromBounds('entry-hook-panel', 'coat-rack', benchX, back - .105, benchEnd, back, overhead - seat, { bottom: seat, front: 'north' }),
+      itemFromBounds('entry-overhead', 'cabinet', benchX, back - .30, benchEnd, back, height - overhead, { bottom: overhead, front: 'north' }),
+      itemFromBounds('entry-mirror', 'mirror', kitchenWall.x + kitchenWall.width - .028, back - .685, kitchenWall.x + kitchenWall.width, back - .065, 1.84, { bottom: .22, front: 'west' }),
+      itemFromBounds('entry-chest', 'cabinet', 2.72, .355, 3.52, .635, .79, { front: 'south' }),
+      // Küchenmaschine am Wandende der Halbinsel unter dem Festfeld, nicht vor dem Drehflügel.
+      ...kitchenFurniture(height, 6.84, 2.581, 5.10, kitchenWall),
       // Essplatz längs N/S mit je 3 Stühlen West/Ost
       itemFromBounds('dining', 'table', 5.151, 7.29, 5.95, 9.039, .75),
       ...[7.42, 7.95, 8.48].map((zPos, index) =>
@@ -435,7 +436,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       ),
       // L-Sofa als 2 überlappende/anschließende Module (Rücken Nord, Schenkel West, Blick Süd)
       itemFromBounds('sofa', 'sofa', .418, 6.361, 3.159, 7.25, .8),
-      itemFromBounds('sofa-west-wing', 'sofa', .418, 7.25, 1.28, 8.551, .8, { angle: -Math.PI / 2 }),
+      itemFromBounds('sofa-west-wing', 'sofa', .418, 7.25, 1.28, 8.551, .8, { angle: -Math.PI / 2, openArm: 'right' }),
       itemFromBounds('coffee', 'table', 1.508, 7.451, 2.508, 7.95, .38),
       // TV-Bank + TV kompakt an der Kommunwand (ca. 2,10 m TV-Zone bis zum neuen Südfenster)
       itemFromBounds('tv-lowboard', 'cabinet', .42, 9.819, 2.22, 10.229, .52, { front: 'north' }),
@@ -453,7 +454,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('battery-inverter', 'machine', 1.814, 4.563, 2.385, 4.848, 1.22),
     ]
 
-    return { id, name: 'Erdgeschoss', elevation, height: 2.6, rooms, walls, furniture }
+    return { id, name: 'Erdgeschoss', elevation, height, rooms, walls, furniture }
   }
 
   if (id === 'OG') {
@@ -565,7 +566,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       // Familienbad
       itemFromBounds('bath-vanity', 'sink', 2.55, .36, 4.233, .81, .85, { concealedFittings: true }),
       itemFromBounds('bath-tub', 'bath', 3.798, 2.382, 5.58, 3.171, .6),
-      itemFromBounds('bath-shower', 'shower', 5.75, 2.13, 6.84, 3.17, .04, { angle: Math.PI, concealedFittings: true }),
+      itemFromBounds('bath-shower', 'shower', 5.75, 2.13, 6.84, 3.17, .01, { angle: Math.PI, concealedFittings: true }),
       itemFromBounds('bath-wc', 'wc', 6.175, .611, 6.84, .971, .43, { angle: Math.PI / 2, concealedFittings: true }),
       // Technik / HWR (WM, TR, Ausgussbecken, Technikschrank, KWL, Bügelbrett gemäß Blatt 3)
       itemFromBounds('washer', 'machine', 1.716, .397, 2.369, 1.02, .85),
@@ -638,17 +639,14 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
     itemFromBounds('child1-nightstand', 'cabinet', 6.4, 2.62, 6.84, 3.04, .48, { front: 'west' }),
     itemFromBounds('child1-desk', 'desk', 5.25, 4.486, 6.84, 5.275, .75, { angle: Math.PI }),
     itemFromBounds('child1-chair', 'chair', 5.8, 3.9, 6.28, 4.38, .82),
-    itemFromBounds('child1-low-west', 'cabinet', .36, 1.625, .947, 3.046, 1.05, { front: 'east' }),
-    itemFromBounds('child1-wardrobe', 'cabinet', .36, 3.056, 3.898, 3.636, 2.1, { front: 'north' }),
+    itemFromBounds('child1-wardrobe', 'cabinet', .36, 2.82, .91, 3.62, 1.52, { front: 'east', legHeight: .14 }),
     // Kind 2 (Süd)
     itemFromBounds('child2-bed', 'bed', 4.85, 8.03, 6.84, 8.93, .52, { angle: Math.PI / 2 }),
     itemFromBounds('child2-nightstand', 'cabinet', 6.4, 7.57, 6.84, 7.99, .48, { front: 'west' }),
     itemFromBounds('child2-desk', 'desk', 3.92, 5.45, 5.507, 6.24, .75),
     itemFromBounds('child2-chair', 'chair', 4.46, 6.32, 4.94, 6.8, .82, { angle: Math.PI }),
     itemFromBounds('child2-plant', 'plant', 5.98, 5.54, 6.56, 6.12, 1.25),
-    itemFromBounds('child2-wardrobe', 'cabinet', .36, 6.3, 2.346, 6.89, 2.1, { front: 'south' }),
-    itemFromBounds('child2-wardrobe-w', 'cabinet', .36, 6.9, .947, 7.5, 1.85, { front: 'east' }),
-    itemFromBounds('child2-low-west', 'cabinet', .36, 7.51, .947, 8.96, 1.05, { front: 'east' }),
+    itemFromBounds('child2-wardrobe', 'cabinet', .36, 6.37, .91, 7.37, 1.60, { front: 'east', legHeight: .14 }),
   ]
 
   return { id, name: 'Dachgeschoss', elevation, height: 2.6, rooms, walls, furniture }

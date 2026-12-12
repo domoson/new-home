@@ -1,24 +1,22 @@
 import type { Furniture, Rect } from './model'
 
-export const kitchenPrep: Rect = { x: 4.8025, z: 5.5225, width: .55, depth: .52 }
-export const kitchenDeviceZones: Rect[] = [
-  { x: 6.2225, z: 5.0625, width: .38, depth: .4 },
-  { x: 6.2025, z: 3.0925, width: .3, depth: .22 },
-  { x: 6.5225, z: 3.0925, width: .22, depth: .26 },
-  { x: 6.2025, z: 3.6425, width: .5, depth: .5 },
-]
-
-export function kitchenFurniture(ceiling: number): Furniture[] {
+export function kitchenFurniture(ceiling: number, east: number, north: number, cookitZ: number, tallWall: Pick<Rect, 'x' | 'width'> = { x: east - 3, width: 3 }): Furniture[] {
   const item = (id: string, kind: Furniture['kind'], x: number, z: number, width: number, depth: number, height: number, bottom = 0): Furniture => ({ id, kind, x, z, width, depth, height, bottom, angle: 0 })
+  const peninsulaX = east - 2.4, peninsulaZ = north + 2.46
+  const ovenX = east - 1.8
+  const breaks = [tallWall.x, (tallWall.x + ovenX) / 2, ovenX, east - 1.2, east - .6, tallWall.x + tallWall.width]
   return [
-    ...['kitchen-tall-storage-1', 'kitchen-tall-storage-2', 'kitchen-tall', 'fridge', 'kitchen-tall-storage-3'].map((id, index) => ({ ...item(id, 'cabinet', 3.7525 + index * .6, 3.0225, .6, .6, ceiling), ...(index === 4 ? { niche: { bottom: .92, height: .6 } } : {}) })),
-    item('kitchen', 'counter', 6.1525, 3.6225, .6, 1.86, .92),
-    item('peninsula', 'counter', 4.3525, 5.4825, 2.4, 1, .92),
-    { ...item('kitchen-sink', 'sink', 6.1825, 4.2225, .54, .8, .92), angle: Math.PI / 2 },
-    item('induction', 'hob', 5.3625, 5.5225, .76, .52, .025, .92),
-    item('espresso', 'espresso', 6.2225, 5.0625, .38, .4, .4, .92),
-    item('toaster', 'machine', 6.2025, 3.0925, .3, .22, .22, .92),
-    item('sodastream', 'machine', 6.5225, 3.0925, .22, .26, .45, .92),
-    item('cookit', 'machine', 6.2025, 3.6425, .5, .5, .45, .92),
+    ...['kitchen-tall-storage-1', 'kitchen-tall-storage-2', 'kitchen-tall', 'fridge', 'kitchen-tall-storage-3'].map((id, index) => ({ ...item(id, 'cabinet', breaks[index], north, breaks[index + 1] - breaks[index], .6, ceiling), ...(index === 4 ? { niche: { bottom: .92, height: .6 } } : {}) })),
+    item('kitchen', 'counter', east - .6, north + .6, .6, 1.86, .92),
+    item('peninsula', 'counter', peninsulaX, peninsulaZ, 2.4, 1, .92),
+    { ...item('kitchen-sink', 'sink', east - .57, north + 1.2, .54, .8, .92), angle: Math.PI / 2 },
+    item('induction', 'hob', peninsulaX + 1.01, peninsulaZ + .04, .76, .52, .025, .92),
+    item('espresso', 'espresso', east - .53, peninsulaZ - .42, .38, .4, .4, .92),
+    item('toaster', 'machine', east - .55, north + .07, .3, .22, .22, .92),
+    item('sodastream', 'machine', east - .23, north + .07, .20, .26, .45, .92),
+    item('cookit', 'machine', east - .55, cookitZ, .5, .5, .45, .92),
+    ...[.7, 1.3].map((center, index) => ({
+      ...item(`kitchen-stool-${index}`, 'chair', peninsulaX + center - .215, peninsulaZ + .90, .43, .4, .68), seatHeight: .65,
+    })),
   ]
 }

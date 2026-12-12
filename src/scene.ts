@@ -1,8 +1,11 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { createMirrorSet } from './planarMirror'
 import { atticCeiling, atticCeilingPanels, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofHeight, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
 import { windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
+import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture'
+import { sanitaryFurniture } from './sanitaryFurniture'
 import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture } from './terrace'
 import { createPartyRoom } from './partyRoom'
 import { createRoomLighting } from './lighting'
@@ -10,8 +13,8 @@ import { createIndirectLighting } from './indirectLighting'
 import { stairPrism } from './winderStair'
 import { roofTileGeometry } from './roofTiles'
 import type { FloorId, Furniture, Rect, Solid, WindowEdits } from './model'
-import { finishes, initialAppearance, partner, partnerEnvelope, siteBoundary, siteHouseEnvelope, siteHouseRect } from './context'
-import type { FacadeComposition, FinishKey, WoodProfile } from './context'
+import { finishes, initialAppearance, initialSettings, partner, partnerEnvelope, siteBoundary, siteHouseRect } from './context'
+import type { FacadeComposition, FinishKey, WestHouseView, WoodProfile } from './context'
 import { createFacadeMaterial } from './facade'
 import { createTimberCladding } from './timberCladding'
 import type { TimberOptions } from './timberCladding'
@@ -69,10 +72,11 @@ function floorTexture() {
   return texture
 }
 
-export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits } = {}, showWestHouse = false): SceneModel {
+export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits } = {}, westHouseView: WestHouseView = initialSettings.westHouseView): SceneModel {
   const group = new THREE.Group(), colliders: ColliderShape[] = [], triangles: SceneModel['triangles'] = [], doors: DoorModel[] = []
   const siteGroup = new THREE.Group(), siteTriangles: SceneModel['triangles'] = []
   const textures: THREE.Texture[] = [], materials: THREE.Material[] = []
+  const mirrors = createMirrorSet()
   const mat = (color: string, roughness = .8, map?: THREE.Texture) => { const result = new THREE.MeshStandardMaterial({ color, roughness, map: map ?? null }); materials.push(result); return result }
   const oak = oakTexture(), floorMap = floorTexture(); textures.push(oak, floorMap)
   const coordinates = includeSite ? new THREE.Matrix4().makeTranslation(-housePlacement.x, 0, -housePlacement.z) : new THREE.Matrix4().makeScale(-1, 1, 1).setPosition(-housePlacement.x, 0, -partner.z - housePlacement.z)
@@ -83,12 +87,20 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   canopyFinish.setComposition(initialAppearance.composition, initialAppearance.woodTone, 'boards')
   const timber = mat('#ffffff', .75, oak), plaster = mat('#ffffff'), ceramic = mat('#f4f7f3', .28), linen = mat('#e6e5db'), sage = mat('#9fab94'), teal = mat('#687d77'), dark = mat('#343e3b'), stone = mat('#cfcec6'), plinthMaterial = mat('#858986', .9), roofMaterial = mat(initialAppearance.roof), frameMaterial = mat(initialAppearance.frame)
   const frameInsideMaterial = mat(initialAppearance.frameInside)
+  const weave = upholsteryWeave(); textures.push(weave)
+  const fabric = (color: string) => {
+    const material = mat(color, .94, weave); material.bumpMap = weave; material.bumpScale = .0008
+    return material
+  }
+  const furnitureFinishes = { oak: timber, legs: mat('#b48e63', .56), frame: fabric('#a39b89'), linen: fabric('#c9beab'), moss: fabric('#7b8b75'), ochre: fabric('#b78152'), metal: dark }
   frameMaterial.metalness = .35; frameMaterial.roughness = .45
   const roofTrimMaterial = mat(initialAppearance.roofTrim)
   const entryDoorMaterial = mat(initialAppearance.entryDoor, .45)
   entryDoorMaterial.metalness = .35
   const mirrorMaterial = mat('#c8dadb', .12)
   mirrorMaterial.metalness = .65
+  const hallLacquer = mat('#ddd3c5', .72), bronze = mat('#776451', .36)
+  bronze.metalness = .45
   const frameFaces = (...inside: number[]) => Array.from({ length: 6 }, (_, face) => inside.includes(face) ? frameInsideMaterial : frameMaterial)
   const kitchenStone = mat('#eeeee8', .48), kitchenWhite = mat('#edeee9', .65), kitchenSage = mat('#8eaaa0', .65), steel = mat('#b9c0bf', .26)
   steel.metalness = .75
@@ -125,12 +137,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const { x, z, width, depth, height, kind } = item
     const box = (east: number, south: number, wide: number, deep: number, bottom: number, high: number, material: THREE.Material, round = false) => {
       if (kind === 'cabinet' && item.angle === -Math.PI) east = x + width - (east - x) - wide
-      if (kind === 'sofa' && item.angle === -Math.PI / 2) east = x + width - (east - x) - wide
       if (kind === 'espresso' && item.angle === Math.PI) south = z + depth - (south - z) - deep
-      if (kind === 'sofa' && item.angle === Math.PI) {
-        east = x + width - (east - x) - wide
-        south = z + depth - (south - z) - deep
-      }
       const mesh = addBox(rect(east, south, wide, deep), elevation + bottom, high, material, false, round)
       mesh.userData.furniture = item.id
       return mesh
@@ -143,7 +150,67 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       return mesh
     }
     if (!['plant', 'tv', 'shower'].includes(kind)) for (const part of furnitureVolumes(item)) colliders.push({ position: new THREE.Vector3(part.x + part.width / 2, elevation + part.bottom + part.height / 2, part.z + part.depth / 2), size: new THREE.Vector3(part.width, part.height, part.depth), rotation: new THREE.Quaternion() })
-    if (kind === 'coat-rack') {
+    if (kind === 'mirror') {
+      const profile = (inset: number) => {
+        const radius = depth / 2 - inset, end = (height - depth) / 2
+        const shape = new THREE.Shape()
+        shape.absarc(0, end, radius, 0, Math.PI, false)
+        shape.absarc(0, -end, radius, Math.PI, 2 * Math.PI, false)
+        shape.closePath()
+        return shape
+      }
+      const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(profile(0), { depth: width - .001, bevelEnabled: false, curveSegments: 24 }), bronze)
+      frame.position.set(x + width, elevation + height / 2, z + depth / 2); frame.rotation.y = -Math.PI / 2
+      frame.castShadow = true; frame.receiveShadow = true; frame.userData.furniture = item.id
+      const glass = mirrors.create(new THREE.ShapeGeometry(profile(.008), 24))
+      glass.position.z = width
+      glass.name = item.id; glass.userData.furniture = item.id
+      frame.add(glass); group.add(frame)
+    } else if (item.id === 'entry-hook-panel') {
+      const rear = z + depth, slats = Math.round(width / .045), pitch = width / slats
+      box(x, rear - .012, width, .012, 0, height, mat('#988573'))
+      for (let i = 0; i < slats; i++) {
+        const slat = box(x + (i + .12) * pitch, rear - .031, pitch * .76, .019, 0, height, timber)
+        const uv = slat.geometry.getAttribute('uv')
+        for (let j = 0; j < uv.count; j++) uv.setX(j, (i + uv.getX(j) * .76) / slats)
+      }
+      for (let i = 0; i < 5; i++) {
+        const east = x + (i + .5) * width / 5
+        const level = height - (i % 2 ? .77 : .30)
+        const hook = cylinder(east, z + .044, level - .022, .078, .019, .011, bronze)
+        hook.rotation.x = -1.16
+        if (i === 2) {
+          const scarf = new THREE.Mesh(drapedScarf(), furnitureFinishes.ochre)
+          scarf.position.set(east, elevation + level + .024, z + .048)
+          scarf.castShadow = true; scarf.receiveShadow = true; scarf.userData.furniture = item.id; group.add(scarf)
+        }
+      }
+    } else if (item.id.startsWith('entry-wardrobe') || item.id === 'entry-overhead') {
+      const upper = item.id === 'entry-overhead', base = upper ? .014 : .065
+      if (!upper) box(x + .018, z + .065, width - .036, depth - .066, 0, base, bronze)
+      box(x, z + .038, width, depth - .038, base, height - base, hallLacquer)
+      const count = item.id === 'entry-wardrobe' ? 2 : 1, span = width / count
+      for (let i = 0; i < count; i++) {
+        box(x + i * span + .002, z + .018, span - .004, .020, base + .003, height - base - .007, hallLacquer)
+        if (!upper) {
+          const grip = i === 0 && count === 2 ? span - .032 : .032
+          box(x + i * span + grip - .007, z, .014, .02, .87, .43, bronze, true)
+        }
+      }
+      if (upper) box(x, z + .018, width, depth - .018, 0, base, timber)
+    } else if (item.id === 'entry-shoe-bench' || item.id === 'entry-chest') {
+      const bench = kind === 'bench', cap = bench ? .063 : .018, plinth = bench ? 0 : .10
+      const frontZ = bench ? z : z + depth - .018
+      if (plinth) box(x + .04, z + .04, width - .08, depth - .08, 0, plinth, furnitureFinishes.legs)
+      box(x, z + (bench ? .018 : 0), width, depth - .018, plinth, height - cap - plinth, hallLacquer)
+      const cols = bench ? 2 : 1, rows = bench ? 1 : 3
+      const drawerHeight = (height - cap - plinth) / rows
+      for (let col = 0; col < cols; col++) for (let row = 0; row < rows; row++) {
+        box(x + col * width / cols + .003, frontZ, width / cols - .006, .018, plinth + row * drawerHeight + .003, drawerHeight - .009, hallLacquer, true)
+      }
+      surface(height - cap, .018, timber, true)
+      if (bench) box(x + .016, z + .012, width - .032, depth - .052, height - cap + .018, cap - .018, furnitureFinishes.linen, true)
+    } else if (kind === 'coat-rack') {
       box(x, z, width, .025, .04, .1, timber).name = `${item.id}-rail`
       for (let index = 0; index < 7; index++) {
         const east = x + .15 + index * (width - .3) / 6
@@ -172,14 +239,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       for (let index = 0; index < count; index++) box(x + .1 + index * width / count, z + (headSouth ? depth - .45 : .13), width / count - .2, .32, .49, .1, linen, true)
       const head = box(x, z + (headSouth ? depth - .07 : 0), width, .07, .12, .68, timber, true)
       head.name = `bed-head-${item.id}`; head.userData.bedHead = headSouth ? 'south' : 'north'
-    } else if (kind === 'sofa' && Math.abs(item.angle ?? 0) === Math.PI / 2) {
-      surface(.1, .2, timber, true); box(x + width - .18, z, .18, depth, .28, .52, linen, true).name = `sofa-back-${item.id}`
-      for (let index = 0; index < 3; index++) { box(x + .02, z + .1 + index * (depth - .2) / 3, width - .22, (depth - .25) / 3, .3, .18, linen, true); box(x + width - .36, z + .1 + index * (depth - .2) / 3, .16, Math.min(.43, (depth - .25) / 3), .47, .3, index === 1 ? sage : linen, true) }
-      box(x, z, width, .1, .3, .25, linen, true)
-    } else if (kind === 'sofa') {
-      surface(.1, .2, timber, true); box(x, z, width, .18, .28, .52, linen, true).name = `sofa-back-${item.id}`
-      for (let index = 0; index < 3; index++) { box(x + .1 + index * (width - .2) / 3, z + .2, (width - .25) / 3, depth - .22, .3, .18, linen, true); box(x + .18 + index * .82, z + .2, .43, .16, .47, .3, index === 1 ? sage : linen, true) }
-      box(x, z, .1, depth, .3, .25, linen, true); box(x + width - .1, z, .1, depth, .3, .25, linen, true)
+    } else if (kind === 'sofa' || kind === 'chair' || kind === 'table' && item.id !== 'ironing-board') {
+      group.add(livingFurniture(item, elevation, furnitureFinishes, item.color ? mat(item.color) : timber))
     } else if (kind === 'chaise') {
       surface(.1, .2, timber, true); surface(.3, .18, linen, true)
     } else if (kind === 'bookcase') {
@@ -221,16 +282,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       }
     } else if (kind === 'table' || kind === 'desk') {
       const topMaterial = item.color ? mat(item.color) : timber
-      if (item.shape === 'round') {
-        cylinder(x + width / 2, z + depth / 2, height - .06, .06, width / 2, width / 2, topMaterial).name = `table-top-${item.id}`
-        for (let index = 0; index < 4; index++) {
-          const angle = Math.PI / 4 + index * Math.PI / 2
-          box(x + width / 2 + Math.cos(angle) * width * .3 - .03, z + depth / 2 + Math.sin(angle) * depth * .3 - .03, .06, .06, .02, height - .08, timber).name = `table-leg-${item.id}-${index}`
-        }
-      } else {
-        surface(height - .06, .06, topMaterial, true)
-        for (const east of [x + .08, x + width - .14]) for (const south of [z + .08, z + depth - .14]) box(east, south, .06, .06, .02, height - .08, timber)
-      }
+      surface(height - .06, .06, topMaterial, true)
+      for (const east of [x + .08, x + width - .14]) for (const south of [z + .08, z + depth - .14]) box(east, south, .06, .06, .02, height - .08, timber)
       if (kind === 'desk') {
         const angle = item.angle ?? 0, sideways = Math.abs(Math.sin(angle)) > .5
         const workWidth = sideways ? depth : width, workDepth = sideways ? width : depth
@@ -255,18 +308,6 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       } else {
         box(x + width - .07, z, .07, depth, .45, height - .45, timber, true)
         for (const south of [z + .12, z + depth - .18]) box(x + .06, south, width - .12, .06, .02, .37, timber)
-      }
-    } else if (kind === 'chair') {
-      const seat = item.seatHeight ?? .45
-      surface(seat - .03, .06, timber, true).name = `${item.seatHeight ? 'barstool' : 'chair'}-seat-${item.id}`
-      if (!item.seatHeight) {
-        const back = item.angle === Math.PI ? box(x, z + depth - .065, width, .065, seat, .33, timber, true) : item.angle ? box(item.angle < 0 ? x : x + width - .065, z, .065, depth, seat, .33, timber, true) : box(x, z, width, .065, seat, .33, timber, true)
-        back.name = `chair-back-${item.id}`
-      }
-      for (const east of [x + .04, x + width - .08]) for (const south of [z + .04, z + depth - .08]) box(east, south, .04, .04, .01, seat - .04, timber)
-      if (item.seatHeight) {
-        for (const south of [z + .055, z + depth - .07]) box(x + .04, south, width - .08, .025, .25, .025, steel)
-        for (const east of [x + .055, x + width - .07]) box(east, z + .04, .025, depth - .08, .25, .025, steel)
       }
     } else if (item.id === 'toaster') {
       surface(.012, .025, dark, true)
@@ -318,13 +359,20 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       surface(height - .03, .03, kitchenWhite)
     } else if (kind === 'cabinet' && item.front) {
       const alongX = item.front === 'north' || item.front === 'south'
+      const base = item.legHeight ?? .04
+      if (item.legHeight) for (const east of [x + .055, x + width - .055]) for (const south of [z + .055, z + depth - .055]) {
+        cylinder(east, south, 0, base, .023, .016, furnitureFinishes.legs)
+      }
       const body = rect(x + (item.front === 'west' ? .031 : 0), z + (item.front === 'north' ? .031 : 0), width - (alongX ? 0 : .031), depth - (alongX ? .031 : 0))
-      box(body.x, body.z, body.width, body.depth, .04, height - .04, timber).name = `furniture-body-${item.id}`
-      const count = Math.max(1, Math.round((alongX ? width : depth) / .6))
+      box(body.x, body.z, body.width, body.depth, base, height - base, timber, !!item.legHeight).name = `furniture-body-${item.id}`
+      const count = Math.max(1, Math.round((alongX ? width : depth) / (item.legHeight ? .45 : .6)))
       for (let index = 0; index < count; index++) {
         const bounds = moduleFront({ ...item, id: item.id, x: x + (alongX ? index * width / count : 0), z: z + (alongX ? 0 : index * depth / count), width: alongX ? width / count : width, depth: alongX ? depth : depth / count, front: item.front, use: 'cupboard' })
-        box(bounds.x, bounds.z, bounds.width, bounds.depth, .04, height - .08, item.id === 'bath-mirror-cabinet' ? mirrorMaterial : linen).name = `cabinet-front-${item.id}`
-        box(bounds.x + bounds.width / 2, bounds.z + bounds.depth / 2, alongX ? .018 : .006, alongX ? .006 : .018, Math.min(1, height - .3), .18, dark)
+        box(bounds.x, bounds.z, bounds.width, bounds.depth, base, height - base - (item.legHeight ? .016 : .04), item.id === 'bath-mirror-cabinet' ? mirrorMaterial : linen, !!item.legHeight).name = `cabinet-front-${item.id}`
+        if (item.legHeight && item.front === 'east') {
+          const gripZ = index % 2 === 0 ? bounds.z + bounds.depth - .045 : bounds.z + .045
+          box(x + width - .006, gripZ, .024, .014, height * .53, .10, furnitureFinishes.legs, true)
+        } else box(bounds.x + bounds.width / 2, bounds.z + bounds.depth / 2, alongX ? .018 : .006, alongX ? .006 : .018, Math.min(1, height - .3), .18, dark)
       }
     } else if ((item.id === 'fridge' || item.id.startsWith('kitchen-tall')) && !item.angle) {
       box(x + .035, z + .045, width - .07, depth - .09, 0, .1, dark)
@@ -435,54 +483,13 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       beam(new THREE.Vector3(x + width / 2, elevation + height * .68, facingSouth(z + depth * .58)), new THREE.Vector3(x + width / 2, elevation + height * .68, facingSouth(z + depth)), .018, dark)
       box(x + .08, z + depth * .63, .09, .09, .06, .09, ceramic, true)
       beam(new THREE.Vector3(x + width - .04, elevation + .28, facingSouth(z + .18)), new THREE.Vector3(x + width - .025, elevation + .1, facingSouth(z + .32)), .009, stone)
-    } else if (kind === 'sink') {
+    } else if (item.id === 'kitchen-sink') {
       surface(height - .18, .18, ceramic, true); box(x + .07, z + .07, width - .14, depth - .14, height, .008, teal, true)
       const tapX = item.angle === Math.PI / 2 ? x + width - .04 : x + .1, tapZ = Math.abs(item.angle ?? 0) === Math.PI / 2 ? z + depth / 2 : z + .08
-      if (item.concealedFittings && item.angle === Math.PI / 2) {
-        box(x + width - .015, tapZ - .12, .02, .24, height + .15, .1, steel).name = `${item.id}-concealed-control`
-        box(x + width - .2, tapZ - .015, .2, .03, height + .18, .025, steel).name = `${item.id}-wall-spout`
-      } else if (item.concealedFittings && item.angle === -Math.PI / 2) {
-        const setback = item.id === 'bath-sink' ? .1 : 0
-        box(x - setback - .005, tapZ - .12, .02, .24, height + .15, .1, steel).name = `${item.id}-concealed-control`
-        box(x - setback, tapZ - .015, .2 + setback, .03, height + .18, .025, steel).name = `${item.id}-wall-spout`
-      } else if (item.concealedFittings) {
-        box(x + width / 2 - .12, z - .015, .24, .02, height + .15, .1, steel).name = `${item.id}-concealed-control`
-        box(x + width / 2 - .015, z - .015, .03, .2, height + .18, .025, steel).name = `${item.id}-wall-spout`
-      } else {
-        beam(new THREE.Vector3(tapX, elevation + height, tapZ), new THREE.Vector3(tapX, elevation + height + .24, tapZ), .012, dark)
-        if (item.angle === Math.PI / 2) box(x + width - .02, z + depth / 2 - .12, .025, .24, height + .1, .1, stone)
-      }
-    } else if (kind === 'wc') {
-      if (item.angle === Math.PI / 2) {
-        box(x + .02, z + .1, width - .15, depth - .2, .05, .34, ceramic, true); surface(.38, .06, ceramic, true); box(x + .08, z + .08, width - .25, depth - .16, .442, .006, stone, true)
-        box(x + width - .01, z + depth / 2 - .12, .025, .24, 1, .14, stone).name = `${item.id}-flush-plate`
-      } else {
-        box(x + .12, z + (item.angle === Math.PI ? .02 : .13), width - .24, depth - .15, .05, .34, ceramic, true); surface(.38, .06, ceramic, true); box(x + .1, z + (item.angle === Math.PI ? .1 : .2), width - .2, depth - .3, .442, .006, stone, true)
-        if (item.concealedFittings) box(x + width / 2 - .12, item.angle === Math.PI ? z + depth - .01 : z - .015, .24, .025, 1, .14, stone).name = `${item.id}-flush-plate`
-      }
-    } else if (kind === 'bath') {
-      surface(.03, height - .03, ceramic, true); box(x + .09, z + .09, width - .18, depth - .18, height, .008, stone, true)
-      if (item.id === 'bath-tub') {
-        box(x + width - .015, z + depth / 2 - .12, .03, .24, .7, .18, stone).name = 'bath-tub-control'
-        box(x + width - .23, z + depth / 2 - .015, .24, .03, .8, .025, steel).name = 'bath-tub-spout'
-      }
-    } else if (kind === 'shower') {
-      surface(.015, .025, ceramic)
-      if (item.angle !== Math.PI && item.id !== 'bath-shower') box(x + width - .02, z, .015, depth * .65, .04, 1.95, glass)
-      if (item.concealedFittings && item.angle === Math.PI) {
-        const backWall = item.id === 'guest-shower' ? makeFloor('EG').walls.find(wall => wall.id === 'stair-north')?.z ?? z + depth : z + depth
-        const armHeight = item.id === 'guest-shower' ? 2.25 : 2.1
-        box(x + width / 2 - .08, backWall - .01, .16, .02, 1.05, .22, steel).name = `${item.id}-concealed-control`
-        box(x + width / 2 - .015, backWall - .31, .03, .32, armHeight, .03, steel).name = `${item.id}-rain-arm`
-        box(x + width / 2 - .12, backWall - .43, .24, .24, armHeight - .02, .025, steel).name = `${item.id}-rain-head`
-      } else if (item.concealedFittings) {
-        box(x + width / 2 - .08, z - .01, .16, .02, 1.05, .22, steel).name = `${item.id}-concealed-control`
-        box(x + width / 2 - .015, z - .01, .03, .32, 2.1, .03, steel)
-        box(x + width / 2 - .12, z + .19, .24, .24, 2.08, .025, steel).name = `${item.id}-rain-head`
-      } else {
-        beam(new THREE.Vector3(x + .12, elevation + 1, z + .12), new THREE.Vector3(x + .12, elevation + 2.1, z + .12), .015, dark)
-        box(x + .05, z + .05, .2, .2, 2.1, .025, dark)
-      }
+      beam(new THREE.Vector3(tapX, elevation + height, tapZ), new THREE.Vector3(tapX, elevation + height + .24, tapZ), .012, dark)
+      if (item.angle === Math.PI / 2) box(x + width - .02, z + depth / 2 - .12, .025, .24, height + .1, .1, stone)
+    } else if (kind === 'wc' || kind === 'sink' || kind === 'bath' || kind === 'shower') {
+      group.add(sanitaryFurniture(item, elevation, { ceramic, steel, timber, stone, dark, mirror: mirrors.create }))
     } else if (kind === 'tv' && item.angle === -Math.PI / 2) {
       box(x, z, width, depth, .88, .73, dark); box(x + .025, z - .003, width - .05, .003, .9, .68, teal)
     } else if (kind === 'tv' && item.angle === Math.PI / 2) {
@@ -507,6 +514,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const mesh = new THREE.Mesh(flatGeometry(vertices, indices), material)
     mesh.name = solid.id === 'stair-center-wall' ? solid.id : `stair-${solid.id}`; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh)
     if (collide) triangles.push({ vertices, indices })
+    return mesh
   }
   const renderedFloors = walk || showRoof ? floorIds : [floorId]
   const canopy = Boolean(entryCanopies.east) && (walk || showRoof || floorId === 'EG') ? entryCanopy(makeFloor('EG', includeSite ? 'east' : 'west')) : undefined
@@ -533,9 +541,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         // E3: schmaler grauer Sockel unter z=0.00 (y_model < -0.16), darüber bis z=3.00 heller Putz
         const plinthTop = -.16, totalSlab = slabThickness('EG')
         addBox(slab, base - totalSlab, totalSlab + plinthTop, [plinthMaterial, plinthMaterial, plaster, plinthMaterial, plinthMaterial, plinthMaterial], false).name = 'EG-plinth'
-        const mesh = addBox(slab, base + plinthTop, -plinthTop, [Math.abs(slab.x + slab.width - slabEnvelope.x - slabEnvelope.width) < .000001 ? facade : plaster, slab.x === slabEnvelope.x ? facade : plaster, floorMaterial, plaster, Math.abs(slab.z + slab.depth - slabEnvelope.z - slabEnvelope.depth) < .000001 ? facade : plaster, slab.z === slabEnvelope.z ? facade : plaster]); mesh.name = `${id}-slab`
+        const mesh = addBox(slab, base + plinthTop, -plinthTop, [Math.abs(slab.x + slab.width - slabEnvelope.x - slabEnvelope.width) < .000001 ? facade : plaster, slab.x === slabEnvelope.x ? facade : plaster, floorMaterial, plaster, Math.abs(slab.z + slab.depth - slabEnvelope.z - slabEnvelope.depth) < .000001 ? facade : plaster, slab.z === slabEnvelope.z ? facade : plaster]); mesh.name = `${id}-slab`; mesh.userData.mirrorOccluder = true
       } else {
-        const mesh = addBox(slab, base - slabThickness(id), slabThickness(id), [Math.abs(slab.x + slab.width - slabEnvelope.x - slabEnvelope.width) < .000001 ? facade : plaster, slab.x === slabEnvelope.x ? facade : plaster, floorMaterial, plaster, Math.abs(slab.z + slab.depth - slabEnvelope.z - slabEnvelope.depth) < .000001 ? facade : plaster, slab.z === slabEnvelope.z ? facade : plaster]); mesh.name = `${id}-slab`
+        const mesh = addBox(slab, base - slabThickness(id), slabThickness(id), [Math.abs(slab.x + slab.width - slabEnvelope.x - slabEnvelope.width) < .000001 ? facade : plaster, slab.x === slabEnvelope.x ? facade : plaster, floorMaterial, plaster, Math.abs(slab.z + slab.depth - slabEnvelope.z - slabEnvelope.depth) < .000001 ? facade : plaster, slab.z === slabEnvelope.z ? facade : plaster]); mesh.name = `${id}-slab`; mesh.userData.mirrorOccluder = true
       }
     }
     for (const room of floor.rooms.filter(room => ['wc', 'bath', 'entry', 'pantry', 'tech'].includes(room.id) || room.id === 'hall' && id !== 'EG')) for (const part of room.tileParts ?? room.parts) {
@@ -559,8 +567,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const wallMaterials = Array.from({ length: 6 }, (_, index) => exteriorFace !== undefined && index !== interiorFace ? facade : plaster)
       const height = cut ? 1.05 : id === 'DG' ? exteriorFace === undefined ? atticCeiling.height : roofHeight(house.depth / 2) : floor.height
       for (const solid of wallSolids(wall, height)) {
-        if (solid.footprint) addStairSolid(solid, base, plaster)
-        else if (id !== 'DG') { const mesh = addBox(solid, base + solid.bottom, solid.height, wallMaterials); mesh.name = `${id}-wall-${wall.id}` }
+        if (solid.footprint) addStairSolid(solid, base, plaster).userData.mirrorOccluder = true
+        else if (id !== 'DG') { const mesh = addBox(solid, base + solid.bottom, solid.height, wallMaterials); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
         else {
           const ridge = house.depth / 2
           const split = solid.z < ridge && solid.z + solid.depth > ridge ? [rect(solid.x, solid.z, solid.width, ridge - solid.z), rect(solid.x, ridge, solid.width, solid.z + solid.depth - ridge)] : [solid]
@@ -578,7 +586,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             if (zEnd - zStart <= 1e-5) continue
             const tops: [number, number] = [Math.min(solid.bottom + solid.height, roofStart), Math.min(solid.bottom + solid.height, roofEnd)]
             const wedgeInteriorFace = { north: 3, south: 2, west: 5, east: 4 }[wall.id]
-            if (Math.max(...tops) > solid.bottom + 1e-5) { const mesh = wedge(rect(part.x, zStart, part.width, zEnd - zStart), [base + solid.bottom, base + solid.bottom], [base + tops[0], base + tops[1]], Array.from({ length: 6 }, (_, index) => wedgeInteriorFace !== undefined && index !== wedgeInteriorFace ? facade : plaster)); mesh.name = `${id}-wall-${wall.id}` }
+            if (Math.max(...tops) > solid.bottom + 1e-5) { const mesh = wedge(rect(part.x, zStart, part.width, zEnd - zStart), [base + solid.bottom, base + solid.bottom], [base + tops[0], base + tops[1]], Array.from({ length: 6 }, (_, index) => wedgeInteriorFace !== undefined && index !== wedgeInteriorFace ? facade : plaster)); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
           }
         }
       }
@@ -698,6 +706,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           } else {
             mesh = addBox(rect(0, -leafThickness / 2, leafWidth, leafThickness), leafBottom, leafHeight, glazed ? glass : opening.id === 'entrance' ? entryDoorMaterial : doorMaterial, false, false, pivot)
             mesh.name = `${id}-${opening.id}-leaf`
+            if (!glazed) mesh.userData.mirrorOccluder = true
             if (!glazed) for (const side of [-.04, .025]) addBox(rect(leafWidth - .16, side, .12, .015), Math.min(1.02, leafHeight - .25), .025, steel, false, false, pivot)
           }
           if (opening.glazed) {
@@ -727,7 +736,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     if (includeSite && id !== 'DG') {
       const rise = storeyRise(id)
       for (const solid of stairSolids(rise, id)) addStairSolid(solid, base, timber)
-      for (const solid of stairInnerWall(rise)) addStairSolid(solid, base, plaster)
+      for (const solid of stairInnerWall(rise)) addStairSolid(solid, base, plaster).userData.mirrorOccluder = true
       if (!renderedFloors.includes(floorIds[floorIds.indexOf(id) + 1])) for (const solid of stairGuards(rise)) addStairSolid(solid, base, plaster)
       for (const rail of stairHandrails(rise, id)) beam(new THREE.Vector3(...rail.from).add(new THREE.Vector3(0, base, 0)), new THREE.Vector3(...rail.to).add(new THREE.Vector3(0, base, 0)), .025, timber).name = 'stair-handrail'
     } else if (includeSite) {
@@ -871,11 +880,15 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     for (const skirt of frostSkirts()) addBox(skirt, construction.terrain - frostSkirtDepth, frostSkirtDepth, stone, false).name = 'frost-skirt'
     if (includeSite) {
     const shape = new THREE.Shape(siteBoundary.map(([x, z]) => new THREE.Vector2(x, z)))
-    const groundHouses = showWestHouse ? [siteHouseEnvelope(), partnerEnvelope()] : [siteHouseEnvelope()]
-    const groundHoles = (walk || showRoof ? groundHouses : (showWestHouse ? [siteHouseRect(cellar), siteHouseRect(cellar, 'west')] : [siteHouseRect(cellar)])).map((hole, index) => index === 1 && hole.x + hole.width >= 0 ? { ...hole, width: hole.width - .001 } : hole)
+    const groundBounds = walk || showRoof ? houseEnvelope() : cellar
+    const groundHoles = [siteHouseRect(groundBounds)]
+    if (westHouseView === 'detailed' || westHouseView === 'shell' && (walk || showRoof)) {
+      const hole = siteHouseRect(groundBounds, 'west')
+      groundHoles.push(hole.x + hole.width >= 0 ? { ...hole, width: hole.width - .001 } : hole)
+    }
     const wellHoles = wells.flatMap(well => {
       const padded = well.x >= house.width ? { ...well, x: well.x + .002, width: well.width - .002 } : well.z < 0 ? { ...well, depth: well.depth - .002 } : { ...well, z: well.z + .002, depth: well.depth - .002 }
-      return [siteHouseRect(padded), siteHouseRect(padded, 'west')]
+      return westHouseView === 'detailed' ? [siteHouseRect(padded), siteHouseRect(padded, 'west')] : [siteHouseRect(padded)]
     })
     for (const hole of [...groundHoles, ...wellHoles]) shape.holes.push(new THREE.Path([new THREE.Vector2(hole.x, hole.z), new THREE.Vector2(hole.x + hole.width, hole.z), new THREE.Vector2(hole.x + hole.width, hole.z + hole.depth), new THREE.Vector2(hole.x, hole.z + hole.depth)]))
     const geometry = new THREE.ShapeGeometry(shape); geometry.rotateX(Math.PI / 2); geometry.translate(0, construction.terrain, 0)
@@ -918,7 +931,20 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
     triangles.push(...siteTriangles)
   }
-  const west = includeSite && showWestHouse ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, false) : undefined
+  if (includeSite && westHouseView === 'shell' && (walk || showRoof || floorId !== 'KG')) {
+    const shell = new THREE.Group(), bounds = partnerEnvelope()
+    shell.name = 'house-west-shell'
+    if (walk || showRoof) {
+      const half = bounds.depth / 2, base: [number, number] = [construction.terrain, construction.terrain]
+      const finish = [plaster, mat('#eeefeb')]
+      for (const offset of [0, half]) shell.add(wedge({ ...bounds, z: bounds.z + offset, depth: half }, base, [roofOuterElevation(offset), roofOuterElevation(offset + half)], finish, walk))
+    } else {
+      // In an isolated storey the outline is enough; don't block the view into the east house.
+      addBox(bounds, elevations[floorId] - .08, .08, plaster, false, false, shell)
+    }
+    group.add(shell)
+  }
+  const west = includeSite && westHouseView === 'detailed' ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, 'hidden') : undefined
   const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east)
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
@@ -936,7 +962,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const surroundings = includeSite && (walk || showRoof || floorId === 'KG') ? createSurroundings() : undefined
   if (surroundings) {
     const westParking = surroundings.garden.getObjectByName('parking-area-west')
-    if (westParking) westParking.visible = showWestHouse
+    if (westParking) westParking.visible = westHouseView === 'detailed'
     group.add(surroundings.neighborhood, surroundings.garden)
     colliders.push(...surroundings.colliders)
   }
@@ -971,7 +997,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
   }, setGroundOpacity(value) { groundMaterial.opacity = value; groundMaterial.transparent = value < 1; groundMaterial.depthWrite = value === 1 }, dispose() { if (surroundings) { group.remove(surroundings.neighborhood, surroundings.garden); surroundings.dispose() } if (west) { group.remove(west.group); west.dispose() } const geometries = new Set<THREE.BufferGeometry>(); group.traverse(object => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); if (object instanceof THREE.SpotLight || object instanceof THREE.PointLight) object.dispose() }); for (const geometry of geometries) geometry.dispose(); for (const material of materials) material.dispose(); for (const texture of textures) texture.dispose() } }
   const dispose = model.dispose
-  model.dispose = () => { for (const blind of blinds) blind.dispose(); cladding.dispose(); dispose() }
+  model.dispose = () => { mirrors.dispose(); for (const blind of blinds) blind.dispose(); cladding.dispose(); dispose() }
   model.setLighting({}, floorId)
   return model
 }

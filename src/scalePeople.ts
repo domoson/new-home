@@ -30,7 +30,7 @@ export function peoplePlacements(id: FloorId, furnished: boolean): Placement[] {
   const placements: Placement[] = id === 'EG' ? [
     { height: 1.75, x: 3.8, z: 6.9, pose: 'walking' },
     { height: 1.65, x: 1.95, z: 6.85, pose: 'sitting', seat: .43, angle: 0 },
-    { height: 1.2, x: 5.43, z: 6.32, pose: 'sitting', seat: .65, angle: Math.PI },
+    seat('kitchen-stool-1', 1.2, .65, Math.PI, 2),
     { height: .95, x: 3.1, z: 8.1, pose: 'standing', angle: .5 },
   ] : id === 'OG' ? [
     bed('parents-bed', 1.75, 0),

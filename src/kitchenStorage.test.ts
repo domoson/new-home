@@ -8,7 +8,6 @@ const overlap = (first: Rect, second: Rect) => Math.max(0, Math.min(first.x + fi
 test('Island cabinets fill the underside except a 120 cm stool recess', () => {
   const floor = makeFloor('EG'), island = floor.furniture.find(item => item.id === 'peninsula')!
   const modules = kitchenModules(island), recess = { x: island.x + .4, z: island.z + .6, width: 1.2, depth: .4 }
-  expect(island).toMatchObject({ x: 3.95, width: 2.65, depth: 1 })
   expect(modules).toHaveLength(6)
   expect(modules.reduce((area, module) => area + module.width * module.depth, 0) + recess.width * recess.depth).toBeCloseTo(island.width * island.depth)
   for (const [index, module] of modules.entries()) {
@@ -27,16 +26,21 @@ test('Island cabinets fill the underside except a 120 cm stool recess', () => {
   }
 })
 
-test('Five tall cabinets have clear south fronts above the connected corner counters', () => {
+test('Five ceiling-height towers span the entire E3 wall, retaining 60 cm appliance bays and clear fronts', () => {
   const floor = makeFloor('EG')
-  for (const [index, id] of ['kitchen-tall-storage-1', 'kitchen-tall-storage-2', 'kitchen-tall', 'fridge', 'kitchen-tall-storage-3'].entries()) {
+  const wall = floor.walls.find(wall => wall.id === 'eg_hall_kitchen')!
+  let end = wall.x
+  for (const id of ['kitchen-tall-storage-1', 'kitchen-tall-storage-2', 'kitchen-tall', 'fridge', 'kitchen-tall-storage-3']) {
     const cabinet = floor.furniture.find(item => item.id === id)!
-    expect(cabinet.x).toBeCloseTo(3.6 + index * .6)
-    expect(cabinet).toMatchObject({ z: 2.5, width: .6, depth: .6, height: floor.height, angle: 0 })
-    const opening = { x: cabinet.x, z: 3.1, width: cabinet.width, depth: cabinet.width }
+    expect(cabinet.x).toBeCloseTo(end, 5)
+    if (id === 'kitchen-tall' || id === 'fridge') expect(cabinet.width).toBeCloseTo(.6, 5)
+    end = cabinet.x + cabinet.width
+    expect(cabinet).toMatchObject({ z: 2.581, depth: .6, height: floor.height, angle: 0 })
+    const opening = { x: cabinet.x, z: cabinet.z + cabinet.depth, width: cabinet.width, depth: cabinet.width }
     const frontBottom = cabinet.frontBottom ?? (cabinet.niche ? cabinet.niche.bottom + cabinet.niche.height : .1)
     for (const other of floor.furniture.filter(other => other.height + (other.bottom ?? 0) > frontBottom)) expect(overlap(opening, other), `${id}/${other.id}`).toBeLessThan(1e-8)
   }
+  expect(end).toBeCloseTo(wall.x + wall.width, 5)
 })
 
 test('Nine base modules have accessible fronts and individual opening clearance', () => {

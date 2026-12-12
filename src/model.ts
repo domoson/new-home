@@ -13,7 +13,7 @@ export type WindowEdit = Pick<Opening, 'start' | 'width' | 'height' | 'sill'> & 
 export type WindowEdits = Record<string, WindowEdit>
 export type Opening = { start: number; width: number; sill: number; height: number; kind: 'door' | 'window' | 'passage'; id: string; hinge?: 'end'; swing?: 'reverse'; frame?: number; glazed?: boolean; infill?: 'aluminium'; cornerGlazing?: boolean; windowLayout?: { columns: 1 | 2; fixed?: boolean; lowerFixed?: number; ventilationWidth?: number; ventilationSide?: 'start' | 'end'; fields?: WindowField[]; split?: number } }
 export type Wall = Rect & { id: string; axis: 'x' | 'z'; openings: Opening[]; height?: number; recesses?: (Rect & { bottom: number; height: number })[] }
-export type Furniture = Rect & { id: string; kind: 'bed' | 'sofa' | 'chaise' | 'bookcase' | 'table' | 'chair' | 'bench' | 'cabinet' | 'coat-rack' | 'counter' | 'sink' | 'wc' | 'shower' | 'bath' | 'desk' | 'tv' | 'plant' | 'machine' | 'hob' | 'espresso'; height: number; bottom?: number; angle?: number; color?: string; shape?: 'round'; concealedFittings?: boolean; seatHeight?: number; front?: 'north' | 'south' | 'east' | 'west'; frontBottom?: number; niche?: { bottom: number; height: number }; baseInset?: { west: number; south: number } }
+export type Furniture = Rect & { id: string; kind: 'bed' | 'sofa' | 'chaise' | 'bookcase' | 'table' | 'chair' | 'bench' | 'cabinet' | 'coat-rack' | 'mirror' | 'counter' | 'sink' | 'wc' | 'shower' | 'bath' | 'desk' | 'tv' | 'plant' | 'machine' | 'hob' | 'espresso'; height: number; bottom?: number; angle?: number; color?: string; shape?: 'round'; openArm?: 'left' | 'right'; concealedFittings?: boolean; seatHeight?: number; legHeight?: number; front?: 'north' | 'south' | 'east' | 'west'; frontBottom?: number; niche?: { bottom: number; height: number }; baseInset?: { west: number; south: number } }
 export type Floor = { id: FloorId; name: string; elevation: number; height: number; rooms: Room[]; walls: Wall[]; furniture: Furniture[] }
 
 // E3 Bezugshöhen relativ zu OK FFB EG = 0.00 m (entspricht z_E3 - 0.16 m; RFB EG = -0.16 m, Gelände Ost = -0.31 m)
@@ -32,7 +32,7 @@ export function frostSkirts(): Rect[] {
 export const housePlacement = { x: 0, z: 0 }
 export const stair = winderCore
 export const interiorWallThickness = .155
-export const standardDoor = { width: .885, height: 2.01, frame: .03 }
+export const standardDoor = { width: .885, height: 2.11, frame: .03 }
 export const stairFor = () => stair
 export const floorIds: FloorId[] = ['EG', 'OG', 'DG']
 export const elevations: Record<FloorId, number> = { KG: -2.89, EG: 0, OG: 3.03, DG: 6.03 }

@@ -5,6 +5,16 @@ import { windowDraft } from './windowEdits'
 import { deleteDesign, emptyDesignLibrary, mergeDesigns, parseDesignLibrary, readDesignStorage, readSceneSettings, savedSnapshot, sceneDesignStorageKey, settingsSignature, startupScene, writeDesignStorage } from './sceneDesigns'
 
 describe('saved scene designs', () => {
+  it('defaults to the west shell and preserves explicit west visibility in existing designs', () => {
+    const { westHouseView, ...legacy } = initialSettings
+    expect(westHouseView).toBe('shell')
+    expect(readSceneSettings(legacy).westHouseView).toBe('shell')
+    expect(readSceneSettings({ ...legacy, showWestHouse: true }).westHouseView).toBe('detailed')
+    expect(readSceneSettings({ ...legacy, showWestHouse: false }).westHouseView).toBe('hidden')
+    for (const view of ['shell', 'detailed', 'hidden'] as const) {
+      expect(startupScene(savedSnapshot(emptyDesignLibrary(), 'West', { ...initialSettings, westHouseView: view })).westHouseView).toBe(view)
+    }
+  })
   it('round trips independent window edits and rejects malformed or overlapping windows', () => {
     const original = makeFloor('OG').walls.find(wall => wall.id === 'south')!.openings.find(opening => opening.id === 'o05-study-south')!
     const settings = { ...initialSettings, windows: { 'OG-o05-study-south': { ...windowDraft(original), width: 1.4 } } }

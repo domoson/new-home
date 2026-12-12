@@ -18,6 +18,62 @@ freien Port. `npm run build` erstellt `dist/`, das auf einem statischen HTTP-Hos
 betrieben werden kann. `npm run preview` dient der lokalen Build-Vorschau.
 Nicht ueber `file://` oeffnen. WebGL2 ist fuer 3D erforderlich, 2D funktioniert ohne.
 
+Die westliche Doppelhaushaelfte ist im Grundriss und Lageplan als heller Umriss
+und in 3D als weisse Huelle mit Satteldach dargestellt. Sie schliesst an die
+Kommunwand an, um 90 cm nach Sueden versetzt. Ohne Dach zeigt die 3D-Geschossansicht
+nur ihre Grundflaeche, damit der Blick in die Osthaelfte frei bleibt. Unter
+**Szene > Nachbar-DHH West** kann man die Huelle ausblenden oder zum Detailmodell wechseln.
+
+## Wohnbereich im Entwurf E3
+
+Die E3-Kueche greift die Aufteilung von `wolfhaus-angebot-v2` auf. An der
+Dielenwand reicht die 2,60 m hohe Zeile ueber die ganze Wandbreite (3,197 m).
+Die beiden Vorratsschraenke nehmen die Mehrbreite auf, Backofen und
+Einbaukuehlschrank behalten ihre 60-cm-Module. Rechts schliesst die offene
+Geraetenische an. Die Spuele liegt am Drehfluegel
+des Ostfensters. Die Kochhalbinsel misst 2,40 m von West nach Ost und 1,00 m
+von Nord nach Sued. Auf der Wohnseite teilen sich zwei Hocker eine 1,20 m
+breite Sitznische; westlich der Platte bleibt gut ein Meter zur Treppe frei.
+Grundriss, 3D und Rundgang verwenden dieselben Moebelmasse.
+
+Das L-Sofa hat einzelne Stoffpolster und einen offenen Anschluss am Westschenkel.
+Ess- und Couchtisch haben gerundete Plattenkanten und ausgestellte Holzbeine;
+die Essstuehle gebogene Holzlehnen und Sitzpolster. Die 3D-Modelle entstehen
+lokal, ohne zusaetzliche Downloads.
+
+## Garderobe im Entwurf E3
+
+Direkt neben der Haustuer haengt auf der Garderobenseite ein 62 x 184 cm
+grosser, oval abgerundeter Spiegel. Die ersten 90 cm der Dielenwand bleiben
+unmoebliert. Danach folgt eine 84 cm breite, 46 cm tiefe Sitzbank mit zwei
+Schuhauszuegen und 12 cm Bodenfreiheit. An der Rueckwand sitzen fuenf Haken
+an Eichenlamellen. Der flache Haengeschrank ueber der Bank und beide 60 cm
+tiefen Jackenschraenke (95 + 50 cm) reichen bis zur Decke bei 2,60 m.
+Neben dem Gaeste-WC steht die 80 cm breite und 28 cm tiefe Kommode.
+
+Die neun Innentueren in EG, OG und DG haben wie bei `wolfhaus-angebot-v2`
+eine Rohbauhoehe von 211 cm. Mit 3 cm oberer Zarge ist das modellierte
+Tuerblatt 208 cm hoch. Die unterschiedlichen E3-Breiten bleiben erhalten.
+
+## Bad und Kinderzimmer im Entwurf E3
+
+Waschtische und Badewanne sind in 3D als offene Keramikschalen mit Ablauf
+modelliert; die wandhaengenden WCs haben einen separaten Sitzring und zwei
+Spueltasten. Die begehbare Dusche hat eine wandnahe Ablaufrinne, eine
+Regenbrause und eine Handbrause. Ihr Einstieg bleibt frei.
+
+Dielenspiegel sowie die Spiegel ueber den Waschtischen von Gaeste-WC und Bad
+spiegeln im 3D-Modell tatsaechlich. Jeder Spiegel wird in Bildschirmaufloesung
+mit 4-fachem Multisampling berechnet, maximal 2048 px. Spiegel in Spiegeln
+werden nicht berechnet. Ein Spiegel ist nur aktiv, wenn er hoechstens 12 m
+entfernt ist und keine Wand, Decke oder geschlossene Tuer die Sicht verdeckt.
+
+Im DG steht je ein zweitueriger Kleiderschrank auf Holzfuessen an der
+Westwand: 80 x 55 x 152 cm in Kind 1, 100 x 55 x 160 cm in Kind 2
+(Breite x Tiefe x Hoehe). Beide oeffnen zur Zimmermitte. Ueber einem
+90 cm tiefen Streifen vor beiden Fronten bleiben mindestens 2 m lichte
+Hoehe unter der Dachschraege. Die frueheren Schrankreihen entfallen.
+
 ## Massstabsfiguren
 
 Im 3D-Szenenmenue lassen sich unter Massstabsfiguren Personen und Bewegung

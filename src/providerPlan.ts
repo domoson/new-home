@@ -3,7 +3,7 @@ import type { Floor, FloorId, Furniture, Opening, Rect, Room, Wall } from './mod
 import { kitchenFurniture } from './kitchenLayout'
 import { raffstores } from './raffstore'
 
-const opening = (id: string, start: number, width = standardDoor.width, kind: Opening['kind'] = 'door', sill = 0, height = 2.11): Opening => ({ id, start, width, kind, sill, height, ...(kind === 'door' && id !== 'terrace' && height >= 2 ? { ...standardDoor, width, height } : {}) })
+const opening = (id: string, start: number, width = standardDoor.width, kind: Opening['kind'] = 'door', sill = 0, height = standardDoor.height): Opening => ({ id, start, width, kind, sill, height, ...(kind === 'door' && id !== 'terrace' && height >= 2 ? { ...standardDoor, width, height } : {}) })
 const windowOpening = (id: string, start: number, width: number, sill = .93, height = 1.23): Opening => ({ ...opening(id, start, width, 'window', sill, height), windowLayout: { columns: width >= 1.5 ? 2 : 1 } })
 const wall = (id: string, axis: Wall['axis'], x: number, z: number, length: number, openings: Opening[] = [], thickness = interiorWallThickness): Wall => ({ id, axis, ...rect(x, z, axis === 'x' ? length : thickness, axis === 'z' ? length : thickness), openings })
 const item = (id: string, kind: Furniture['kind'], x: number, z: number, width: number, depth: number, height: number, angle = 0): Furniture => ({ id, kind, x, z, width, depth, height, angle })
@@ -147,7 +147,7 @@ export function buildProviderFloor(id: FloorId, side: 'east' | 'west'): Floor {
     ]
     floor.rooms.find(entry => entry.id === 'entry')!.tileParts = [rect(bathEast + partition, north, east - bathEast - partition, kitchenNorth - north)]
     floor.furniture = [
-      ...kitchenFurniture(floor.height),
+      ...kitchenFurniture(floor.height, 6.7525, 3.0225, 3.6425),
       { ...item('guest-shower', 'shower', west + .02, 2.79, showerWidth - .04, stairNorth - 2.81, .04, Math.PI), concealedFittings: true },
       { ...item('guest-wc', 'wc', .68, north + .16, .5, .62, .43), concealedFittings: true },
       { ...item('guest-sink', 'sink', 1.52, north + .16, .6, .45, .85), concealedFittings: true },
@@ -162,7 +162,6 @@ export function buildProviderFloor(id: FloorId, side: 'east' | 'west'): Floor {
       item('sofa-chaise', 'sofa', .46, 7.35, .95, 1.8, .8, -Math.PI / 2),
       { ...item('coffee', 'table', 1.6, 8.15, .85, .85, .36), shape: 'round', color: '#ffffff' },
       ...[7.8, 8.4, 9.0].map((chairSouth, index) => item(`dining-chair-${index}`, 'chair', 4.42, chairSouth, .43, .43, .8, -Math.PI / 2)),
-      ...[4.85, 5.45].map((stoolEast, index) => ({ ...item(`kitchen-stool-${index}`, 'chair', stoolEast, 6.38, .43, .4, .68), seatHeight: .65 })),
     ]
   } else if (id === 'OG') {
     const bathSouth = 3.75, bathEast = 4.2375, bearing = .215, divider = 3.9275, childWest = divider + partition, hallEnd = 7.675

@@ -19,7 +19,7 @@ test('Inselunterschraenke fuellen die Platte mit freier Hockernische', async ({ 
       return { id: module.id, front: front.userData.kitchenModule.front, filled: bounds.containsPoint(center), collides: boxes.some(box => box.containsPoint(center)), height: bounds.max.y, x: bounds.min.x, z: bounds.min.z }
     })
     const niche = []
-    for (const east of [4.4, 4.65, 4.95, 5.25, 5.5]) for (const south of [5.61, 5.75, 5.84]) niche.push(!boxes.some(box => box.containsPoint(new THREE.Vector3(east, .45, south))))
+    for (const dx of [.45, .7, 1, 1.3, 1.55]) for (const dz of [.65, .75, .85]) niche.push(!boxes.some(box => box.containsPoint(new THREE.Vector3(island.x + dx, .45, island.z + dz))))
     const scene = new THREE.Scene(); scene.background = new THREE.Color('#e5ebe7')
     scene.add(model.group, new THREE.HemisphereLight('#ffffff', '#b8b8ac', 2))
     const light = new THREE.DirectionalLight('#ffffff', 2.5); light.position.set(4, 8, 7); scene.add(light)
