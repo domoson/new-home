@@ -2,135 +2,157 @@ import * as THREE from 'three'
 import { makeFloor } from './model'
 import type { FloorId } from './model'
 
-export const familySizes = [1.75, 1.65, 1.2, .95] as const
-type Pose = 'standing' | 'sitting' | 'lying' | 'walking'
-type Placement = { height: number; x: number; z: number; bottom?: number; angle?: number; pose: Pose; seat?: number }
+export const familySizes = [1.76, 1.69, 1.17, 1.04] as const
+const family = ['adult1', 'adult2', 'child6', 'child4'] as const
+type Pose = 'standing' | 'sitting'
+type Placement = { height: number; x: number; z: number; angle: number; pose: Pose; seat?: number }
 
 export function peoplePlacements(id: FloorId, furnished: boolean): Placement[] {
   const floor = makeFloor(id)
-  const fallback = (height: number, index: number): Placement => {
-    const room = floor.rooms[index % floor.rooms.length]
-    return { height, x: room.spawn[0], z: room.spawn[1], pose: 'standing' }
-  }
-  const bed = (itemId: string, height: number, index: number): Placement => {
+  const stand = (index: number, x: number, z: number, angle: number): Placement =>
+    ({ height: familySizes[index], x, z, angle, pose: 'standing' })
+  const sit = (index: number, itemId: string, seat: number, angle: number, dx = 0, dz = 0): Placement => {
     const item = floor.furniture.find(entry => entry.id === itemId)
-    if (!item) return fallback(height, index)
-    if (Math.abs(item.angle ?? 0) === Math.PI / 2) {
-      const westHead = (item.angle ?? 0) < 0
-      return { height, x: westHead ? item.x + .35 : item.x + item.width - .35, z: item.z + item.depth / 2, bottom: item.height + .015 + height * .065, angle: westHead ? Math.PI / 2 : -Math.PI / 2, pose: 'lying' }
+    if (!item) {
+      const room = floor.rooms[index % floor.rooms.length]
+      return stand(index, ...room.spawn, angle)
     }
-    const south = item.angle === Math.PI
-    return { height, x: item.x + item.width / 2, z: south ? item.z + .12 : item.z + item.depth - .12, bottom: item.height + .015 + height * .065, angle: south ? Math.PI : 0, pose: 'lying' }
+    const standing = stand(index, item.x + item.width / 2 + dx, item.z + item.depth / 2 + dz, angle)
+    return furnished ? { ...standing, pose: 'sitting', seat } : standing
   }
-  const seat = (itemId: string, height: number, seatHeight: number, angle = 0, index = 0): Placement => {
-    const item = floor.furniture.find(entry => entry.id === itemId)
-    if (!item) return fallback(height, index)
-    return { height, x: item.x + item.width / 2, z: item.z + item.depth / 2, pose: 'sitting', seat: seatHeight, angle }
-  }
-  const placements: Placement[] = id === 'EG' ? [
-    { height: 1.75, x: 3.8, z: 6.9, pose: 'walking' },
-    { height: 1.65, x: 1.95, z: 6.85, pose: 'sitting', seat: .43, angle: 0 },
-    seat('kitchen-stool-1', 1.2, .65, Math.PI, 2),
-    { height: .95, x: 3.1, z: 8.1, pose: 'standing', angle: .5 },
-  ] : id === 'OG' ? [
-    bed('parents-bed', 1.75, 0),
-    seat('study-chair', 1.65, .45, Math.PI / 2, 1),
-    { height: 1.2, x: 3.1, z: 4.4, pose: 'standing' },
-    { height: .95, x: 4.5, z: 1.7, pose: 'standing', angle: -Math.PI / 2 },
-  ] : id === 'DG' ? [
-    bed('child1-bed', 1.2, 0),
-    seat('child2-chair', .95, .44, Math.PI, 1),
-    { height: 1.75, x: 3.2, z: 4.9, pose: 'standing' },
-    { height: 1.65, x: 3.3, z: 7.4, pose: 'standing' },
-  ] : [
-    { height: 1.75, x: 2.6, z: 2.1, pose: 'standing' },
-    { height: 1.65, x: 3.3, z: 5.0, pose: 'standing' },
-    { height: 1.2, x: 3.9, z: 7.4, pose: 'walking' },
-    { height: .95, x: 5.2, z: 8.2, pose: 'standing' },
+  if (id === 'EG') return [
+    stand(0, 3.76, 6.65, -.37),
+    sit(1, 'sofa', .44, .12, 1.01, .09),
+    sit(2, 'kitchen-stool-1', .65, .12),
+    stand(3, 3.19, 8.19, -.5),
   ]
-  return placements.map((placement, index) => !furnished && ['sitting', 'lying'].includes(placement.pose)
-    ? fallback(placement.height, index)
-    : placement)
+  if (id === 'OG') return [
+    stand(0, 2.87, 8.22, -.45),
+    sit(1, 'study-chair', .45, Math.PI / 2, -.06),
+    stand(2, 3.10, 4.45, .55),
+    stand(3, 4.54, 1.57, -.33),
+  ]
+  if (id === 'DG') return [
+    stand(0, 3.22, 4.89, -.38),
+    stand(1, 3.26, 7.42, .28),
+    stand(2, 4.65, 3.46, -.58),
+    sit(3, 'child2-chair', .44, Math.PI, 0, .05),
+  ]
+  return [
+    stand(0, 2.6, 2.1, 0), stand(1, 3.3, 5, 0),
+    stand(2, 3.9, 7.4, .45), stand(3, 5.2, 8.2, -.4),
+  ]
 }
 
-export function createScalePeople(floors: FloorId[], furnished: boolean) {
+function releaseAssets(scene: THREE.Object3D) {
+  const geometries = new Set<THREE.BufferGeometry>()
+  const materials = new Set<THREE.Material>()
+  const textures = new Set<THREE.Texture>()
+  const bitmaps = new Set<ImageBitmap>()
+  scene.traverse(node => {
+    if (!(node instanceof THREE.Mesh)) return
+    geometries.add(node.geometry)
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+      materials.add(material)
+      for (const value of Object.values(material)) if (value instanceof THREE.Texture) textures.add(value)
+    }
+  })
+  for (const texture of textures) {
+    if (typeof ImageBitmap !== 'undefined' && texture.image instanceof ImageBitmap) bitmaps.add(texture.image)
+    texture.dispose()
+  }
+  for (const bitmap of bitmaps) bitmap.close()
+  for (const geometry of geometries) geometry.dispose()
+  for (const material of materials) material.dispose()
+}
+
+export function createScalePeople(
+  floors: FloorId[], furnished: boolean,
+  onAssetState?: (state: 'loading' | 'ready' | 'error') => void,
+) {
   const group = new THREE.Group()
   group.name = 'scale-people'
   group.visible = false
-  const sphere = new THREE.SphereGeometry(1, 12, 8)
-  const cylinder = new THREE.CylinderGeometry(1, 1, 1, 10)
-  const material = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: .9 })
-  const skin = material('#c99b7c'), hair = material('#443f3b'), trousers = material('#465354'), shoes = material('#eceae3')
-  const shirts = ['#3b8788', '#b94e64', '#d4a72f', '#759851'].map(material)
-  const materials = [skin, hair, trousers, shoes, ...shirts]
-  const animations: ((seconds: number) => void)[] = []
-  const up = new THREE.Vector3(0, 1, 0)
-  for (const floor of floors) for (const [index, placement] of peoplePlacements(floor, furnished).entries()) {
-    const root = new THREE.Group(), body = new THREE.Group()
-    root.name = `${floor}-person-${index}`
-    root.userData.person = { floor, ...placement }
-    root.position.set(placement.x, makeFloor(floor).elevation + (placement.bottom ?? 0), placement.z)
-    root.rotation.y = placement.angle ?? 0
-    root.add(body); group.add(root)
-    body.scale.setScalar(placement.height)
-    if (placement.pose === 'lying') body.rotation.x = -Math.PI / 2
-    if (placement.pose === 'sitting') body.position.y = (placement.seat ?? .45) - placement.height * .4
-    const ellipsoid = (name: string, center: number[], size: number[], surface: THREE.Material) => {
-      const mesh = new THREE.Mesh(sphere, surface)
-      mesh.name = name
-      mesh.position.set(center[0], center[1], center[2]); mesh.scale.set(size[0], size[1], size[2])
-      mesh.castShadow = true; mesh.receiveShadow = true; body.add(mesh)
-      return mesh
+  let moving = true, disposed = false, inFlight = false, assets: THREE.Group | undefined
+  let activeFloor = floors[0]
+  const members: { root: THREE.Group; floor: FloorId; index: number; placement: Placement }[] = []
+  for (const floor of floors) {
+    const elevation = makeFloor(floor).elevation
+    for (const [index, placement] of peoplePlacements(floor, furnished).entries()) {
+      const root = new THREE.Group()
+      root.name = `${floor}-person-${index}`
+      root.userData.person = { floor, ...placement }
+      root.position.set(placement.x, elevation + (placement.seat ?? 0), placement.z)
+      root.rotation.y = placement.angle
+      root.visible = floor === activeFloor
+      group.add(root)
+      members.push({ root, floor, index, placement })
     }
-    const segment = (name: string, radius: number, surface: THREE.Material) => {
-      const mesh = new THREE.Mesh(cylinder, surface)
-      mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true; body.add(mesh)
-      return (start: THREE.Vector3, end: THREE.Vector3) => {
-        mesh.position.copy(start).add(end).multiplyScalar(.5)
-        mesh.scale.set(radius, start.distanceTo(end), radius)
-        mesh.quaternion.setFromUnitVectors(up, end.clone().sub(start).normalize())
-      }
-    }
-    ellipsoid('shirt', [0, .66, 0], [.135, .19, .073], shirts[index])
-    ellipsoid('hips', [0, .47, 0], [.105, .07, .065], trousers)
-    ellipsoid('neck', [0, .845, 0], [.033, .035, .035], skin)
-    ellipsoid('head', [0, .922, 0], [.057, .078, .061], skin)
-    ellipsoid('hair', [0, .953, -.009], [.058, .046, .055], hair)
-    ellipsoid('nose', [0, .915, .061], [.012, .016, .017], skin)
-    const limbs = [-1, 1].map(side => ({ side,
-      thigh: segment('trouser-leg', .044, trousers), shin: segment('lower-leg', .031, trousers),
-      sleeve: segment('sleeve', .037, shirts[index]), forearm: segment('forearm', .026, skin),
-      hand: ellipsoid('hand', [0, 0, 0], [.025, .035, .021], skin),
-      foot: ellipsoid('shoe', [0, 0, 0], [.04, .03, .078], shoes),
-    }))
-    const update = (seconds: number) => {
-      const walking = placement.pose === 'walking'
-      const phase = seconds * 3
-      const stride = walking ? Math.sin(phase) * .12 : 0
-      if (walking) {
-        root.position.z = placement.z + (1 - Math.cos(seconds * .65)) * .35
-        root.rotation.y = (placement.angle ?? 0) + (Math.sin(seconds * .65) < 0 ? Math.PI : 0)
-      }
-      for (const limb of limbs) {
-        const side = limb.side, sitting = placement.pose === 'sitting'
-        const hip = new THREE.Vector3(side * .065, .47, 0)
-        const knee = new THREE.Vector3(side * .065, sitting ? .46 : .255, sitting ? .24 : stride * side * .55)
-        const ankle = new THREE.Vector3(side * .065, sitting ? Math.max(.14, .035 - body.position.y / placement.height) : .035, sitting ? .24 : stride * side)
-        limb.thigh(hip, knee); limb.shin(knee, ankle)
-        limb.foot.position.copy(ankle).add(new THREE.Vector3(0, -.005, .035))
-        const shoulder = new THREE.Vector3(side * .13, .78, 0)
-        const elbow = new THREE.Vector3(side * .16, .63, sitting ? .06 : -stride * side * .6)
-        const wrist = new THREE.Vector3(side * .13, sitting ? .53 : .49, sitting ? .22 : -stride * side)
-        limb.sleeve(shoulder, elbow); limb.forearm(elbow, wrist); limb.hand.position.copy(wrist)
-      }
-    }
-    update(0)
-    if (placement.pose === 'walking') animations.push(update)
   }
-  let moving = true
-  return { group,
-    set(visible: boolean, animate: boolean) { group.visible = visible; moving = animate; if (!animate) for (const update of animations) update(0) },
-    update(seconds: number) { if (!group.visible || !moving) return false; for (const update of animations) update(seconds); return animations.length > 0 },
-    dispose() { sphere.dispose(); cylinder.dispose(); for (const surface of materials) surface.dispose() },
+  const install = async () => {
+    inFlight = true
+    onAssetState?.('loading')
+    try {
+      const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
+      if (disposed) return
+      const base = new URL(import.meta.env.BASE_URL, document.baseURI)
+      const gltf = await new GLTFLoader().loadAsync(new URL('family/family.glb', base).href)
+      if (disposed) { releaseAssets(gltf.scene); return }
+      assets = gltf.scene
+      const sources = members.map(({ index, placement }) => {
+        const source = assets!.getObjectByName(`${family[index]}_${placement.pose}`)
+        if (!source) throw new Error('Figurenpose fehlt')
+        return source
+      })
+      for (const [i, source] of sources.entries()) {
+        const model = source.clone(true)
+        model.traverse(node => {
+          if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true }
+        })
+        members[i].root.add(model)
+      }
+      onAssetState?.('ready')
+    } catch (reason) {
+      if (!disposed) {
+        if (assets) { releaseAssets(assets); assets = undefined }
+        console.warn('Familienmodelle konnten nicht geladen werden:', reason)
+        onAssetState?.('error')
+      }
+    } finally { inFlight = false }
+  }
+  const reset = () => {
+    for (const { root, placement } of members) root.rotation.set(0, placement.angle, 0)
+  }
+  return {
+    group,
+    set(visible: boolean, animate: boolean) {
+      group.visible = visible; moving = animate
+      if (!animate) reset()
+      if (visible && !assets && !inFlight && typeof document !== 'undefined') void install()
+    },
+    setFloor(floor: FloorId) {
+      if (activeFloor === floor || !floors.includes(floor)) return false
+      activeFloor = floor
+      for (const member of members) member.root.visible = member.floor === floor
+      return true
+    },
+    freeze: reset,
+    update(seconds: number) {
+      if (!group.visible || !moving || !assets) return false
+      for (const { root, floor, index, placement } of members) {
+        if (floor !== activeFloor) continue
+        // Small stance changes. The model stays planted instead of sliding across the floor.
+        const phase = seconds * .85 + index * 1.47
+        root.rotation.y = placement.angle + Math.sin(phase * .73) * .039
+        root.rotation.z = Math.sin(phase) * (placement.pose === 'sitting' ? .007 : .010)
+      }
+      return true
+    },
+    dispose() {
+      disposed = true
+      group.clear()
+      if (assets) releaseAssets(assets)
+      assets = undefined
+    },
   }
 }

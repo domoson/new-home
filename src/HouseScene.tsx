@@ -15,7 +15,7 @@ import { elevations, floorIds, houseEnvelope, housePlacement, makeFloor } from '
 import type { FloorId, WindowEdit } from './model'
 import type { PhotoOptions, PhotoStudio } from './photo'
 import { buildScene } from './scene'
-import { createScalePeople } from './scalePeople'
+import { createScalePeople, familySizes } from './scalePeople'
 import { daylightLevels, lightingCircuits } from './lighting'
 import { createOutdoorLighting } from './outdoorLighting'
 import { facadeCompositions, finishes, siteBoundary, sunPosition, woodProfiles, woodTones } from './context'
@@ -31,7 +31,7 @@ type FacadeHandle = 'from' | 'to' | 'bottom' | 'top' | 'move'
 type FacadePick = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; along: number; height: number }
 type FacadeTarget = FacadePick & { overlay: boolean }
 type FacadeFrame = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; profile: WoodProfile; area?: TimberArea; window?: WindowTarget }
-type SceneDebug = { people?: () => { visible: boolean; positions: number[][] }; vehicle?: () => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
+type SceneDebug = { people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: () => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
 declare global { interface Window { __house?: SceneDebug } }
 
 const fullWood = (area: TimberArea) => area.enabled !== false && area.material === 'wood' && area.from === 0 && area.to === 100 && area.bottom === 0 && area.top === 100
@@ -235,6 +235,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   }, [])
   const [photo, setPhoto] = useState<PhotoOptions>({ enabled: false, lamps: 'auto', high: false, denoise: true, ev: 0 })
   const photoOptions = useRef(photo)
+  const [familyStatus, setFamilyStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [photoStatus, setPhotoStatus] = useState(''), [photoError, setPhotoError] = useState('')
   useEffect(() => { photoOptions.current = photo }, [photo])
   const latestSettings = useRef(settings)
@@ -263,7 +264,16 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       sky.castShadow = true; sky.shadow.mapSize.set(2048, 2048); sky.shadow.camera.left = -18; sky.shadow.camera.right = 18; sky.shadow.camera.top = 18; sky.shadow.camera.bottom = -18; sky.shadow.camera.far = 70; sky.shadow.normalBias = .015; sky.shadow.bias = -.0001; scene.add(sky, sky.target)
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
       const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, latestSettings.current.westHouseView); scene.add(model.group)
-      const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished)
+      const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
+        if (cancelled) return
+        setFamilyStatus(state)
+        if (state === 'ready') {
+          renderRequested = true
+          renderer.shadowMap.needsUpdate = true
+          studio?.invalidate()
+        }
+      })
+      people.setFloor(floorId)
       people.group.position.set(housePlacement.x, 0, housePlacement.z)
       scene.add(people.group)
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -603,7 +613,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       renderer.setAnimationLoop(() => {
         const now = performance.now(), delta = Math.min((now - last) / 1000, .1); accumulator += delta; last = now
         while (accumulator >= 1 / 60) { walker?.tick(photoOptions.current.enabled); accumulator -= 1 / 60 }
-        if (walker) { const elevation = walker.position().y - .9; const found = elevation > 5.75 ? 'DG' : elevation > 2.8 ? 'OG' : 'EG'; if (found !== lastFloor) { lastFloor = found; lightingFloor = found; applyRoomLights(latestSettings.current); renderer.shadowMap.needsUpdate = true; setCurrentFloor(found); setLightFloor(found) } }
+        if (walker) { const elevation = walker.position().y - .9; const found = elevation > 5.75 ? 'DG' : elevation > 2.8 ? 'OG' : 'EG'; if (found !== lastFloor) { lastFloor = found; lightingFloor = found; if (people.setFloor(found)) studio?.invalidate(); applyRoomLights(latestSettings.current); renderer.shadowMap.needsUpdate = true; setCurrentFloor(found); setLightFloor(found) } }
         const moved = mode === 'orbit' && controls.update()
         if (editor.visible && (moved || renderRequested)) scaleHandles()
         const animated = model.updateAnimations(reducedMotion ? 0 : now / 1000) && !reducedMotion && (floorId === 'KG' || mode === 'walk')
@@ -628,6 +638,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           import('./photo').then(({ createStudio }) => {
             if (cancelled || !photoOptions.current.enabled) return
             renderRequested = true
+            people.freeze()
             studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure)
           }).catch(photoFailure).finally(() => { importing = false })
         }
@@ -650,7 +661,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         }
         window.__house.facadeHandles = () => editor.visible ? handles.filter(handle => handle.visible).map(handle => ({ kind: handle.userData.kind as FacadeHandle, ...screenOf(handle.getWorldPosition(new THREE.Vector3())) })) : []
       }
-      if (import.meta.env.DEV && window.__house) window.__house.people = () => ({ visible: people.group.visible, positions: people.group.children.map(person => person.position.toArray()) })
+      if (import.meta.env.DEV && window.__house) window.__house.people = () => ({ visible: people.group.visible, positions: people.group.children.map(person => person.position.toArray()), loaded: people.group.children.filter(person => person.visible && person.children.length > 0).length, turns: people.group.children.filter(person => person.visible).map(person => person.rotation.y), floor: people.group.children.find(person => person.visible)?.userData.person.floor })
       if (import.meta.env.DEV && window.__house) window.__house.vehicle = () => {
         const car = model.group.getObjectByName('seat-leon-st-grey')
         if (!car) return null
@@ -773,7 +784,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         </>}
       </div>
       <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
-      <fieldset className="finish-settings"><legend>Maßstabsfiguren</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Bewegung</label><output>175 · 165 · 120 · 95 cm</output></fieldset>
+      <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
       <div className="settings-heading"><Sun size={16} /><strong>Sonnenstand</strong><output>{clock}</output></div>
       <div className="lighting-mode" role="group" aria-label="Beleuchtungsmodus"><button aria-pressed={settings.lightingMode === 'room'} onClick={() => update({ lightingMode: 'room' })}>{lightingCircuits.length ? 'Raumlicht' : 'Tageslicht'}</button><button aria-pressed={settings.lightingMode === 'global'} onClick={() => update({ lightingMode: 'global' })}>Global</button></div>
       <fieldset className="sun-settings"><legend>Sonnenlicht</legend><label htmlFor="sun-hour">Ortszeit</label><input id="sun-hour" type="range" min="0" max="23.75" step=".25" value={settings.hour} onChange={event => update({ hour: Number(event.target.value) })} /><label htmlFor="sun-season">Datum</label><select id="sun-season" value={settings.season} onChange={event => update({ season: event.target.value as SceneSettings['season'] })}><option value="spring">20. März · MEZ</option><option value="summer">21. Juni · MESZ</option><option value="winter">21. Dezember · MEZ</option></select><output className="sun-altitude">{solar.altitude > 0 ? `Sonnenhöhe ${Math.round(solar.altitude * 180 / Math.PI)}°` : 'Sonne unter dem Horizont'}</output></fieldset>
