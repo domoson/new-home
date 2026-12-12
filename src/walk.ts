@@ -32,8 +32,11 @@ export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera,
   let falling = 0, stopped = false
   const teleport = (point: THREE.Vector3) => { body.setTranslation({ x: point.x, y: point.y + .9, z: point.z }, true); body.setNextKinematicTranslation({ x: point.x, y: point.y + .9, z: point.z }); falling = 0; world.step(); camera.position.set(point.x, point.y + 1.65, point.z) }
   world.step(); teleport(spawn)
-  const tick = () => {
+  const tick = (steady = false) => {
     if (stopped) return
+    // Rest on the floor between inputs: tiny Rapier corrections would otherwise
+    // reset accumulation even when the viewer is standing completely still.
+    if (steady && !keys.size && !moveVector.x && !moveVector.y && controller.computedGrounded()) return
     syncOpenings()
     const direction = camera.getWorldDirection(new THREE.Vector3()); direction.y = 0; direction.normalize()
     const right = new THREE.Vector3().crossVectors(direction, new THREE.Vector3(0, 1, 0))

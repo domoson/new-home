@@ -13,6 +13,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
 import { elevations, floorIds, houseEnvelope, housePlacement, makeFloor } from './model'
 import type { FloorId, WindowEdit } from './model'
+import type { PhotoOptions, PhotoStudio } from './photo'
 import { buildScene } from './scene'
 import { createScalePeople } from './scalePeople'
 import { daylightLevels, lightingCircuits } from './lighting'
@@ -232,6 +233,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     if (!commands.current) throw new Error('Die Ansicht ist noch nicht bereit. Bitte erneut versuchen.')
     return commands.current.captureImage()
   }, [])
+  const [photo, setPhoto] = useState<PhotoOptions>({ enabled: false, lamps: 'auto', high: false, denoise: true, ev: 0 })
+  const photoOptions = useRef(photo)
+  const [photoStatus, setPhotoStatus] = useState(''), [photoError, setPhotoError] = useState('')
+  useEffect(() => { photoOptions.current = photo }, [photo])
   const latestSettings = useRef(settings)
   const [materialHouse, setMaterialHouse] = useState<'east' | 'west'>('east')
   const [facadeTarget, setFacadeTarget] = useState<FacadeTarget | null>(null)
@@ -272,9 +277,21 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const lightsOff = Object.fromEntries(lightingCircuits.flatMap(circuit => [[circuit.id, false], [`west-${circuit.id}`, false]]))
       let lightingFloor = floorId
       const applyRoomLights = (value: SceneSettings) => model.setLighting(value.lightingMode === 'global' ? lightsOff : value.lights, lightingFloor)
-      let renderRequested = true
+      let renderRequested = true, importing = false, geometryKey = ''
+      let studio: PhotoStudio | undefined
+      const photoFailure = (reason: unknown) => {
+        if (cancelled) return
+        console.warn('Fotomodus', reason)
+        studio?.dispose(); studio = undefined; renderRequested = true
+        photoOptions.current = { ...photoOptions.current, enabled: false }
+        setPhoto(photoOptions.current)
+        setPhotoError('Fotomodus nicht verfügbar. Hardwarebeschleunigung und WebGL 2 prüfen. Die Vorschau bleibt aktiv.')
+      }
       const applySettings = (value: SceneSettings) => {
         renderRequested = true
+        const key = JSON.stringify({ ...value, hour: undefined, season: undefined, lightingMode: undefined })
+        if (geometryKey !== key) studio?.invalidate()
+        geometryKey = key
         people.set(value.people, value.peopleMoving && !reducedMotion)
         renderer.shadowMap.needsUpdate = true
         const solar = sunPosition(value.hour, value.season)
@@ -301,12 +318,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         scene.fog = value.surroundings ? new THREE.Fog(levels.background, 48, 115) : null
       }
       applySettings(latestSettings.current)
-      const updateOpenings = () => { renderer.shadowMap.needsUpdate = true }
+      const updateOpenings = () => { renderer.shadowMap.needsUpdate = true; studio?.invalidate() }
       updateOpenings()
       const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enabled = mode === 'orbit'; controls.maxPolarAngle = Math.PI * .48; controls.minDistance = 3; controls.maxDistance = 100
       const neighborhoodGroup = model.group.getObjectByName('neighborhood')
       controls.addEventListener('start', () => {
         if (neighborhoodGroup && neighborhoodGroup.visible !== latestSettings.current.surroundings) {
+          studio?.invalidate()
           neighborhoodGroup.visible = latestSettings.current.surroundings
           renderRequested = true
         }
@@ -321,6 +339,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       const presetView = (preset: 'se' | 'ne' | 'east' | 'site') => {
         renderRequested = true
+        if (neighborhoodGroup && neighborhoodGroup.visible !== (preset !== 'east' && latestSettings.current.surroundings)) studio?.invalidate()
         if (neighborhoodGroup) neighborhoodGroup.visible = preset === 'east' ? false : latestSettings.current.surroundings
         if (preset === 'se') {
           controls.target.set(4, 4.1, 6)
@@ -578,19 +597,20 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const distance = Math.max(5, (opening.width + 2) / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect))
         camera.position.copy(controls.target).addScaledVector(direction, distance); controls.update(); renderRequested = true
       }
-      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, home, facade: facadeView, presetView, settings: applySettings, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
+      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; if (!studio?.display()) renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, home, facade: facadeView, presetView, settings: applySettings, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
       showFrame(frameRef.current)
       let last = performance.now(), accumulator = 0, lastFloor = floorId as string
       renderer.setAnimationLoop(() => {
         const now = performance.now(), delta = Math.min((now - last) / 1000, .1); accumulator += delta; last = now
-        while (accumulator >= 1 / 60) { walker?.tick(); accumulator -= 1 / 60 }
+        while (accumulator >= 1 / 60) { walker?.tick(photoOptions.current.enabled); accumulator -= 1 / 60 }
         if (walker) { const elevation = walker.position().y - .9; const found = elevation > 5.75 ? 'DG' : elevation > 2.8 ? 'OG' : 'EG'; if (found !== lastFloor) { lastFloor = found; lightingFloor = found; applyRoomLights(latestSettings.current); renderer.shadowMap.needsUpdate = true; setCurrentFloor(found); setLightFloor(found) } }
         const moved = mode === 'orbit' && controls.update()
         if (editor.visible && (moved || renderRequested)) scaleHandles()
         const animated = model.updateAnimations(reducedMotion ? 0 : now / 1000) && !reducedMotion && (floorId === 'KG' || mode === 'walk')
-        const peopleAnimated = people.update(now / 1000)
+        const peopleAnimated = !photoOptions.current.enabled && people.update(now / 1000)
         if (peopleAnimated) renderer.shadowMap.needsUpdate = true
         if (model.updateVehicle(delta, reducedMotion)) {
+          studio?.invalidate()
           renderer.shadowMap.needsUpdate = true
           const car = model.group.getObjectByName('seat-leon-st-grey')
           if (car && mode === 'orbit') {
@@ -601,6 +621,20 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
             }
           }
         }
+        const photo = photoOptions.current
+        if (photo.enabled && !studio && !importing) {
+          importing = true
+          setPhotoStatus('Fotomodus lädt …')
+          import('./photo').then(({ createStudio }) => {
+            if (cancelled || !photoOptions.current.enabled) return
+            renderRequested = true
+            studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure)
+          }).catch(photoFailure).finally(() => { importing = false })
+        }
+        if (!photo.enabled && studio) { studio.dispose(); studio = undefined; renderRequested = true }
+        try {
+          if (studio?.frame(now, photo, editor.visible, lightingFloor)) return
+        } catch (reason) { photoFailure(reason) }
         if (walker || moved || animated || peopleAnimated || renderRequested || renderer.shadowMap.needsUpdate) { renderer.render(scene, camera); renderRequested = false }
       })
       if (import.meta.env.DEV) { let meshes = 0; model.group.traverse(object => { if (object instanceof THREE.Mesh) meshes++ }); window.__house = { position: () => walker?.position() ?? camera.position, teleport: (x, y, z) => walker?.teleport(new THREE.Vector3(x, y, z)), look: yaw => { camera.rotation.set(0, yaw, 0, 'YXZ') }, door: toggleOpening, mode, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
@@ -623,7 +657,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const rear = car.localToWorld(new THREE.Vector3(0, .58, -2.322)).project(camera)
         return { position: car.position.toArray(), screen: [rear.x, rear.y] }
       }
-      cleanup = () => { savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.dispose(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+      cleanup = () => { savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); studio?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.dispose(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
@@ -718,9 +752,26 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const solar = sunPosition(settings.hour, settings.season)
   const clock = `${String(Math.floor(settings.hour)).padStart(2, '0')}:${String(Math.round(settings.hour % 1 * 60)).padStart(2, '0')}`
   return <><div ref={container} className="scene-container" />
+    {photo.enabled && !loading && !error && <button className="photo-status" title="Fotomodus beenden" onClick={() => setPhoto({ ...photo, enabled: false })}>Foto · {photoStatus} <X size={13} /></button>}
     {mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); const menu = container.current?.parentElement?.querySelector<HTMLDetailsElement>('.scene-settings'); if (menu) menu.open = false }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
     {mode === 'orbit' && roof && !loading && !error && <div className="e3-view-presets" role="group" aria-label="E3 Perspektiven"><button onClick={() => commands.current?.presetView('se')} title="Südost-Perspektive (Garten & Terrasse)">Südost</button><button onClick={() => commands.current?.presetView('ne')} title="Nordost-Perspektive (Eingang & Wärmepumpe)">Nordost</button><button onClick={() => commands.current?.presetView('east')} title="Ostansicht (Giebel)">Ostansicht</button><button onClick={() => commands.current?.presetView('site')} title="Grundstück & Nachbarschaft">Gesamt</button></div>}
     {!loading && !error && <details className="scene-settings" onToggle={event => { if (!event.currentTarget.open) setFacadeTarget(previous => previous?.overlay ? previous : null) }}><summary title="Sonne, Materialien und Öffnungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary><div className="settings-body">
+      <div className="photo-panel">
+        <label className="check-setting"><input type="checkbox" checked={photo.enabled} onChange={event => { setPhotoError(''); setPhoto({ ...photo, enabled: event.target.checked }) }} />Fotomodus · Pathtracing</label>
+        {photoError && <p className="scene-design-error" role="alert">{photoError}</p>}
+        {photo.enabled && <>
+          <p>Beim Bewegen siehst du die Vorschau. Im Stand verfeinert sich das Bild automatisch. PNG speichert den aktuellen Stand.</p>
+          <div className="lighting-mode"><button onClick={() => update({ hour: 13.5 })}>Tag · 13:30</button><button onClick={() => update({ hour: 23 })}>Nacht · 23:00</button></div>
+          <label htmlFor="photo-lamps">Leuchten · Haus Ost</label>
+          <select id="photo-lamps" value={photo.lamps} onChange={event => setPhoto({ ...photo, lamps: event.target.value as PhotoOptions['lamps'] })}>
+            <option value="auto">Automatisch ab Dämmerung</option><option value="on">Alle an</option><option value="off">Alle aus</option>
+          </select>
+          <label htmlFor="photo-ev">Belichtung · {photo.ev.toFixed(2)} EV</label>
+          <input id="photo-ev" type="range" min="-3" max="3" step=".25" value={photo.ev} onChange={event => setPhoto({ ...photo, ev: Number(event.target.value) })} />
+          <label className="check-setting"><input type="checkbox" checked={photo.denoise} onChange={event => setPhoto({ ...photo, denoise: event.target.checked })} />Rauschen reduzieren (OIDN, wenn verfügbar)</label>
+          <label className="check-setting"><input type="checkbox" checked={photo.high} onChange={event => setPhoto({ ...photo, high: event.target.checked })} />Fein · höhere Auflösung</label>
+        </>}
+      </div>
       <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
       <fieldset className="finish-settings"><legend>Maßstabsfiguren</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Bewegung</label><output>175 · 165 · 120 · 95 cm</output></fieldset>
       <div className="settings-heading"><Sun size={16} /><strong>Sonnenstand</strong><output>{clock}</output></div>

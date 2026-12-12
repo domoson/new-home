@@ -129,3 +129,8 @@
   .facade-overlay .timber-range[data-orientation=horizontal] { height: 32px; margin-bottom: 0; }
   .scene-settings[open] ~ .facade-overlay { display: none; }
 }
+.photo-panel { padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #b8c5ba; }
+.photo-panel > label:first-child { margin: 0; font-weight: 500; font-size: 13px; }
+.photo-panel p { margin: 10px 0 0; font-size: 11px; line-height: 1.5; }
+.photo-panel .lighting-mode button { background: #e8efe2; }
+.photo-status { position: absolute; top: 122px; left: 18px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 8px 11px; border-radius: 4px; background: #294435ed; color: white; font-size: 11px; font-variant-numeric: tabular-nums; }
