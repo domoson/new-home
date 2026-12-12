@@ -6,7 +6,7 @@ export type OpeningLabel = { id: string; side: 'north' | 'east' | 'south'; x: nu
 const centimetres = (value: number) => (value * 100).toLocaleString('de-DE', { maximumFractionDigits: 1 })
 const openingSize = (width: number, height: number) => `${centimetres(width)} \u00d7 ${centimetres(height)} cm`
 
-export const openingTitle = (opening: Opening) => opening.infill === 'aluminium' ? 'Alu-Seitenteil' : opening.id === 'entrance' ? 'Haust\u00fcr (E01)' : opening.id === 'entrance-fixed' ? 'Haust\u00fcr-Seitenteil' : opening.id === 'terrace' ? 'Hebeschiebet\u00fcr' : opening.id === 'garden-door-west' ? 'Terrassenelement (E06)' : opening.kind === 'window' ? windowPanels(opening).every(panel => panel.fixed) ? 'Festverglasung' : opening.sill === 0 && opening.windowLayout?.lowerFixed ? 'Fenstert\u00fcr' : 'Fenster' : opening.kind === 'passage' ? 'Durchgang' : 'T\u00fcr'
+export const openingTitle = (opening: Opening) => opening.infill === 'aluminium' ? 'Alu-Seitenteil' : opening.id === 'entrance' ? 'Haust\u00fcr (E01)' : opening.id === 'entrance-fixed' ? 'Haust\u00fcr-Seitenteil' : opening.id === 'terrace' ? 'Hebeschiebet\u00fcr' : opening.id === 'garden-door-west' || opening.id === 'e06-terrace' ? 'Terrassenelement (E06)' : opening.kind === 'window' ? windowPanels(opening).every(panel => panel.fixed) ? 'Festverglasung' : opening.sill === 0 && opening.windowLayout?.lowerFixed ? 'Fenstert\u00fcr' : 'Fenster' : opening.kind === 'passage' ? 'Durchgang' : 'T\u00fcr'
 
 function windowExecution(opening: Opening): string[] {
   const panels = windowPanels(opening)

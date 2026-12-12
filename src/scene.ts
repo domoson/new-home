@@ -599,8 +599,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           }
           for (const start of [0, glazing.width - windowFrame]) fixedBox(start, 0, windowFrame, openHeight, openingFrame)
           for (const bottom of [0, openHeight - windowFrame]) fixedBox(windowFrame, bottom, glazing.width - 2 * windowFrame, windowFrame, openingFrame)
-          if (['east', 'north', 'south'].includes(wall.id) && opening.id !== 'garden-fixed') {
-            // Schmale graue Außenbank ca. 0.03 m vor Außenhaut an allen Fenstern (außer Terrassentür-Festfeld E06)
+          if (['east', 'north', 'south'].includes(wall.id) && opening.id !== 'garden-fixed' && opening.id !== 'e06-terrace') {
+            // Schmale graue Außenbank ca. 0.03 m vor Außenhaut an allen Fenstern (außer Terrassentür E06)
             const sillDepth = (wall.axis === 'x' ? wall.depth : wall.width) / 2 + .03
             const sillBounds = wall.id === 'east'
               ? rect(east, south, sillDepth, glazing.width)
@@ -608,6 +608,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
                 ? rect(east, south - sillDepth, glazing.width, sillDepth)
                 : rect(east, south, glazing.width, sillDepth)
             addBox(sillBounds, base + opening.sill - .012, .022, frameMaterial, false).name = `${id}-${opening.id}-exterior-sill`
+          } else if (opening.id === 'e06-terrace') {
+            // Flache Türschwelle statt überstehender Fensterbank bei E06
+            addBox(rect(east, south - .09, glazing.width, .18), base, .014, frameMaterial, false).name = `${id}-${opening.id}-threshold`
           }
           if (opening.cornerGlazing && wall.axis === 'z') addBox(rect(east - .04, south + glazing.width - .04, .08, .08), base + opening.sill, openHeight, frameFaces(1, 5)).name = `${id}-glazing-corner-coupling`
           const columns = opening.windowLayout?.columns ?? 1, lowerFixed = opening.windowLayout?.lowerFixed
@@ -641,6 +644,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
               'e03-hall-fixed': 'Diele / Nord (E03)',
               'e04-kitchen': 'Küche / Ost (E04)',
               'e05-living-fixed': 'Wohnen / Ost (E05)',
+              'e06w-living-south': 'Wohnen / Südwest',
+              'e06-terrace': 'Terrassenelement / Süd (E06)',
               'garden-fixed': 'Terrasse Festfeld / Süd (E06)',
               'o01-hwr': 'Technik-HWR / Nord (O01)',
               'o02-bath': 'Familienbad / Nord (O02)',

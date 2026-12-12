@@ -17,7 +17,22 @@ function Dimension({ label, value, onCommit }: { label: string; value: number; o
   return <label>{label}<input aria-label={label} type="number" step="0.5" value={draft.text} onChange={event => { dirty.current = true; setDraft({ source: value, text: event.target.value }) }} onBlur={() => { if (!cancelled.current && dirty.current) onCommit(draft.text.trim() ? Number(draft.text) / 100 : NaN); cancelled.current = false; dirty.current = false }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') { cancelled.current = true; setDraft({ source: value, text: format(value) }); event.currentTarget.blur() } }} /></label>
 }
 
-const names: Record<string, string> = { 'wc-window': 'DU Bad', 'hall-window-fixed': 'Diele', 'kitchen-east-window': 'Küche', 'living-corner-fixed': 'Wohnen', 'garden-west-fixed': 'Wohnen', 'bath-window': 'Bad', 'child-north-window': 'Kind 1', 'east-north': 'Kind 1', 'south-west': 'Kind 2', 'south-east': 'Kind 2', 'gable-office': 'Schlafen / Ankleide', 'gable-parents': 'Gast / Arbeiten' }
+const names: Record<string, string> = {
+  'e02-wc': 'Gäste-WC (E02)',
+  'e03-hall-fixed': 'Diele (E03)',
+  'e04-kitchen': 'Küche (E04)',
+  'e05-living-fixed': 'Wohnen Ost (E05)',
+  'e06w-living-south': 'Wohnen Südwest',
+  'e06-terrace': 'Terrassenelement (E06)',
+  'o01-hwr': 'Technik/HWR (O01)',
+  'o02-bath': 'Bad (O02)',
+  'o03-study-east': 'Büro/Gast Ost (O03)',
+  'o04-sleep-south': 'Schlafen Süd (O04)',
+  'o05-study-south': 'Büro/Gast Süd (O05)',
+  'd01-child1-east': 'Kind 1 Giebel (D01)',
+  'd02-child2-east': 'Kind 2 Giebel (D02)',
+  'wc-window': 'DU Bad', 'hall-window-fixed': 'Diele', 'kitchen-east-window': 'Küche', 'living-corner-fixed': 'Wohnen', 'garden-west-fixed': 'Wohnen', 'bath-window': 'Bad', 'child-north-window': 'Kind 1', 'east-north': 'Kind 1', 'south-west': 'Kind 2', 'south-east': 'Kind 2', 'gable-office': 'Schlafen / Ankleide', 'gable-parents': 'Gast / Arbeiten',
+}
 
 export default function WindowEditor({ panelRef, target, settings, floors, error, onSelect, onChange, onReset, onToggle, onFocus, onClose }: {
   panelRef: RefObject<HTMLElement | null>; target: WindowTarget | null; settings: SceneSettings; floors: FloorId[]; error: string;

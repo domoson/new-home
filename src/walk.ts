@@ -69,7 +69,7 @@ export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera,
   }
   const toggleDoor = (id?: string) => {
     const position = body.translation()
-    const nearest = model.doors.filter(door => id ? door.id === id : door.kind === 'door').map(door => ({ door, distance: door.position.clone().applyMatrix4(door.pivot.parent!.matrixWorld).distanceTo(new THREE.Vector3(position.x, position.y - .9, position.z)) })).sort((first, second) => first.distance - second.distance)[0]
+    const nearest = model.doors.filter(door => id ? door.id === id : door.kind === 'door' || door.id.includes('e06-terrace')).map(door => ({ door, distance: door.position.clone().applyMatrix4(door.pivot.parent!.matrixWorld).distanceTo(new THREE.Vector3(position.x, position.y - .9, position.z)) })).sort((first, second) => first.distance - second.distance)[0]
     if (!nearest || (!id && nearest.distance > 2.1)) return false
     const { door } = nearest
     return setOpening(door.id, door.amount > 0 ? 0 : 1)

@@ -94,10 +94,17 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     }
     const countSide = (side: 'north' | 'east' | 'south') =>
       floorIds.reduce((sum, id) => sum + makeFloor(id).walls.find(wall => wall.id === side)!.openings.length, 0)
-    // N: 4 (E02, E03, O01, O02), O: 6 (E01, E04, E05, O03, D01, D02), S: 4 inkl. Tür+Festfeld E06 (E06a+b, O04, O05)
+    // N: 4 (E02, E03, O01, O02), O: 6 (E01, E04, E05, O03, D01, D02), S: 4 (neues Südfenster + E06 + O04 + O05)
     expect(countSide('north')).toBe(4)
     expect(countSide('east')).toBe(6)
     expect(countSide('south')).toBe(4)
+    const egSouth = makeFloor('EG').walls.find(wall => wall.id === 'south')!
+    const newSouthWin = egSouth.openings.find(opening => opening.id === 'e06w-living-south')!
+    const terraceWin = egSouth.openings.find(opening => opening.id === 'e06-terrace')!
+    expect(editableWindow(makeFloor('EG'), egSouth, newSouthWin)).toBe(true)
+    expect(editableWindow(makeFloor('EG'), egSouth, terraceWin)).toBe(true)
+    expect([newSouthWin.sill, newSouthWin.height]).toEqual([0, 2.22])
+    expect([terraceWin.width, terraceWin.sill, terraceWin.height]).toEqual([2.82, 0, 2.22])
     expect(roofWindows.map(win => [win.width, win.length])).toEqual([
       [.94, 1.4],
       [.94, 1.4],

@@ -260,25 +260,33 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
 
   const southOpenings: Opening[] = id === 'EG'
     ? [
-      // E06: Terrassenelement 2.82 x 2.22 (x=3.88..6.70), Teilung x=4.86:
-      // West 0.98 nach innen öffnende Glastür (Band W), Ost 1.84 festes Glas (keine Schiebetür)
+      // Zusätzliches editierbares bodentiefes Wohnfenster westlich der Terrassentür (ca. 2,13 m TV-Wand links, 30 cm Pfeiler zur Terrassentür)
       {
-        id: 'garden-door-west',
-        kind: 'door',
-        start: 3.88 - westInner,
-        width: .98,
-        sill: 0,
-        height: 2.22,
-        frame: .05,
-      },
-      {
-        id: 'garden-fixed',
+        id: 'e06w-living-south',
         kind: 'window',
-        start: 4.86 - westInner,
-        width: 1.84,
+        start: 2.48 - westInner,
+        width: 1.1,
         sill: 0,
         height: 2.22,
         windowLayout: { columns: 1, fixed: true, fields: [{ fixed: true, hinge: 'start' }] },
+      },
+      // E06: Terrassenelement 2.82 x 2.22 (x=3.88..6.70), Teilung x=4.86:
+      // West 0.98 nach innen öffnender Drehflügel (Band W), Ost 1.84 Festverglasung – voll editierbar im Fenstermodus
+      {
+        id: 'e06-terrace',
+        kind: 'window',
+        start: 3.88 - westInner,
+        width: 2.82,
+        sill: 0,
+        height: 2.22,
+        windowLayout: {
+          columns: 2,
+          split: .98 / 2.82,
+          fields: [
+            { fixed: false, hinge: 'start' },
+            { fixed: true, hinge: 'end' },
+          ],
+        },
       },
     ]
     : id === 'OG'
@@ -429,9 +437,9 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('sofa', 'sofa', .418, 6.361, 3.159, 7.25, .8),
       itemFromBounds('sofa-west-wing', 'sofa', .418, 7.25, 1.28, 8.551, .8, { angle: -Math.PI / 2 }),
       itemFromBounds('coffee', 'table', 1.508, 7.451, 2.508, 7.95, .38),
-      // TV-Bank + TV an Südwand westlich der Terrassentür
-      itemFromBounds('tv-lowboard', 'cabinet', .617, 9.819, 3.616, 10.229, .52, { front: 'north' }),
-      itemFromBounds('tv', 'tv', 1.42, 10.12, 2.82, 10.2, 1.42, { angle: -Math.PI / 2 }),
+      // TV-Bank + TV kompakt an der Kommunwand (ca. 2,10 m TV-Zone bis zum neuen Südfenster)
+      itemFromBounds('tv-lowboard', 'cabinet', .42, 9.819, 2.22, 10.229, .52, { front: 'north' }),
+      itemFromBounds('tv', 'tv', .67, 10.12, 1.97, 10.2, 1.42, { angle: -Math.PI / 2 }),
       // Pflanze Südost-Eck
       itemFromBounds('living-plant', 'plant', 6.05, 9.24, 6.79, 9.98, 1.35),
       // Gäste-WC Ausstattung
