@@ -7,7 +7,7 @@ import { contextAnnexes, contextBuildings, footprintPlacement, placementPoint } 
 import { directAnnexPoint, directNeighborPoint, directNeighbors } from './directNeighbors'
 import { neighbor8, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
 
-export type SiteItem = { id: string; name: string; points: [number, number][]; color: string; details: string; width?: number; depth?: number; dimensionPoints?: [number, number][] }
+export type SiteItem = { id: string; name: string; points: [number, number][]; color: string; details: string; width?: number; depth?: number; dimensionPoints?: [number, number][]; estimatedRoof?: boolean }
 const rectangle = (id: string, name: string, bounds: SiteRect, color: string, point = (x: number, z: number): [number, number] => [x, z]): SiteItem => ({ id, name, points: rectCorners(bounds).map(([x, z]) => point(x, z)), color, width: bounds.width, depth: bounds.depth, details: `${metres(bounds.width)} × ${metres(bounds.depth)}` })
 export const neighborItems: SiteItem[] = [
   ...directNeighbors.flatMap(spec => [
@@ -16,12 +16,13 @@ export const neighborItems: SiteItem[] = [
   ]),
   rectangle('neighbor-8', 'Nr. 8', neighbor8.house, '#c6cbc5', neighbor8Point),
   rectangle('neighbor-annex-8', 'Garage Nr. 8', neighbor8.garage, '#d4d8d1', neighbor8GaragePoint),
+  { ...rectangle('neighbor-annex-8-canopy', 'Mögliches Vordach Nr. 8', neighbor8.garageCanopy, '#d6e4e6', neighbor8GaragePoint), estimatedRoof: true },
   ...contextBuildings.map(spec => rectangle(`neighbor-${spec.id}`, `Nr. ${spec.id}`, { x: 0, z: 0, width: 1, depth: 1 }, '#c6cbc5', (east, south) => placementPoint(footprintPlacement(spec.points, 1, 1), east, south))),
   ...contextAnnexes.map((points, index) => rectangle(`neighbor-annex-context-${index}`, 'Nebengebaeude', { x: 0, z: 0, width: 1, depth: 1 }, '#d4d8d1', (east, south) => placementPoint(footprintPlacement(points, 1, 1), east, south))),
 ].map(item => {
   const width = distance({ x: item.points[0][0], z: item.points[0][1] }, { x: item.points[1][0], z: item.points[1][1] })
   const depth = distance({ x: item.points[1][0], z: item.points[1][1] }, { x: item.points[2][0], z: item.points[2][1] })
-  return { ...item, width, depth, details: `ca. ${metres(width)} x ${metres(depth)} · schematische Umgebung, nicht vermessen` }
+  return { ...item, width, depth, details: `ca. ${metres(width)} x ${metres(depth)} · ${item.estimatedRoof ? 'vermutete Dachkante, keine Wand' : 'schematische Umgebung, nicht vermessen'}` }
 })
 
 export const siteItems: SiteItem[] = [

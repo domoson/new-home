@@ -971,7 +971,14 @@ Das oestliche Nachbarhaus Nr. 8 ist anhand der bereitgestellten
 Ansichten als eigenes schematisches Umgebungsmodell angelegt.
 Heller zweigeschossiger Baukoerper, graues Satteldach mit Ost-West-First,
 geschlossene Giebel, Dachfenster, langer Suedbalkon und westlich unmittelbar
-angebaute niedrige Flachdachgarage mit suedlicher Zufahrt und Vorgarten.
+angebaute niedrige Flachdachgarage mit suedlicher Zufahrt und Vorgarten. Der geschlossene
+Garagenkoerper endet zur Strasse frueher: ca. 7,5 m Tiefe nach Abgleich der
+[ALKIS-Parzellarkarte 2026](https://geoportal.bayern.de/geoportalbayern/details-suche?0=&resId=07717fda-b304-4a41-8a5a-444217e378f2)
+mit dem [amtlichen Luftbild](https://geodatenonline.bayern.de/geodatenonline/seiten/wms_dop20cm) vom 13.06.2025.
+Eine davon getrennte, ca. 2,7 m tiefe duenne Dachplatte deutet das moegliche
+Vordach an, ohne seitliche Waende oder erfundene Stuetzen. Der Aussenanlagenplan
+zeigt nur dessen vermutete Dachkante gestrichelt. Die Einfahrt beginnt am
+zurueckgesetzten Garagentor. Kein vermessener Bestand.
 Die verzerrte Fotogrammetrie ist nicht als Fassadentextur uebernommen.
 Der uns zugewandte Westgiebel zeigt entsprechend der Detailaufnahme ein
 oberes Fenster und zwei unterschiedlich grosse Fenster ueber der Garage.
@@ -1035,12 +1042,11 @@ Laubgruppen begrenzen den Detailaufwand ohne einzelne Blaetter zu simulieren.
 
 Nutzerkorrektur: Die Garage von Nr. 8 steht unmittelbar an unserem oestlichen
 Grenzzaun, die Garage von Nr. 12 unmittelbar an unserem westlichen Grenzzaun.
-Ihre grundstuecksseitigen Waende und Flachdachkanten folgen jeweils der gesamten
-Grenzlinie ohne Abstand oder Ueberstand. Hausanschluesse und Wohnhauspositionen
-bleiben erhalten; dadurch sind die Garagengrundrisse leicht trapezfoermig.
-Tore, Zufahrten und 2D-Umrisse folgen derselben Anpassung. Dies ersetzt die zuvor
-aus der Karte geschaetzten seitlichen Garagenabstaende, nicht die ungesicherten
-Annahmen zu Laenge, Hoehe und Konstruktion.
+Ihre grundstuecksseitigen Waende folgen innerhalb der jeweiligen Baukoerper
+der Grenzlinie. Bei Nr. 8 laeuft im vorderen Abschnitt nur die mutmassliche
+Dachkante weiter. Hausanschluesse und Wohnhauspositionen bleiben erhalten;
+die Garagengrundrisse sind leicht trapezfoermig. Laenge, Hoehe und
+Konstruktion sind Bildannahmen.
 
 ### Umfeld und suedliche Strassenseite
 

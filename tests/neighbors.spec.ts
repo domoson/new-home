@@ -268,3 +268,41 @@ for (const number of [12, 50, 52]) test(`Direkter Nachbar ${number}: Lage, Dacha
   expect(changed).toBeGreaterThan(100)
   await page.evaluate(() => window.__neighborCleanup?.())
 })
+test('Nr. 8: vorn nur eine Dachkante, Wand und Tor erst am kürzeren Baukörper', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Außenanlagen', exact: true }).click()
+  const roof = page.getByRole('button', { name: /^Mögliches Vordach Nr\. 8:/ })
+  await expect(roof).toBeVisible()
+  await expect(roof.locator('polygon')).toHaveAttribute('stroke-dasharray', '4 3')
+  await expect(page.getByRole('button', { name: /^Garage Nr\. 8:/ }).locator('polygon')).not.toHaveAttribute('stroke-dasharray')
+  const result = await page.evaluate(async () => {
+    const THREE = await import('/node_modules/.vite/deps/three.js')
+    const { neighbor8, neighbor8GaragePoint } = await import('/src/neighbor8.ts')
+    const { createSurroundings } = await import('/src/surroundings.ts')
+    const model = createSurroundings()
+    try {
+      model.neighborhood.updateMatrixWorld(true)
+      const group = model.neighborhood.getObjectByName('neighbor-8')!
+      const roof = group.getObjectByName('neighbor-8-garage-canopy')!
+      const door = group.getObjectByName('neighbor-8-garage-door')!
+      const meshes = group.children.filter(item => item.name.startsWith('neighbor-8-garage'))
+      const hits = (z: number) => {
+        const a = neighbor8GaragePoint(-1, z), b = neighbor8GaragePoint(neighbor8.garage.width, z)
+        const dir = new THREE.Vector3(b[0] - a[0], 0, b[1] - a[1])
+        const ray = new THREE.Raycaster(new THREE.Vector3(a[0], 1.25, a[1]), dir.clone().normalize(), 0, dir.length())
+        return ray.intersectObjects(meshes, false).map(hit => hit.object.name)
+      }
+      const mid = neighbor8.garageCanopy.z + neighbor8.garageCanopy.depth / 2
+      const center = neighbor8GaragePoint(neighbor8.garage.width / 2, mid)
+      const down = new THREE.Raycaster(new THREE.Vector3(center[0], 6, center[1]), new THREE.Vector3(0, -1, 0), 0, 7)
+      return {
+        covered: down.intersectObject(roof).length > 0,
+        estimated: roof.userData.estimated,
+        blockedBehind: hits(neighbor8.garageFront - 1).includes('neighbor-8-garage'),
+        openInFront: hits(mid).length === 0,
+        doorAtWall: Math.abs(door.position.z - neighbor8.garageFront) < .06,
+      }
+    } finally { model.dispose() }
+  })
+  expect(result).toEqual({ covered: true, estimated: true, blockedBehind: true, openInFront: true, doorAtWall: true })
+})

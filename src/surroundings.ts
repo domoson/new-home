@@ -175,7 +175,7 @@ export function createSurroundings() {
     const building = new THREE.Group(); building.name = 'neighbor-8'; building.userData.parcel = neighbor8.parcel
     building.matrix.copy(placementMatrix(neighbor8.placement)); building.matrixAutoUpdate = false; building.matrixWorldNeedsUpdate = true; neighborhood.add(building)
     const shell = material('#e4e3df'), trim = material('#f0eee7'), tiles = material('#727b83'), metal = material('#636d72'), glazing = material('#83999e'), garageDoor = material('#8b8e8a')
-    const { house: body, garage, ground, roofPitch } = neighbor8
+    const { house: body, garage, garageFront, garageCanopy, ground, roofPitch } = neighbor8
     const eaves = ground + body.eaves, slope = Math.tan(roofPitch * Math.PI / 180), ridgeZ = body.z + body.depth / 2
     const roofY = (south: number) => eaves + (body.depth / 2 - Math.abs(south - ridgeZ)) * slope
     box(building, body.x, ground, body.z, body.width, body.eaves, body.depth, shell).name = 'neighbor-8-body'
@@ -220,11 +220,15 @@ export function createSurroundings() {
     box(building, body.x + .1, 3.66, body.z + body.depth + 1.23, body.width - .2, .045, .13, metal)
     box(building, garage.x, ground, garage.z, garage.width, garage.height, garage.depth, shell).name = 'neighbor-8-garage'
     box(building, garage.x, ground + garage.height, garage.z, garage.width, .14, garage.depth, metal).name = 'neighbor-8-garage-roof'
-    box(building, garage.x + .2, ground, garage.z + garage.depth + .01, garage.width - .4, 2.15, .06, garageDoor).name = 'neighbor-8-garage-door'
-    for (let level = .2; level < 2.1; level += .24) box(building, garage.x + .22, level, garage.z + garage.depth + .075, garage.width - .44, .015, .008, metal).name = 'neighbor-8-garage-door-joint'
+    const canopy = box(building, garageCanopy.x, ground + garage.height + .14 - garageCanopy.thickness,
+      garageCanopy.z, garageCanopy.width, garageCanopy.thickness, garageCanopy.depth, metal)
+    canopy.name = 'neighbor-8-garage-canopy'
+    canopy.userData.estimated = true
+    box(building, garage.x + .2, ground, garageFront + .01, garage.width - .4, 2.15, .06, garageDoor).name = 'neighbor-8-garage-door'
+    for (let level = .2; level < 2.1; level += .24) box(building, garage.x + .22, level, garageFront + .075, garage.width - .44, .015, .008, metal).name = 'neighbor-8-garage-door-joint'
     const toStreet = (east: number) => drivewayEnd(neighbor8Point, east, false)
     const garageToStreet = (east: number) => drivewayEnd(neighbor8GaragePoint, east, false)
-    band(building, [[0,garage.z+garage.depth],[garage.width,garage.z+garage.depth],[garage.width,garageToStreet(garage.width)],[0,garageToStreet(0)]], -.105, paving, 'neighbor-8-driveway')
+    band(building, [[0,garageFront],[garage.width,garageFront],[garage.width,garageToStreet(garage.width)],[0,garageToStreet(0)]], -.105, paving, 'neighbor-8-driveway')
     for (const child of building.children) {
       if (child instanceof THREE.Mesh && (child.name.startsWith('neighbor-8-garage') || child.name === 'neighbor-8-driveway')) reshapePlanMesh(child, neighbor8GarageLocalPoint)
     }

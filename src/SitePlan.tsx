@@ -88,7 +88,7 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
         {neighborhoodRoads.map(road => <polygon key={road.id} points={[...road.north, ...road.south.toReversed()].map(point => point.join(',')).join(' ')} fill="#f6f7f3" stroke="#b8c1b5" strokeWidth=".06" />)}
         {neighborItems.map(item => <g key={item.id} data-neighbor-object={item.id} role="button" tabIndex={0} aria-label={`${item.name}: ${item.details}`} onClick={() => { if (!measuring) onSelect(item) }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(item) } }}>
           <title>{item.name}: {item.details}</title>
-          <polygon points={item.points.map(point => point.join(',')).join(' ')} fill={item.color} stroke={selected === item.id ? '#247d7a' : '#899687'} strokeWidth={selected === item.id ? 2 : .7} vectorEffect="non-scaling-stroke" />
+          <polygon points={item.points.map(point => point.join(',')).join(' ')} fill={item.color} stroke={selected === item.id ? '#247d7a' : item.estimatedRoof ? '#577c86' : '#899687'} strokeWidth={selected === item.id ? 2 : item.estimatedRoof ? 1.2 : .7} strokeDasharray={item.estimatedRoof ? '4 3' : undefined} vectorEffect="non-scaling-stroke" />
           {!item.id.includes('annex') && <text x={item.points.reduce((sum, point) => sum + point[0], 0) / 4} y={item.points.reduce((sum, point) => sum + point[1], 0) / 4} textAnchor="middle" fontSize={overview ? 1.15 : .55} fill="#51614f" pointerEvents="none">{item.name}</text>}
         </g>)}
         {overview && <text x="-12" y="-30" textAnchor="middle" fontSize="1.25" fill="#607068">Hallerstraße</text>}

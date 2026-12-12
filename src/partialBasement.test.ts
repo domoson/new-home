@@ -29,7 +29,9 @@ describe('Teilunterkellerung West', () => {
     const garageNorthWest = neighbor8GaragePoint(0, neighbor8.garage.z)
     const garageSouthWest = neighbor8GaragePoint(0, neighbor8.garage.z + neighbor8.garage.depth)
     expect(garageNorthWest[1]).toBeLessThan(siteCellar.z)
-    expect(garageSouthWest[1]).toBeGreaterThan(siteCellar.z + siteCellar.depth - .5)
+    expect(garageSouthWest[1]).toBeGreaterThan(siteCellar.z)
+    // Die Vorderkante des kürzeren Baukörpers liegt vor der südlichen Kellerkante.
+    expect(garageSouthWest[1]).toBeLessThan(siteCellar.z + siteCellar.depth)
   })
 
   it('reduces net cellar area to 42.75 m² across two rooms plus stair hall without overlaps', () => {
