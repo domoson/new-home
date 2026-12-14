@@ -56,3 +56,6 @@
   .site-compare-caption { display: none; }
 }
 .app:has(.site-comparison) :is(.sidebar,.mobile-room-toggle,.drawing-footer) { display:none; }
+.site-aerial-controls { border-top: 1px solid #dfe6dc; border-bottom: 1px solid #dfe6dc; margin: 4px 0 7px; padding: 3px 0 6px; }
+.site-aerial-controls small { margin-top: 2px; font-size: 10px; }
+.site-aerial-source { color: #245c41; font-size: 11px; }

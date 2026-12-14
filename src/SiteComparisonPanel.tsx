@@ -3,6 +3,7 @@ import { Eye, EyeOff, ListTree, Map, Trees, X } from 'lucide-react'
 import type { WestHouseView } from './context'
 import { assessPlants, initialComparison, riskColors, riskLabels } from './siteComparison'
 import type { SiteComparison } from './siteComparison'
+import type { AerialStatus } from './siteAerial'
 import './siteComparison.css'
 
 export type ComparisonView = 'garden' | 'overhead' | 'street'
@@ -10,10 +11,11 @@ const metres = (value: number) => value.toLocaleString('de-DE',{ maximumFraction
 interface Props {
   value: SiteComparison | null
   west: WestHouseView
+  aerialStatus: AerialStatus
   onChange: (value: SiteComparison | null) => void
   onView: (view: ComparisonView) => void
 }
-export default function SiteComparisonPanel({ value, west, onChange, onView }: Props) {
+export default function SiteComparisonPanel({ value, west, aerialStatus, onChange, onView }: Props) {
   const [inventory,setInventory] = useState(false)
   const margin = value?.margin ?? 0
   const enabled = !!value, westParking = !!value?.westParking
@@ -40,6 +42,23 @@ export default function SiteComparisonPanel({ value, west, onChange, onView }: P
       </div>
       {value.mode === 'planned' && <label className="site-compare-keep"><input type="checkbox" checked={value.keep} onChange={event => update({keep:event.target.checked})}/>Bestandsgrün im Neubau zeigen</label>}
       {field && <div className="site-field-legend">
+        <label><input type="checkbox" checked={value.aerial} onChange={event => {
+          const aerial = event.target.checked
+          update({ aerial })
+          if (aerial) onView('overhead')
+        }}/>Luftbild einblenden</label>
+        {value.aerial && (aerialStatus === 'error'
+          ? <small role="status">Luftbild konnte nicht geladen werden. Aus- und wieder einschalten.</small>
+          : aerialStatus !== 'ready'
+            ? <small role="status">Luftbild lädt …</small>
+            : <div className="site-aerial-controls">
+              <label>Luftbildstärke <input type="range" min="10" max="100" step="5" value={value.aerialStrength} onChange={event => update({aerialStrength:Number(event.target.value)})} />
+                <output>{value.aerialStrength} %</output></label>
+              <label><input type="checkbox" checked={value.aerialLines} onChange={event => update({aerialLines:event.target.checked})}/>Plan und Kronen zeigen</label>
+              <a className="site-aerial-source" href="https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop20rgb" target="_blank" rel="noreferrer">BVV · DOP20 · 13.06.2025</a>
+              {' · '}<a className="site-aerial-source" href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a><small>Bayerische Vermessungsverwaltung · georeferenziert und zugeschnitten</small>
+            </div>)}
+        {(!value.aerial || value.aerialLines || aerialStatus !== 'ready') && <>
         <div><strong>Blau</strong> Planung · gestrichelt Altbau · gelb Puffer</div>
         <label>Prüfpuffer <input type="range" min="0" max="4" step=".25" value={margin} onChange={event => update({margin:Number(event.target.value)})} />
           <output>{margin.toLocaleString('de-DE',{ minimumFractionDigits: 2 })} m</output></label>
@@ -47,7 +66,7 @@ export default function SiteComparisonPanel({ value, west, onChange, onView }: P
         <div className="site-risks">{(['overlap','near','clear'] as const).map(risk => <span key={risk}>
           <i style={{ background:riskColors[risk] }}/>{riskLabels[risk]} {plants.filter(p => p.risk === risk).length}
         </span>)}</div>
-        <small>Alle Kronenflächen · keine Rodungsempfehlung</small>
+        <small>Alle Kronenflächen · keine Rodungsempfehlung</small></>}
       </div>}
       {value.mode !== 'existing' && value.hidden.length > 0 && <button className="site-restore" onClick={() => update({hidden:[]})}>{value.hidden.length} ausgeblendet · alle zurück</button>}
     </div>

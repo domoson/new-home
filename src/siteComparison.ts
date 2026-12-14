@@ -14,8 +14,11 @@ export type SiteComparison = {
   hidden: string[]
   keep: boolean
   westParking: boolean
+  aerial: boolean
+  aerialStrength: number
+  aerialLines: boolean
 }
-export const initialComparison: SiteComparison = { mode: 'existing', margin: 1.5, selected: '', hidden: [], keep: false, westParking: false }
+export const initialComparison: SiteComparison = { mode: 'existing', margin: 1.5, selected: '', hidden: [], keep: false, westParking: false, aerial: false, aerialStrength: 85, aerialLines: true }
 export interface WorkZone { label: string; points: SitePoint[]; building?: boolean }
 export type Risk = 'overlap' | 'near' | 'clear'
 export const riskColors = { overlap: '#c14832', near: '#d59219', clear: '#327259' }

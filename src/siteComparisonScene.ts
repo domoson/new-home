@@ -8,6 +8,8 @@ import { addExistingBuildings, oldOutlines } from './existingBuildings'
 import { construction } from './model'
 import { assessPlants, crownOutline, riskColors, workZones } from './siteComparison'
 import type { SiteComparison } from './siteComparison'
+import { aerialPlacement, aerialUrl } from './siteAerial'
+import type { AerialStatus } from './siteAerial'
 
 const surface = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: .94, side: THREE.DoubleSide })
 function horizontal(points: SitePoint[], material: THREE.Material, lift: number) {
@@ -20,7 +22,7 @@ function horizontal(points: SitePoint[], material: THREE.Material, lift: number)
 
 // A single clipped texture for the work zones. Rounded strokes give the actual
 // horizontal clearance, including corners, without overlapping transparent layers.
-function fieldSurface(west: WestHouseView) {
+function fieldSurface(west: WestHouseView, onAerialStatus: (status: AerialStatus) => void) {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1536
   const ctx = canvas.getContext('2d')!
@@ -31,6 +33,27 @@ function fieldSurface(west: WestHouseView) {
   const { uv, position } = mesh.geometry.attributes
   const size = 32, left = -16, top = -6
   for (let i=0; i<uv.count; i++) uv.setXY(i, (position.getX(i)-left)/size, 1-(position.getZ(i)-top)/size)
+  let image: HTMLImageElement | undefined
+  let aerialStatus: AerialStatus = 'idle'
+  function setStatus(status: AerialStatus) {
+    aerialStatus = status
+    onAerialStatus(status)
+  }
+  function loadAerial(enabled: boolean) {
+    if (!enabled) {
+      if (aerialStatus === 'error') { image = undefined; setStatus('idle') }
+      return
+    }
+    if (image) return
+    image = new Image()
+    image.onload = () => setStatus('ready')
+    image.onerror = () => setStatus('error')
+    setStatus('loading')
+    image.src = aerialUrl
+  }
+  function dispose() {
+    if (image) image.onload = image.onerror = null
+  }
   function path(points: SitePoint[]) {
     ctx.beginPath()
     for (const [x,z] of points) ctx.lineTo(x,z)
@@ -43,35 +66,47 @@ function fieldSurface(west: WestHouseView) {
   const draw = (state: SiteComparison, assessments: ReturnType<typeof assessPlants>) => {
     const zones = workZones(west,state.westParking)
     ctx.fillStyle = '#dbdfc6'; ctx.fillRect(left,top,size,size)
-    if (state.margin > 0) for (const zone of zones) {
+    const photo = state.aerial && aerialStatus === 'ready' ? image : undefined
+    if (photo) {
+      ctx.save()
+      ctx.globalAlpha = state.aerialStrength/100
+      // The matrix maps the image's unit square into site metres; WMS is north-up,
+      // not parallel to the app axes. The parcel mesh clips the composed photo.
+      ctx.transform(...aerialPlacement())
+      ctx.drawImage(photo,0,0,1,1)
+      ctx.restore()
+    }
+    const showLines = !photo || state.aerialLines
+    if (showLines && state.margin > 0) for (const zone of zones) {
       path(zone.points)
       ctx.lineWidth = state.margin * 2
-      ctx.strokeStyle = '#f5daa5'; ctx.stroke()
+      ctx.strokeStyle = photo ? '#f5ca7377' : '#f5daa5'; ctx.stroke()
     }
-    for (const zone of [...zones].reverse()) {
+    if (showLines) for (const zone of [...zones].reverse()) {
       path(zone.points)
-      ctx.fillStyle = zone.building ? '#a4bfce' : '#cddbe0'; ctx.fill()
-      ctx.lineWidth = .055; ctx.strokeStyle = '#456c80'; ctx.stroke()
+      ctx.fillStyle = zone.building ? (photo ? '#83c7f575' : '#a4bfce') : (photo ? '#b9dbec65' : '#cddbe0'); ctx.fill()
+      ctx.lineWidth = photo ? .083 : .055; ctx.strokeStyle = photo ? '#cfedff' : '#456c80'; ctx.stroke()
     }
     ctx.font = 'bold .56px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#264e66'
-    for (const { points, label, building } of zones) if (building) {
+    if (showLines) for (const { points, label, building } of zones) if (building) {
       ctx.fillText(label.replace(' (Annahme)',''), (points[0][0]+points[2][0])/2, (points[0][1]+points[2][1])/2)
     }
     ctx.setLineDash([.3,.16])
-    for (const points of oldOutlines) {
-      path(points); ctx.lineWidth = .09; ctx.strokeStyle = '#724346'; ctx.stroke()
+    if (showLines) for (const points of oldOutlines) {
+      path(points); ctx.lineWidth = .09; ctx.strokeStyle = photo ? '#ffe4d7' : '#724346'; ctx.stroke()
     }
     ctx.setLineDash([])
-    for (const { plant, risk } of assessments) {
+    if (showLines) for (const { plant, risk } of assessments) {
       if (state.hidden.includes(plant.id)) continue
       path(crownOutline(plant))
-      ctx.lineWidth = .07; ctx.strokeStyle = riskColors[risk]; ctx.stroke()
+      if (photo) { ctx.lineWidth = .19; ctx.strokeStyle = '#fff9e7'; ctx.stroke() }
+      ctx.lineWidth = photo ? .10 : .07; ctx.strokeStyle = riskColors[risk]; ctx.stroke()
       ctx.fillStyle = riskColors[risk] + '4a'; ctx.fill()
     }
-    path(siteBoundary); ctx.lineWidth = .15; ctx.strokeStyle = '#2c483e'; ctx.stroke()
+    if (showLines) { path(siteBoundary); ctx.lineWidth = .15; ctx.strokeStyle = photo ? '#fff9e7' : '#2c483e'; ctx.stroke() }
     texture.needsUpdate = true
   }
-  return { mesh, draw, texture }
+  return { mesh, draw, texture, loadAerial, dispose, aerialReady: () => aerialStatus === 'ready' }
 }
 
 function plantLabel(plant: ExistingPlant) {
@@ -154,7 +189,7 @@ function vegetation(plant: ExistingPlant, index: number, trunk: THREE.Material) 
   return { group, leaves, natural, ring, label, draw, texture }
 }
 
-export function createSiteComparison(scene: THREE.Scene, model: THREE.Group, people: THREE.Group, settings: SceneSettings) {
+export function createSiteComparison(scene: THREE.Scene, model: THREE.Group, people: THREE.Group, settings: SceneSettings, onAerialStatus: (status: AerialStatus) => void) {
   const root = new THREE.Group(), existing = new THREE.Group()
   root.name = 'site-comparison'; root.position.y = construction.terrain
   scene.add(root)
@@ -163,7 +198,11 @@ export function createSiteComparison(scene: THREE.Scene, model: THREE.Group, peo
   material.transparent = false; material.opacity = 1; material.depthWrite = true
   existing.add(horizontal(siteBoundary,material,0), horizontal(existingDrive,surface('#a8a6a0'),.013))
   addExistingBuildings(existing)
-  const field = fieldSurface(settings.westHouseView)
+  let lastState: SiteComparison | null = null, lastSettings = settings
+  const field = fieldSurface(settings.westHouseView, status => {
+    onAerialStatus(status)
+    if (status === 'ready' || status === 'error') apply(lastState,lastSettings)
+  })
   root.add(existing, field.mesh)
   const trunk = surface('#68533e')
   const plants = existingPlants.map((plant,index) => vegetation(plant,index,trunk))
@@ -174,7 +213,10 @@ export function createSiteComparison(scene: THREE.Scene, model: THREE.Group, peo
   const proxies = model.getObjectByName('context-vegetation')?.children.filter(c =>
     ['west-beech','north-belt-1','north-belt-2','north-belt-3'].includes(c.userData.aerialCrown)) ?? []
   const proxyVisibility = proxies.map(c => c.visible)
-  const apply = (state: SiteComparison | null, current: SceneSettings) => {
+  function apply(state: SiteComparison | null, current: SceneSettings) {
+    lastState = state
+    lastSettings = current
+    field.loadAerial(state?.mode === 'field' && state.aerial)
     const showPlan = !state || state.mode === 'planned'
     for (const object of planned) object.visible = showPlan && (object.name === 'landscaping' ? current.landscaping : !!visibility.get(object))
     people.visible = showPlan && current.people
@@ -183,20 +225,22 @@ export function createSiteComparison(scene: THREE.Scene, model: THREE.Group, peo
     if (!state) return
     existing.visible = state.mode === 'existing'
     const analysis = state.mode === 'field'
+    const photo = analysis && state.aerial && field.aerialReady()
     field.mesh.visible = analysis
     const assessments = assessPlants(current.westHouseView,state.margin,state.westParking)
     if (analysis) field.draw(state,assessments)
     assessments.forEach(({plant,risk}, i) => {
       const { group, leaves, natural, ring, label, draw } = plants[i]
       const selected = plant.id === state.selected
-      group.visible = state.mode === 'existing' || (!state.hidden.includes(plant.id) && (analysis || state.keep))
+      const visible = state.mode === 'existing' || (!state.hidden.includes(plant.id) && (analysis || state.keep))
+      group.visible = visible && !photo
       // A low projection in analysis view prevents the perspective shift of tall
       // tree tops from suggesting a false intersection with a neighbouring plot.
       group.scale.y = analysis ? Math.min(1,.55/plant.height) : 1
       label.position.y = analysis ? .84 : plant.height+.6
       ring.visible = selected
       leaves.color.set(analysis ? riskColors[risk] : natural)
-      label.visible = group.visible && (analysis || selected)
+      label.visible = visible && (analysis || selected) && (!photo || state.aerialLines)
       if (label.visible) draw(selected ? '#20272f' : analysis ? riskColors[risk] : '#274539')
     })
   }
@@ -207,7 +251,20 @@ export function createSiteComparison(scene: THREE.Scene, model: THREE.Group, peo
       for (const group of [model, root]) group.traverseVisible(obj => {
         if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) targets.push(obj)
       })
-      return ray.intersectObjects(targets,false)[0]?.object.userData.plantId as string | undefined
+      const hit = ray.intersectObjects(targets,false)[0]
+      if (!hit || hit.object !== field.mesh || !lastState?.aerial || !field.aerialReady()) return hit?.object.userData.plantId as string | undefined
+      if (!lastState.aerialLines) return undefined
+      // 3D leaves are intentionally hidden over the photo. The drawn ellipses
+      // remain tappable, choosing the closest normalised crown if they overlap.
+      const hidden = lastState.hidden
+      let nearest = 1, pick: string | undefined
+      for (const plant of existingPlants) {
+        if (hidden.includes(plant.id)) continue
+        const dx = hit.point.x-plant.x, dz = hit.point.z-plant.z, a = (plant.angle ?? 0)*Math.PI/180
+        const distance = Math.hypot((dx*Math.cos(a)+dz*Math.sin(a))/plant.rx,(-dx*Math.sin(a)+dz*Math.cos(a))/plant.rz)
+        if (distance <= nearest) { nearest = distance; pick = plant.id }
+      }
+      return pick
     },
     dispose() {
       root.removeFromParent()
@@ -221,7 +278,7 @@ export function createSiteComparison(scene: THREE.Scene, model: THREE.Group, peo
         }
       })
       materials.forEach(m => m.dispose())
-      field.texture.dispose(); plants.forEach(({texture}) => texture.dispose())
+      field.dispose(); field.texture.dispose(); plants.forEach(({texture}) => texture.dispose())
       // The cloned lawn uses the original scene's texture; it stays owned by the model.
     },
   }

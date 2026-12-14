@@ -27,6 +27,7 @@ import SiteComparisonPanel from './SiteComparisonPanel'
 import type { ComparisonView } from './SiteComparisonPanel'
 import type { SiteComparison } from './siteComparison'
 import { createSiteComparison } from './siteComparisonScene'
+import type { AerialStatus } from './siteAerial'
 
 const TimberComparison = lazy(() => import('./TimberComparison'))
 
@@ -226,6 +227,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const container = useRef<HTMLDivElement>(null)
   const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
   const [comparison,setComparison] = useState<SiteComparison | null>(null)
+  const [aerialStatus, setAerialStatus] = useState<AerialStatus>('idle')
   const comparisonRef = useRef<SiteComparison | null>(null)
   const compareCommands = useRef<{ apply: (next: SiteComparison | null) => void; view: (view: ComparisonView) => void } | null>(null)
   useEffect(() => { comparisonRef.current = comparison; compareCommands.current?.apply(comparison) },[comparison])
@@ -307,7 +309,11 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       let siteLayer: ReturnType<typeof createSiteComparison> | undefined
       const compareSite = (next: SiteComparison | null) => {
-        if (next && !siteLayer) siteLayer = createSiteComparison(scene,model.group,people.group,latestSettings.current)
+        if (next && !siteLayer) siteLayer = createSiteComparison(scene,model.group,people.group,latestSettings.current, status => {
+          if (cancelled) return
+          renderRequested = true
+          setAerialStatus(status)
+        })
         controls.maxPolarAngle = next ? Math.PI*.58 : Math.PI*.48
         if (!next) controls.update()
         siteLayer?.apply(next,latestSettings.current)
@@ -812,7 +818,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const clock = `${String(Math.floor(settings.hour)).padStart(2, '0')}:${String(Math.round(settings.hour % 1 * 60)).padStart(2, '0')}`
   return <><div ref={container} className="scene-container" />
     {mode === 'orbit' && roof && !loading && !error && !photo.enabled && !editingWindows && !facadeTarget?.overlay &&
-      <SiteComparisonPanel value={comparison} west={settings.westHouseView} onChange={next => {
+      <SiteComparisonPanel value={comparison} west={settings.westHouseView} aerialStatus={aerialStatus} onChange={next => {
         setFacadeTarget(null)
         setComparison(next)
       }} onView={view => compareCommands.current?.view(view)} />}

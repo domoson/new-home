@@ -24,6 +24,25 @@ ohne Kamerawechsel umschalten; per Ziehen und Zoom ist die Ansicht frei.
   Simulation. Mit ×, Ansichtswechsel aus 3D oder Reset endet das Szenario.
   Gespeicherte Hausentwürfe, Grundrisse und der Rundgang bleiben unverändert.
 
+## Amtliches Luftbild im Baufeld
+
+Unter **Baufeld → Luftbild einblenden** springt die Kamera einmalig in
+die Draufsicht. Das DOP20 vom **13.06.2025** erscheint maßstäblich in
+derselben Grundstücksfigur, unter den Plan- und Kronenlinien. Die
+Luftbildstärke ist regelbar. „Plan und Kronen zeigen“ ausblenden, um das
+Luftbild für sich anzusehen; die Vergleichseinstellungen bleiben beim
+Wechsel zwischen Altbestand, Neubau und Baufeld erhalten. Die für die
+Analyse abgeflachten 3D-Kronen verdecken das Foto nicht.
+
+Bildquelle: [DOP20 RGB der Bayerischen Vermessungsverwaltung](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop20rgb),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bearbeitung:
+Ausschnitt (UTM32 648352 / 5495084 bis 648403 / 5495135), JPEG-Kompression,
+affine Übertragung in die bestehende App-Grundstücksfigur. Lokal
+mitgeliefert und erst beim Einschalten geladen; keine Maps-API und kein
+Netzabruf bei einem bereits lokal bereitgestellten App-Build. Im Luftbild
+sichtbare Dachkanten oder Kronenspitzen sind keine Wand- oder
+Stammpositionen. Die Darstellung ersetzt keinen Vermessungsplan.
+
 ## Was wird geprüft?
 
 Die lokalen x/z-Koordinaten folgen der App, nicht einem amtlichen Lageplan.
@@ -58,8 +77,8 @@ vier Eckpunkte der Flurkarte in die rekonstruierte Grundstücksfigur
 übertragen. Höhen des Altbaus relativ zu 288,90 m NHN auf das flache
 App-Gelände gesetzt. Gebäudehüllen vereinfacht trianguliert; Farben,
 Fassadendetails, Fenster, Dachaufsätze, Tordetails, Zaun und Beläge sind
-Annäherungen nach Fotos. Keine Fotos, Drittanbieter-Kartenbilder oder
-Zugangsdaten enthalten. Kein Live-Abgleich zur Laufzeit.
+Annäherungen nach Fotos. Keine privaten Referenzfotos, Google-Kartenbilder
+oder Zugangsdaten enthalten. Kein Live-Abgleich zur Laufzeit.
 
 Kronenbereiche aus Luftbild, Oberflächenhöhe minus Gelände, Kontrollpunkten
 und Fotos interpretiert; keine Baumartenbestimmung. Bei schmalen Spitzen,
