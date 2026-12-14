@@ -28,8 +28,8 @@ import { stairWalkingLine, winderSteps } from './winderStair'
 import { buildScene } from './scene'
 import { livingFurniture } from './livingFurniture'
 import { createWalker, initializePhysics } from './walk'
-import { frenchBalconyTop, windowGap, windowPanels } from './windowLayout'
-import { openingLabels } from './openingDimensions'
+import { frenchBalconyTop, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
+import { openingDimensions, openingLabels } from './openingDimensions'
 import { raffstores } from './raffstore'
 
 describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
@@ -137,7 +137,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     expect(editableWindow(makeFloor('EG'), egSouth, newSouthWin)).toBe(true)
     expect(editableWindow(makeFloor('EG'), egSouth, terraceWin)).toBe(true)
     expect([newSouthWin.sill, newSouthWin.height]).toEqual([0, 2.22])
-    expect([terraceWin.width, terraceWin.sill, terraceWin.height]).toEqual([2.82, 0, 2.22])
+    expect([terraceWin.width, terraceWin.sill, terraceWin.height]).toEqual([3.03, 0, 2.22])
     expect(roofWindows.map(win => [win.width, win.length])).toEqual([
       [.94, 1.4],
       [.94, 1.4],
@@ -152,6 +152,57 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
           }
         }
       }
+    }
+  })
+
+  it('models the 4.12 m E3.1 terrace front continuously, with fixed panes and a single operable leaf', async () => {
+    const floor = makeFloor('EG')
+    const wall = floor.walls.find(wall => wall.id === 'south')!
+    const [westFixed, doorElement] = wall.openings
+    const dimensions = openingDimensions(wall)
+    expect(dimensions.map(segment => segment.kind)).toEqual(['pier', 'opening', 'opening', 'pier'])
+    expect(wall.x + westFixed.start).toBeCloseTo(2.58, 6)
+    expect(westFixed.start + westFixed.width).toBeCloseTo(doorElement.start, 6)
+    expect(wall.x + doorElement.start).toBeCloseTo(3.67, 6)
+    expect(wall.x + doorElement.start + windowMullionStart(doorElement) + windowJoint / 2).toBeCloseTo(4.77, 6)
+    expect(wall.x + doorElement.start + doorElement.width).toBeCloseTo(6.70, 6)
+    expect(windowPanels(westFixed).map(panel => panel.fixed)).toEqual([true])
+    expect(windowPanels(doorElement).map(panel => [panel.fixed, panel.hinge])).toEqual([[false, 'start'], [true, 'end']])
+    expect(wallSolids(wall, floor.height).some(solid => solid.bottom < 2.22 && solid.x < 6.70 - 1e-6 && solid.x + solid.width > 2.58 + 1e-6)).toBe(false)
+    expect(raffstores(floor).filter(blind => blind.wallId === 'south').map(blind => blind.width)).toEqual([expect.closeTo(1.09, 6), expect.closeTo(3.03, 6)])
+    const west = makeFloor('EG', 'west').walls.find(wall => wall.id === 'south')!
+    expect(west.openings.map(opening => opening.width)).toEqual([1.1, 2.82])
+
+    await initializePhysics()
+    const model = buildScene('EG', true, true, false)
+    model.group.updateMatrixWorld(true)
+    const doorId = 'EG-e06-terrace'
+    const leaf = model.doors.find(door => door.id === doorId)!
+    const camera = new THREE.PerspectiveCamera()
+    const x = 4.22 + housePlacement.x, wallZ = wall.z + wall.depth / 2 + housePlacement.z
+    const origin = new THREE.Vector3(x, floor.elevation, wallZ - 1.5)
+    const walker = createWalker(model, camera, origin)
+    const walkSouth = () => {
+      walker.keys.add('KeyW')
+      camera.lookAt(camera.position.x, camera.position.y, wallZ + 10)
+      camera.updateMatrixWorld(true)
+      for (let frame = 0; frame < 60; frame++) walker.tick()
+      walker.keys.clear()
+      return walker.position().z
+    }
+    try {
+      expect(leaf.sliding).toBe(false)
+      expect(model.doors.some(door => door.id === 'EG-e06w-living-south' || door.id === `${doorId}-secondary`)).toBe(false)
+      expect(walkSouth()).toBeLessThan(wallZ - .2)
+      walker.teleport(origin)
+      expect(walker.setOpening(doorId, 1)).toBe(true)
+      expect(walkSouth()).toBeGreaterThan(wallZ + .6)
+      const fixedX = 3.10 + housePlacement.x
+      walker.teleport(new THREE.Vector3(fixedX, floor.elevation, wallZ - 1.5))
+      expect(walkSouth()).toBeLessThan(wallZ - .2)
+    } finally {
+      walker.dispose()
+      model.dispose()
     }
   })
 

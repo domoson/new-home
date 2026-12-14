@@ -30,6 +30,16 @@ nur ihre Grundflaeche, damit der Blick in die Osthaelfte frei bleibt. Unter
 **E3 gespiegelt** wechseln: der gespiegelte Ostentwurf mit seinen eigenen Massen
 (7,20 x 10,59 m), um denselben Versatz nach Sueden verschoben.
 
+## EG-Suedfront in E3.1
+
+Die Terrassenfront misst im Rohbau 4,12 x 2,22 m, von x=2,58 bis x=6,70 m
+ab der westlichen Aussenkante. Die Feldteilung ist aus dem Plan abgenommen:
+ca. 1,09 / 1,10 / 1,93 m. West und Ost sind Festfelder, der mittlere Fluegel
+oeffnet nach innen, Band West. Die Elemente stossen ohne Mauerpfeiler
+aneinander; Grundriss, 3D und Rundgang verwenden dieselben Oeffnungen.
+Gespeicherte Einzel-Edits bleiben erhalten. Bei einer Kollision mit dem
+neuen Nachbarfeld bleibt in diesem gespeicherten Entwurf das alte Nachbarfeld.
+
 ## Wohnbereich im Entwurf E3
 
 Die E3-Kueche greift die Aufteilung von `wolfhaus-angebot-v2` auf. An der

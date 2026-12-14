@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { initialSettings } from './context'
 import { makeFloor } from './model'
+import { southTerraceOpenings } from './egHolzhausE3'
 import { windowDraft } from './windowEdits'
 import { deleteDesign, emptyDesignLibrary, mergeDesigns, parseDesignLibrary, readDesignStorage, readSceneSettings, savedSnapshot, sceneDesignStorageKey, settingsSignature, startupScene, writeDesignStorage } from './sceneDesigns'
 
@@ -27,6 +28,22 @@ describe('saved scene designs', () => {
     expect(() => readSceneSettings({ ...settings, windows: { 'OG-unknown': windowDraft(original) } })).toThrow()
     expect(() => readSceneSettings({ ...settings, windows: { 'OG-o05-study-south': { ...windowDraft(original), start: 1.5, sill: .5 } } })).toThrow('überschneidet')
     expect(() => readSceneSettings({ ...settings, windows: { 'OG-o05-study-south': { ...windowDraft(original), windowLayout: { columns: 2, fields: [] } } } })).toThrow('Fensteraufteilung')
+  })
+  it('preserves E3 terrace edits which would otherwise overlap the new neighbouring field', () => {
+    const [oldFixed, oldDoor] = southTerraceOpenings('legacy-E3')
+    const fixedKey = 'EG-e06w-living-south', doorKey = 'EG-e06-terrace'
+    const wider = { ...windowDraft(oldFixed), width: 1.35 }
+    const result = readSceneSettings({ ...initialSettings, windows: { [fixedKey]: wider } })
+    expect(result.windows).toEqual({ [fixedKey]: wider, [doorKey]: windowDraft(oldDoor) })
+    expect(readSceneSettings(result).windows).toEqual(result.windows)
+
+    const shifted = { ...windowDraft(oldDoor), start: oldDoor.start - .26 }
+    expect(readSceneSettings({ ...initialSettings, windows: { [doorKey]: shifted } }).windows).toEqual({ [fixedKey]: windowDraft(oldFixed), [doorKey]: shifted })
+    const stillCompatible = { ...windowDraft(oldDoor), start: oldDoor.start - .05, width: 2.8 }
+    // With no overlap only the explicit edit stays; the neighbour takes the E3.1 default.
+    const compatible = readSceneSettings({ ...initialSettings, windows: { [doorKey]: stillCompatible } })
+    expect(compatible.windows).toEqual({ [doorKey]: stillCompatible })
+    expect(() => readSceneSettings({ ...initialSettings, windows: { [fixedKey]: { ...wider, width: 1.6 } } })).toThrow('überschneidet')
   })
   it('stores complete independent snapshots and restores only the explicitly saved version', () => {
     const working = readSceneSettings(initialSettings)

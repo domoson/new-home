@@ -3,6 +3,8 @@ import type { HouseAppearance, SceneSettings } from './context'
 import type { TimberArea } from './timberCladding'
 import { floorIds, makeFloor } from './model'
 import type { WindowEdit, WindowEdits } from './model'
+import { southTerraceOpenings } from './egHolzhausE3'
+import { windowDraft } from './windowEdits'
 
 export const sceneDesignStorageKey = 'grundriss.eg-holzhaus-e3.scene-designs.v2'
 export type SceneDesign = { id: string; name: string; savedAt: string; settings: SceneSettings }
@@ -56,6 +58,23 @@ function readWindows(value: unknown, side: 'east' | 'west'): WindowEdits {
     }
     return [key, result]
   }))
+  if (side === 'east') {
+    // Ein alter Einzel-Edit kann erst mit dem neuen Nachbarfeld kollidieren.
+    // In dem Fall dessen damaligen Ausgangswert ergänzen, nicht den Edit löschen.
+    const current = southTerraceOpenings()
+    const legacy = southTerraceOpenings('legacy-E3')
+    const overlaps = (a: WindowEdit, b: WindowEdit) =>
+      a.start < b.start + b.width - 1e-6 && b.start < a.start + a.width - 1e-6 &&
+      a.sill < b.sill + b.height - 1e-6 && b.sill < a.sill + a.height - 1e-6
+    current.forEach((opening, index) => {
+      const edit = windows[`EG-${opening.id}`]
+      const other = 1 - index, otherKey = `EG-${current[other].id}`
+      if (edit && !windows[otherKey] && overlaps(edit, windowDraft(current[other]))) {
+        const previous = windowDraft(legacy[other])
+        if (!overlaps(edit, previous)) windows[otherKey] = previous
+      }
+    })
+  }
   for (const floor of floorIds) if (entries.some(([key]) => key.startsWith(`${floor}-`))) makeFloor(floor, side, windows)
   return windows
 }

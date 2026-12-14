@@ -110,8 +110,35 @@ export const e3ReferenceAreas: Partial<Record<FloorId, Record<string, number>>> 
 
 export const e3ReserveBath = box(.347, 1.615, 3.753, 3.646)
 
-function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
-  const westInner = id === 'EG' ? .348 : .347
+// E3.1, Blatt 2: Rohbauöffnung x=2,58..6,70 m. Die Teilungsachsen
+// x≈3,67 und x≈4,77 m sind aus der Zeichnung abgenommen, nicht bemaßt.
+// Zwei gekoppelte Elemente ohne Mauerpfeiler; IDs für den Fenstermodus beibehalten.
+const egWestInner = .348
+
+export function southTerraceOpenings(revision: 'E3.1' | 'legacy-E3' = 'E3.1'): [Opening, Opening] {
+  const legacy = revision === 'legacy-E3'
+  const fixedStart = legacy ? 2.48 : 2.58
+  const doorStart = legacy ? 3.88 : 3.67
+  const elementWidth = legacy ? 2.82 : 3.03
+  return [
+    {
+      id: 'e06w-living-south', kind: 'window', start: fixedStart - egWestInner,
+      width: legacy ? 1.10 : 1.09, sill: 0, height: 2.22,
+      windowLayout: { columns: 1, fixed: true, fields: [{ fixed: true, hinge: 'start' }] },
+    },
+    {
+      id: 'e06-terrace', kind: 'window', start: doorStart - egWestInner,
+      width: elementWidth, sill: 0, height: 2.22,
+      windowLayout: {
+        columns: 2, split: (legacy ? .98 : 1.10) / elementWidth,
+        fields: [{ fixed: false, hinge: 'start' }, { fixed: true, hinge: 'end' }],
+      },
+    },
+  ]
+}
+
+function e3Shell(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west'): Wall[] {
+  const westInner = id === 'EG' ? egWestInner : .347
   const eastInner = 6.85
   const northInner = .347
   const southInner = 10.239
@@ -262,36 +289,7 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
       ]
 
   const southOpenings: Opening[] = id === 'EG'
-    ? [
-      // Zusätzliches editierbares bodentiefes Wohnfenster westlich der Terrassentür (ca. 2,13 m TV-Wand links, 30 cm Pfeiler zur Terrassentür)
-      {
-        id: 'e06w-living-south',
-        kind: 'window',
-        start: 2.48 - westInner,
-        width: 1.1,
-        sill: 0,
-        height: 2.22,
-        windowLayout: { columns: 1, fixed: true, fields: [{ fixed: true, hinge: 'start' }] },
-      },
-      // E06: Terrassenelement 2.82 x 2.22 (x=3.88..6.70), Teilung x=4.86:
-      // West 0.98 nach innen öffnender Drehflügel (Band W), Ost 1.84 Festverglasung – voll editierbar im Fenstermodus
-      {
-        id: 'e06-terrace',
-        kind: 'window',
-        start: 3.88 - westInner,
-        width: 2.82,
-        sill: 0,
-        height: 2.22,
-        windowLayout: {
-          columns: 2,
-          split: .98 / 2.82,
-          fields: [
-            { fixed: false, hinge: 'start' },
-            { fixed: true, hinge: 'end' },
-          ],
-        },
-      },
-    ]
+    ? southTerraceOpenings(side === 'east' ? 'E3.1' : 'legacy-E3')
     : id === 'OG'
       ? [
         // O04: Schlafen 1.22 x 2.22, durchgehender Drehflügel Band W, Französischer Balkon aus Glas in der Laibung
@@ -338,7 +336,7 @@ function e3Shell(id: 'EG' | 'OG' | 'DG'): Wall[] {
 
 export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west' = 'east'): Floor {
   const elevation = id === 'EG' ? 0 : id === 'OG' ? 3.03 : 6.03
-  const walls = e3Shell(id)
+  const walls = e3Shell(id, side)
   if (side === 'west') {
     return {
       id,
@@ -410,7 +408,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         ],
         [3.6, 7.2],
         '#eee8cf',
-        'Offener Koch-, Ess- und Wohnbereich (42,27 m² laut E3-Plan). Fünf deckenhohe Hochschränke, Spülenzeile am Küchenfenster (212 × 102 cm, Drehflügel + Festfeld) und Kochhalbinsel (240 × 100 cm) mit zwei Hockern in der Sitznische. Bodennahe Festverglasung 182 × 222 cm im Osten sowie Terrassenelement 282 × 222 cm (Drehtür 98 cm + Festverglasung 184 cm) zur 15 m² Holzterrasse.',
+        'Offener Koch-, Ess- und Wohnbereich (42,27 m² laut E3-Plan). Fünf deckenhohe Hochschränke, Spülenzeile am Küchenfenster (212 × 102 cm, Drehflügel + Festfeld) und Kochhalbinsel (240 × 100 cm) mit zwei Hockern in der Sitznische. Bodennahe Festverglasung 182 × 222 cm im Osten sowie bodentiefe Terrassenfront in E3.1 mit 412 × 222 cm Rohbaumaß (zwei Festfelder, mittig ein nach innen öffnender Drehflügel) zur 15 m² Holzterrasse.',
       ),
     ]
 
@@ -439,7 +437,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('sofa', 'sofa', .418, 6.361, 3.159, 7.25, .8),
       itemFromBounds('sofa-west-wing', 'sofa', .418, 7.25, 1.28, 8.551, .8, { angle: -Math.PI / 2, openArm: 'right' }),
       itemFromBounds('coffee', 'table', 1.508, 7.451, 2.508, 7.95, .38),
-      // TV-Bank + TV kompakt an der Kommunwand (ca. 2,10 m TV-Zone bis zum neuen Südfenster)
+      // TV-Bank + TV kompakt an der Kommunwand (ca. 2,23 m ab Innenkante Westwand bis zum Festfeld)
       itemFromBounds('tv-lowboard', 'cabinet', .42, 9.819, 2.22, 10.229, .52, { front: 'north' }),
       itemFromBounds('tv', 'tv', .67, 10.12, 1.97, 10.2, 1.42, { angle: -Math.PI / 2 }),
       // Pflanze Südost-Eck
