@@ -23,6 +23,10 @@ import type { FacadeComposition, HouseAppearance, SceneSettings, WestHouseView, 
 import { timberAreaExtent, timberPresetAreas } from './timberCladding'
 import type { TimberArea, WindowTimber, WoodSurface } from './timberCladding'
 import './scene-controls.css'
+import SiteComparisonPanel from './SiteComparisonPanel'
+import type { ComparisonView } from './SiteComparisonPanel'
+import type { SiteComparison } from './siteComparison'
+import { createSiteComparison } from './siteComparisonScene'
 
 const TimberComparison = lazy(() => import('./TimberComparison'))
 
@@ -221,6 +225,10 @@ function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
 export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, captureImage, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; captureImage: RefObject<(() => Promise<Blob>) | null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
   const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
+  const [comparison,setComparison] = useState<SiteComparison | null>(null)
+  const comparisonRef = useRef<SiteComparison | null>(null)
+  const compareCommands = useRef<{ apply: (next: SiteComparison | null) => void; view: (view: ComparisonView) => void } | null>(null)
+  useEffect(() => { comparisonRef.current = comparison; compareCommands.current?.apply(comparison) },[comparison])
   const facadeEditing = useRef<{ pick: (pick: FacadePick) => void; drag: (house: House, id: string, patch: Partial<TimberArea>) => void } | null>(null)
   const windowEditing = useRef<{ active: boolean; pick: (target: WindowTarget) => void; drag: (target: WindowTarget, area: TimberArea, kind: FacadeHandle) => void } | null>(null)
   const savedView = useRef<{ identity: string; position: THREE.Vector3; target: THREE.Vector3; windows: string; openings: { id: string; amount: number }[] } | null>(null)
@@ -296,6 +304,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         photoOptions.current = { ...photoOptions.current, enabled: false }
         setPhoto(photoOptions.current)
         setPhotoError('Fotomodus nicht verfügbar. Hardwarebeschleunigung und WebGL 2 prüfen. Die Vorschau bleibt aktiv.')
+      }
+      let siteLayer: ReturnType<typeof createSiteComparison> | undefined
+      const compareSite = (next: SiteComparison | null) => {
+        if (next && !siteLayer) siteLayer = createSiteComparison(scene,model.group,people.group,latestSettings.current)
+        controls.maxPolarAngle = next ? Math.PI*.58 : Math.PI*.48
+        if (!next) controls.update()
+        siteLayer?.apply(next,latestSettings.current)
+        renderRequested = true; renderer.shadowMap.needsUpdate = true
       }
       const applySettings = (value: SceneSettings) => {
         renderRequested = true
@@ -400,6 +416,28 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const applyView = () => { if (viewInset > 0 && mode === 'orbit') camera.setViewOffset(host.clientWidth, host.clientHeight, 0, viewInset / 2, host.clientWidth, host.clientHeight); else camera.clearViewOffset() }
       const resize = () => { renderRequested = true; renderer.setSize(host.clientWidth, host.clientHeight); camera.aspect = host.clientWidth / Math.max(1, host.clientHeight); camera.updateProjectionMatrix(); if (mode === 'orbit' && camera.aspect < .75) { camera.fov = 67; camera.updateProjectionMatrix() } applyView() }
       const observer = new ResizeObserver(resize); observer.observe(host); resize()
+      if (comparisonRef.current) compareSite(comparisonRef.current)
+      compareCommands.current = { apply: compareSite, view(view) {
+        const aspect = Math.max(.25,camera.aspect)
+        const span = Math.tan(camera.fov*Math.PI/360)
+        const distance = Math.max(18.5/span, 17/(span*aspect))
+        const enabled = controls.enableDamping
+        controls.enableDamping = false; controls.update()
+        if (view === 'overhead') {
+          const centerZ = aspect < .75 ? 5.2 : 9.5
+          controls.target.set(0,0,centerZ)
+          camera.position.set(0,distance,centerZ+.01)
+        } else if (view === 'street') {
+          controls.maxPolarAngle = Math.PI*.58
+          controls.target.set(3.2,3.8,10)
+          camera.position.set(11.9,1.6,Math.min(28,25+Math.max(0,1-aspect)*6))
+        } else {
+          controls.target.set(0,2.6,9)
+          camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(aspect < .75 ? .08 : .35,.8,1).normalize(),distance*(aspect < .75 ? 1.24 : 1))
+        }
+        controls.update(); controls.enableDamping = enabled
+        renderRequested = true; renderer.shadowMap.needsUpdate = true
+      } }
       const houseObject = (house: House) => model.group.getObjectByName(house === 'east' ? 'house-east' : 'house-west')
       const houseProfile = (house: House) => (house === 'east' ? latestSettings.current : latestSettings.current.west).woodProfile
       const rayAt = (x: number, y: number) => {
@@ -553,6 +591,12 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if (event.type !== 'pointercancel' && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5) {
           const bounds = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster()
           ray.setFromCamera(new THREE.Vector2((event.clientX - bounds.left) / bounds.width * 2 - 1, -(event.clientY - bounds.top) / bounds.height * 2 + 1), camera)
+          if (comparisonRef.current && siteLayer) {
+            const id = siteLayer.pick(ray)
+            setComparison(previous => previous && { ...previous, selected: id ?? '' })
+            press = null; dragging = null
+            return
+          }
           const hit = ray.intersectObjects(model.group.children, true)[0]
           if (hit && model.activateVehicle(hit.object)) renderRequested = true
           else if (hit) {
@@ -617,9 +661,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const moved = mode === 'orbit' && controls.update()
         if (editor.visible && (moved || renderRequested)) scaleHandles()
         const animated = model.updateAnimations(reducedMotion ? 0 : now / 1000) && !reducedMotion && (floorId === 'KG' || mode === 'walk')
-        const peopleAnimated = !photoOptions.current.enabled && people.update(now / 1000)
+        const showNew = !comparisonRef.current || comparisonRef.current.mode === 'planned'
+        const peopleAnimated = showNew && !photoOptions.current.enabled && people.update(now / 1000)
         if (peopleAnimated) renderer.shadowMap.needsUpdate = true
-        if (model.updateVehicle(delta, reducedMotion)) {
+        if (!comparisonRef.current && model.updateVehicle(delta, reducedMotion)) {
           studio?.invalidate()
           renderer.shadowMap.needsUpdate = true
           const car = model.group.getObjectByName('seat-leon-st-grey')
@@ -668,7 +713,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const rear = car.localToWorld(new THREE.Vector3(0, .58, -2.322)).project(camera)
         return { position: car.position.toArray(), screen: [rear.x, rear.y] }
       }
-      cleanup = () => { savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); studio?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.dispose(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+      cleanup = () => {
+        compareCommands.current = null
+        siteLayer?.dispose()
+        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); studio?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.dispose(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
@@ -763,10 +811,15 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const solar = sunPosition(settings.hour, settings.season)
   const clock = `${String(Math.floor(settings.hour)).padStart(2, '0')}:${String(Math.round(settings.hour % 1 * 60)).padStart(2, '0')}`
   return <><div ref={container} className="scene-container" />
+    {mode === 'orbit' && roof && !loading && !error && !photo.enabled && !editingWindows && !facadeTarget?.overlay &&
+      <SiteComparisonPanel value={comparison} west={settings.westHouseView} onChange={next => {
+        setFacadeTarget(null)
+        setComparison(next)
+      }} onView={view => compareCommands.current?.view(view)} />}
     {photo.enabled && !loading && !error && <button className="photo-status" title="Fotomodus beenden" onClick={() => setPhoto({ ...photo, enabled: false })}>Foto · {photoStatus} <X size={13} /></button>}
-    {mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); const menu = container.current?.parentElement?.querySelector<HTMLDetailsElement>('.scene-settings'); if (menu) menu.open = false }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
-    {mode === 'orbit' && roof && !loading && !error && <div className="e3-view-presets" role="group" aria-label="E3 Perspektiven"><button onClick={() => commands.current?.presetView('se')} title="Südost-Perspektive (Garten & Terrasse)">Südost</button><button onClick={() => commands.current?.presetView('ne')} title="Nordost-Perspektive (Eingang & Wärmepumpe)">Nordost</button><button onClick={() => commands.current?.presetView('east')} title="Ostansicht (Giebel)">Ostansicht</button><button onClick={() => commands.current?.presetView('site')} title="Grundstück & Nachbarschaft">Gesamt</button></div>}
-    {!loading && !error && <details className="scene-settings" onToggle={event => { if (!event.currentTarget.open) setFacadeTarget(previous => previous?.overlay ? previous : null) }}><summary title="Sonne, Materialien und Öffnungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary><div className="settings-body">
+    {!comparison && mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); const menu = container.current?.parentElement?.querySelector<HTMLDetailsElement>('.scene-settings'); if (menu) menu.open = false }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
+    {!comparison && mode === 'orbit' && roof && !loading && !error && <div className="e3-view-presets" role="group" aria-label="E3 Perspektiven"><button onClick={() => commands.current?.presetView('se')} title="Südost-Perspektive (Garten & Terrasse)">Südost</button><button onClick={() => commands.current?.presetView('ne')} title="Nordost-Perspektive (Eingang & Wärmepumpe)">Nordost</button><button onClick={() => commands.current?.presetView('east')} title="Ostansicht (Giebel)">Ostansicht</button><button onClick={() => commands.current?.presetView('site')} title="Grundstück & Nachbarschaft">Gesamt</button></div>}
+    {!comparison && !loading && !error && <details className="scene-settings" onToggle={event => { if (!event.currentTarget.open) setFacadeTarget(previous => previous?.overlay ? previous : null) }}><summary title="Sonne, Materialien und Öffnungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary><div className="settings-body">
       <div className="photo-panel">
         <label className="check-setting"><input type="checkbox" checked={photo.enabled} onChange={event => { setPhotoError(''); setPhoto({ ...photo, enabled: event.target.checked }) }} />Fotomodus · Pathtracing</label>
         {photoError && <p className="scene-design-error" role="alert">{photoError}</p>}

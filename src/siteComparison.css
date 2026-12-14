@@ -1,0 +1,58 @@
+.site-compare-launch, .site-comparison { color: #294435; font-size: 12px; }
+.site-compare-launch, .site-comparison button, .site-comparison label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.site-compare-launch, .site-compare-tabs, .site-compare-views, .site-field-legend, .site-compare-keep, .site-inventory, .site-compare-caption, .site-comparison .site-restore {
+  background: #fffefaf7; border: 1px solid #bdcbbf; border-radius: 6px; box-shadow: 0 2px 10px #21372212;
+}
+.site-compare-launch { position: absolute; z-index: 6; top: 122px; left: 18px; height: 38px; padding: 0 13px; }
+.site-comparison { position: absolute; z-index: 7; inset: 0; pointer-events: none; line-height: 1.4; }
+.site-comparison button { justify-content: center; border: none; background: transparent; padding: 8px; color: inherit; font: inherit; min-height: 34px; }
+.site-comparison button:hover, .site-compare-launch:hover { background: #ebf1e7; }
+.site-comparison button[aria-pressed=true] { background: #335542; color: white; }
+.site-compare-controls, .site-inventory { position: absolute; pointer-events: auto; top: 15px; }
+.site-compare-controls { left: 16px; max-width: calc(100% - 32px); width: 315px; display: grid; gap: 6px; }
+.site-compare-tabs, .site-compare-views { display: flex; overflow: hidden; }
+.site-compare-tabs button, .site-compare-views button { flex: 1; white-space: nowrap; }
+.site-compare-tabs button { font-weight: 600; min-height: 39px; }
+.site-compare-tabs button:last-child { flex: 0 0 38px; border-left: 1px solid #dfe6dc; }
+.site-compare-views { font-size: 11px; }
+.site-compare-keep, .site-field-legend { padding: 9px 12px; }
+.site-field-legend label { margin: 5px 0; }
+.site-comparison input { accent-color: #3a604a; }
+.site-comparison input[type=range] { flex: 1; min-width: 20px; }
+.site-field-legend output { font-variant-numeric: tabular-nums; min-width: 43px; }
+.site-risks { display: flex; gap: 5px; justify-content: space-between; font-size: 11px; }
+.site-comparison i { flex: none; display: inline-block; height: 9px; width: 9px; border-radius: 50%; margin-right: 4px; }
+.site-comparison small { display: block; font-size: 11px; margin-top: 5px; }
+.site-inventory { right: 16px; width: min(313px, 42%); max-height: calc(100% - 106px); padding: 11px 15px; overflow-y: auto; overscroll-behavior: contain; }
+.site-inventory header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.site-inventory header strong { font-size: 14px; }
+.site-inventory p { margin: 7px 0; }
+.site-inventory summary { cursor: pointer; margin-top: 12px; font-weight: 600; }
+.site-inventory a { color: #245c41; }
+.site-plant { border-top: 1px solid #d9e3d8; border-bottom: 1px solid #d9e3d8; padding: 3px 0 10px; }
+.site-plant .site-toggle, .site-comparison .site-restore { background: #e6ecdf; border-radius: 4px; width: 100%; }
+.site-plant-list { max-height: 30dvh; overflow-y: auto; }
+.site-plant-list button { width: 100%; text-align: left; border-top: 1px solid #d9e3d8; }
+.site-plant-list button span { flex: 1; }
+.site-plant-list button b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.site-compare-caption { position: absolute; left: 16px; bottom: 76px; padding: 4px 8px; font-size: 10px; max-width: calc(100% - 32px); }
+.canvas-area:has(.site-comparison) .drawing-title { display: none; }
+.canvas-area:has(.site-comparison) .drawing-controls button:is([aria-label="Bemaßung"],[aria-label="Möblierung"],[aria-label="Dach"]) { display: none; }
+.canvas-area:has(.site-comparison) .control-separator { display: none; }
+@media (max-width: 1030px) {
+  .site-inventory { top: auto; bottom: 74px; width: min(355px, calc(100% - 24px)); right: 12px; max-height: 40%; }
+  .site-comparison:has(.site-inventory) .site-compare-caption { display: none; }
+}
+@media (max-width: 700px) {
+  .site-compare-launch { left: 10px; top: 149px; }
+  .canvas-area:has(.site-compare-launch) .e3-view-presets { top: 105px; left: 10px; }
+  .site-compare-controls { top: 9px; left: 10px; width: min(320px, calc(100% - 20px)); max-width: none; gap: 4px; }
+  .site-compare-tabs button, .site-compare-views button { padding: 6px; min-height: 34px; }
+  .site-compare-caption { bottom: 72px; left: 10px; }
+}
+@media (max-height: 640px) {
+  .site-compare-controls { max-height: 65%; overflow-y: auto; }
+  .site-inventory { top: 8px; right: 8px; bottom: auto; max-height: 76%; width: min(340px, calc(100% - 16px)); z-index: 1; }
+  .site-compare-caption { display: none; }
+}
+.app:has(.site-comparison) :is(.sidebar,.mobile-room-toggle,.drawing-footer) { display:none; }
