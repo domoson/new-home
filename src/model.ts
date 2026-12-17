@@ -29,7 +29,9 @@ export const frostSkirtDepth = .8
 export function frostSkirts(): Rect[] {
   return []
 }
-export const housePlacement = { x: 0, z: 0 }
+// E3.1: Nordwestecke der Osthälfte 3,35 m südlich der Nordgrenze (entlang der Kommunwand).
+// Im bestehenden Lagekoordinatensystem liegt die Nordgrenze bei x = 0 auf z ≈ -3,061 m.
+export const housePlacement = { x: 0, z: .29 }
 export const stair = winderCore
 export const interiorWallThickness = .155
 export const standardDoor = { width: .885, height: 2.11, frame: .03 }

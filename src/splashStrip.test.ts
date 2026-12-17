@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { house } from './model'
-import { partner } from './context'
+import { partner, partnerEnvelope, siteHouseEnvelope } from './context'
 import { siteEntrySteps, siteLightWells, splashStripParts, splashStripWidth } from './splashStrip'
 
 test('keeps north and south cellar light wells clear of gravel on both house halves', () => {
@@ -15,7 +15,7 @@ test('keeps north and south cellar light wells clear of gravel on both house hal
 test('Traufstreifen bleibt vor Fassaden, Lichtschächten und Eingangspodesten', () => {
   expect(splashStripWidth).toBe(.4)
   expect(splashStripParts.length).toBeGreaterThan(0)
-  const obstacles = [{ x: 0, z: 0, width: house.width, depth: house.depth }, partner, ...siteLightWells, ...siteEntrySteps]
+  const obstacles = [siteHouseEnvelope(), partnerEnvelope(), ...siteLightWells, ...siteEntrySteps]
   for (const [index, part] of splashStripParts.entries()) {
     expect(part.width).toBeGreaterThan(0)
     expect(part.depth).toBeGreaterThan(0)
@@ -41,7 +41,7 @@ test('40 cm Kies schließt seitlich an unveränderte Schächte an und folgt den 
     }
   }
   expect(covered(-.25, .1)).toBe(true)
-  expect(covered(.25, partner.z + partner.depth - .1)).toBe(true)
+  expect(covered(.25, partnerEnvelope().z + partner.depth - .1)).toBe(true)
   expect(covered(0, house.depth / 2)).toBe(false)
   expect(covered(house.width + .39, 5)).toBe(true)
   expect(covered(-partner.width - .39, 5)).toBe(true)

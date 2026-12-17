@@ -426,8 +426,8 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     const model = buildScene('EG', false, false, true)
     try {
       const furniture = hall.map(item => new THREE.Box3(
-        new THREE.Vector3(item.x, item.bottom ?? 0, item.z),
-        new THREE.Vector3(item.x + item.width, (item.bottom ?? 0) + item.height, item.z + item.depth),
+        new THREE.Vector3(item.x + housePlacement.x, item.bottom ?? 0, item.z + housePlacement.z),
+        new THREE.Vector3(item.x + housePlacement.x + item.width, (item.bottom ?? 0) + item.height, item.z + housePlacement.z + item.depth),
       ))
       for (const id of ['EG-entrance', 'EG-wc']) {
         const door = model.doors.find(door => door.id === id)!
@@ -517,7 +517,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
         const floor = makeFloor(floorId)
         for (const item of floor.furniture.filter(item => ['bath', 'sink', 'wc'].includes(item.kind) && item.id !== 'kitchen-sink')) {
           const bowl = model.group.getObjectByName(`${item.id}-bowl`)!
-          const ray = new THREE.Raycaster(new THREE.Vector3(item.x + item.width / 2, floor.elevation + item.height + .01, item.z + item.depth / 2), new THREE.Vector3(0, -1, 0))
+          const ray = new THREE.Raycaster(new THREE.Vector3(item.x + housePlacement.x + item.width / 2, floor.elevation + item.height + .01, item.z + housePlacement.z + item.depth / 2), new THREE.Vector3(0, -1, 0))
           const hit = ray.intersectObject(bowl.parent!, true)[0]
           expect(hit, item.id).toBeDefined()
           expect(floor.elevation + item.height - hit.point.y, item.id).toBeGreaterThan(item.kind === 'bath' ? .4 : .12)

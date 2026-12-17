@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { boundaryX, boundaryZ, initialAppearance, partnerEnvelope, siteBoundary, siteHouseEnvelope, woodTones } from './context'
+import { boundaryX, boundaryZ, initialAppearance, partnerEnvelope, siteBoundary, siteHouseEnvelope, siteHouseRect, woodTones } from './context'
 import { construction } from './model'
 import { flatGeometry } from './geometry'
 import { carportRoof, carportScreen, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
@@ -305,9 +305,10 @@ export function createSurroundings() {
 
   // E3 Zufahrt & Eingangsweg im Fischgrätenverband + Pflanzband West neben Terrasse
   band(garden, e3DrivewayPolygon, construction.terrain + .012, herringbonePaving, 'e3-driveway')
-  band(garden, rectCorners(terracePlantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed')
+  const plantBed = siteHouseRect(terracePlantBed)
+  band(garden, rectCorners(plantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed')
   for (let idx = 0; idx < 4; idx++) {
-    box(garden, terracePlantBed.x + .45 + (idx % 2) * .8, construction.terrain, terracePlantBed.z + .4 + idx * .62, .55, .42 + (idx % 3) * .14, .55, foliage[idx % foliage.length]).name = 'terrace-bed-shrub'
+    box(garden, plantBed.x + .45 + (idx % 2) * .8, construction.terrain, plantBed.z + .4 + idx * .62, .55, .42 + (idx % 3) * .14, .55, foliage[idx % foliage.length]).name = 'terrace-bed-shrub'
   }
 
   for (const { side, carport, covered, open, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach } of siteParking) {

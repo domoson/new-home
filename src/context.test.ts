@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
-import { house } from './model'
-import { boundaryDistance, exteriorStyleId, exteriorStyles, finishes, initialAppearance, initialSettings, partner, polygonArea, siteArea, siteBoundary, siteDivision, siteLengths, siteParcels, sunPosition, westHouseSize } from './context'
+import { boundaryDistance, exteriorStyleId, exteriorStyles, finishes, initialAppearance, initialSettings, partner, polygonArea, siteArea, siteBoundary, siteDivision, siteHouseEnvelope, partnerEnvelope, siteLengths, siteParcels, sunPosition, westHouseSize } from './context'
 
 it('blendet Massstabsfiguren standardmaessig aus', () => {
   expect(initialSettings.people).toBe(false)
@@ -44,14 +43,14 @@ it('rekonstruiert die vier Grenzlaengen und eine flaechengleiche Nord-Sued-Teilu
 })
 
 it('haelt beide Hauskoerper mindestens drei Meter von Nord-, Ost- und Westgrenze entfernt', () => {
-  for (const building of [{x: 0, z: 0, width: house.width, depth: house.depth}, partner]) {
+  for (const building of [siteHouseEnvelope(), partnerEnvelope()]) {
     for (const east of [building.x, building.x + building.width]) for (const south of [building.z, building.z + building.depth]) {
       for (const side of [0, 1, 3]) expect(boundaryDistance([east, south], side)).toBeGreaterThanOrEqual(3 - .000001)
     }
   }
   expect(partner.width).toBe(westHouseSize.width)
   expect(partner.depth).toBe(westHouseSize.depth)
-  expect(boundaryDistance([partner.x, partner.z], 3)).toBeGreaterThan(3)
+  expect(boundaryDistance([partnerEnvelope().x, partnerEnvelope().z], 3)).toBeGreaterThan(3)
 })
 
 it('verwendet die gewuenschten Farbdefaults fuer beide Haushaelften', () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { MapPinned, Ruler, Trash2 } from 'lucide-react'
 import { boundaryDistance, boundaryZ, partnerEnvelope, siteBasementEnvelope, siteBoundary, siteDivision, siteHouseEnvelope, siteParcels } from './context'
-import { houseSetbacks } from './setbacks'
+import { sitePlanSetbacks } from './setbacks'
 import { usePlanGestures } from './planGestures'
 import { distance, metres } from './measure'
 import type { PlanPoint } from './measure'
@@ -50,7 +50,7 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
   const [lines, setLines] = useState<{ start: PlanPoint; end: PlanPoint }[]>([])
   const gestures = usePlanGestures(zoom, onZoom, { x: 0, y: 10 }, { x: pan.x, y: pan.z }, point => setPan({ x: point.x, z: point.y }), !measuring)
   const selectedHouse = selected === 'house-east' ? 'east' : selected === 'house-west' ? 'west' : null
-  const setbacks = selectedHouse ? houseSetbacks(selectedHouse) : null
+  const setbacks = selectedHouse ? sitePlanSetbacks(selectedHouse) : null
   const location = (event: PointerEvent<SVGSVGElement>) => {
     const matrix = event.currentTarget.getScreenCTM()!
     const position = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
@@ -137,11 +137,12 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
         <title>Zaun: {metres(lineLength(start, end))}</title><path d={`M${start} L${end}`} stroke="#52665e" strokeWidth=".1" strokeDasharray=".16 .07" />
         {dimensions && !setbacks && lineLength(start, end) > .5 && <Dimension start={start} end={end} offset={side === 2 ? .7 : -.8} label={`Zaun ${metres(lineLength(start, end))}`} />}
       </g>)}
-      {setbacks && selectedHouse && <g data-setbacks={selectedHouse} pointerEvents="none" role="group" aria-label="Abstandsflächen nach Art. 6 BayBO, 0,4 H, ungeprüft">
-        <title>Art. 6 Abs. 4/5 BayBO: max(3 m, 0,4 H). Gelände {metres(setbacks.terrain)}, eben angenommen. Traufe mit Dachanteil, Giebel volle lokale Wandhöhe plus Firstreserve. Gemeinsame Wand nur bei zulässiger Grenzbebauung ausgenommen, freie Versatzstücke vorsorglich dargestellt. Rot: außerhalb der geplanten Grundstückshälfte. Örtliche Satzungen, Gelände, Grundstücksteilung und Überdeckungen ungeprüft; kein Genehmigungsnachweis.</title>
+      {setbacks && selectedHouse && <g data-setbacks={selectedHouse} pointerEvents="none" role="group" aria-label={selectedHouse === 'east' ? 'Abstandsflächen laut EG-Entwurf' : 'Abstandsflächen West, Modellannahme'}>
+        <title>{selectedHouse === 'east' ? 'EG-Beiblatt zum E3, Lage aus E3.1: 3,27 m an den Traufen, bis 4,27 m am Ostgiebel. Keine eingezeichnete Fläche an der Trennwand. Nicht mit einem Genehmigungsnachweis gleichzusetzen.' : 'Vorläufiges Modell des Westhauses: 0,4 H, mindestens 3 m, freies Versatzstück vorsorglich mitgerechnet. Kein Genehmigungsnachweis.'} Rot: außerhalb der in der App dargestellten Grundstückshälfte.</title>
+        {selectedHouse === 'east' && dimensions && <Dimension start={[siteHouseEnvelope().x, boundaryZ(siteHouseEnvelope().x, 0)]} end={[siteHouseEnvelope().x, siteHouseEnvelope().z]} offset={-.8} labelSize={setbackLabelSize} />}
         <defs><mask id="setback-outside" maskUnits="userSpaceOnUse" x={-10000} y={-10000} width={20000} height={20000}><rect x={-10000} y={-10000} width={20000} height={20000} fill="white" /><polygon points={siteParcels[selectedHouse].map(point => point.join(',')).join(' ')} fill="black" /></mask><pattern id="setback-hatch" width=".35" height=".35" patternUnits="userSpaceOnUse"><path d="M0 .35 L.35 0" stroke="#ad3e32" strokeWidth=".035" /></pattern></defs>
         {setbacks.faces.map(face => <g key={face.id} data-setback-face={face.id} data-minimum={face.minimum} data-maximum={face.maximum}>
-          <title>{face.name}: {metres(face.minimum)} bis {metres(face.maximum)} · BayBO-Grundregel, ungeprüft</title>
+          <title>{face.name}: {metres(face.minimum)}{face.maximum > face.minimum && ` bis ${metres(face.maximum)}`} · {selectedHouse === 'east' ? 'EG-Entwurf' : 'Modellannahme'}</title>
           <polygon data-setback-area="true" points={face.points.map(point => point.join(',')).join(' ')} fill="#208c91" fillOpacity=".17" stroke="#167c82" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
           <g mask="url(#setback-outside)" data-setback-overflow="true"><polygon points={face.points.map(point => point.join(',')).join(' ')} fill="#c94f3e" fillOpacity=".25" /><polygon points={face.points.map(point => point.join(',')).join(' ')} fill="url(#setback-hatch)" stroke="#ad3e32" strokeWidth="2" vectorEffect="non-scaling-stroke" /></g>
           {dimensions && !face.id.startsWith('return') && (() => {

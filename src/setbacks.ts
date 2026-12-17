@@ -41,3 +41,27 @@ export function houseSetbacks(side: 'east' | 'west', parameters = currentSetback
   } else gable('return', 'Freier innerer Giebel', 0, 0, depth, -1)
   return { faces, sharedWall: sharedStart < sharedEnd ? [transform([0, sharedStart]), transform([0, sharedEnd])] : [], eaves, ridge, terrain, traufDepth }
 }
+// EG-Holzbau, Beiblatt „Abstandsflächen“ zum E3 (10.12.2026).
+// Its drawn footprint agrees with the E3.1 site plan. Reproduce the labelled
+// depths and the straight gable flanks; this is not a new legal calculation.
+export const egSetback = { eavesDepth: 3.27, gableEdge: 3, gablePeak: 4.27, northCornerGap: 3.35 } as const
+
+export function sitePlanSetbacks(side: 'east' | 'west') {
+  const model = houseSetbacks(side)
+  if (side === 'west') return model
+  const { x, z, width, depth } = siteHouseEnvelope()
+  const eaves = (id: string, name: string, south: number, direction: -1 | 1): SetbackFace => {
+    const wall: SetbackPoint[] = [[x, south], [x + width, south]]
+    const outer = wall.map(([east, from]): SetbackPoint => [east, from + direction * egSetback.eavesDepth])
+    return { id, name, wall, outer, points: [...wall, ...outer.toReversed()], minimum: egSetback.eavesDepth, maximum: egSetback.eavesDepth }
+  }
+  const ridgeStations = [z, z + depth / 2, z + depth]
+  const wall: SetbackPoint[] = ridgeStations.map(south => [x + width, south])
+  const outer: SetbackPoint[] = ridgeStations.map((south, index) => [x + width + (index === 1 ? egSetback.gablePeak : egSetback.gableEdge), south])
+  return {
+    ...model,
+    traufDepth: egSetback.eavesDepth,
+    faces: [eaves('north', 'Nordtraufe', z, -1), eaves('south', 'Südtraufe', z + depth, 1),
+      { id: 'gable', name: 'Ostgiebel', wall, outer, points: [wall[0], wall[2], ...outer.toReversed()], minimum: egSetback.gableEdge, maximum: egSetback.gablePeak }],
+  }
+}

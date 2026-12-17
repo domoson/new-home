@@ -1396,49 +1396,38 @@ Entwurfsannahmen und muessen mit dem Kuechenhersteller geprueft werden.
 
 ### Abstandsflächen im Außenanlagenplan
 
-Bei Auswahl von Haus Ost oder Haus West erscheint dessen Abstandsflächenprofil.
-Die gemeinsame Wand ist gestrichelt, die Flächen sind türkis; rote Schraffur
-zeigt Anteile außerhalb der jeweiligen **geplanten Grundstückshälfte**, einschließlich
-der angenommenen Teilung bei x=0. Andere Objektauswahl blendet die Flächen aus.
-Bemaßung schaltet nur die Tiefenmaße; der SVG-Export enthält Flächen und Annahmen.
-Profilpunkte sind auch Fangpunkte des Maßbands.
+**Haus Ost:** Die Lage folgt dem E3.1-Grundriss vom 14.12.2026 und dem separaten
+EG-Abstandsflächenblatt vom 10.12.2026 (E3). Das Hauptgebäude bleibt 7,20 × 10,59 m,
+aber steht gegenüber dem vorherigen App-Stand 29 cm weiter zur Straße. Die
+Nordwestecke hat dort 3,35 m Abstand in Richtung der Teilungslinie (kein Lot auf
+die schräge Nordgrenze). Hausnahe Anschlüsse folgen der Verschiebung. Grundstück,
+Teilung, Westhaus, Nachbarn, Luftbild und Bestand bleiben ortsfest.
+Die App verwendet weiterhin ihr eigenes angenähertes Flurstück, nicht die
+Grenzgeometrie einer amtlichen Vermessung; die Maße an anderen Ecken können daher
+vom EG-Blatt abweichen.
 
-`src/setbacks.ts` berechnet aus den aktuellen Hausmaßen, DG-Fußbodenhöhe,
-Kniestock, Wand- und Dachstärke, Neigung, Firstreserve, Gelände und Nachbarversatz:
-- Traufen: max(3 m, 0,4 × (Wandhöhe ab Gelände + Dachhöhe/3)) bei bis zu 70°;
-  darüber volle Dachhöhe. Der Firstabschluss ist im Dachhöhenansatz enthalten.
-- Giebel: max(3 m, 0,4 × örtliche Wandhöhe bis zur Dachhaut). Das Giebeldreieck
-  zählt voll, nicht pauschal zu einem Drittel. Die Firstreserve wird vorsorglich
-  entlang des gesamten Giebelprofils addiert. Profilknicke bei der 3-m-Untergrenze
-  werden exakt berechnet, nicht durch grobe Stützstellen angenähert.
-- Gemeinsame Wand nur im tatsächlichen Kontaktbereich beider versetzten
-  Haushälften (Ost 7,20 × 10,59 m, West 6,70 × 11,50 m) ausgenommen, **unter
-  Annahme zulässiger Grenzbebauung**. Freie Versatzstücke bleiben vorsorglich
-  dargestellt; auch dort kann die rechtliche Behandlung anders ausfallen und muss
-  geklärt werden. Beim Westhaus ragt das südliche Versatzstück (Versatz Süd) über
-  die Teilungslinie in die Ostparzelle und ist dort rot schraffiert.
-- Das Westhaus hat dieselben Geschosse, Dachneigung und Dachaufbauten wie Haus Ost
-  (Annahme). Weil es tiefer ist, liegt sein First rund 0,32 m höher; sein Profil
-  (`roofSetbackProfile` in `src/roofSetback.ts`) rechnet mit der eigenen Tiefe.
+Die Ostansicht im Außenanlagenplan zeigt die im EG-Beiblatt eingezeichneten
+Flächen: je 3,27 m an Nord- und Südtraufe sowie Ostgiebel mit geradlinigen Flanken
+von 3,00 m bis 4,27 m am First (Maßangabe des Zeichners). Der Westversatz ist dort
+nicht nachgewiesen und erscheint nicht als EG-Fläche. Die Planung und Abstands-
+flächen der Westhälfte sind nicht Bestandteil dieses Beiblatts.
 
-Aktuell Haus Ost rund 3,266 m an den Traufen und 3,00 bis 4,255 m am äußeren Giebel,
-Haus West rund 3,308 m an den Traufen und 3,00 bis 4,383 m am äußeren Giebel.
+**Haus West:** Die Flächen bleiben eine Modellannahme. Die Nordposition des
+6,70 × 11,50 m großen Platzhalters folgt aus der Nordtraufen-Abstandsfläche
+(ca. 3,31 m) an seiner Nordwestecke. Das Modell nimmt dieselben Geschosse,
+Dachneigung und denselben Dachaufbau wie im Osthaus an; das freie südliche
+Wandstück wird vorsorglich angezeigt. Das ist keine Aussage darüber, welche
+Flächen im späteren Entwurf rechtlich erforderlich sind.
 
-Der Nordversatz des Westhauses (aktuell 1,18 m nach Süden gegenüber der Nordwand
-von Haus Ost) wird nicht von Hand gesetzt: `northSetbackOffset` in `src/context.ts`
-nimmt die Nordtraufen-Abstandsfläche des Westhauses (3,308 m) und die schräge
-Nordgrenze an der Nordwestecke (das Westhaus liegt dort am nächsten an der
-Grenze) und rundet auf volle Zentimeter auf. Die Nordtraufen-Fläche berührt die
-Nordgrenze damit höchstens an dieser Ecke und ragt an keiner anderen Stelle über.
-Werden Höhen, Dachneigung oder Hausmaße im Modell geändert, passt sich der Versatz
-nach Neuladen an.
-Haus Ost bleibt unverändert; seine Nordtraufen-Fläche überragt die Nordgrenze an
-der Nordwestecke bereits im bisherigen Entwurf um rund 0,20 m.
+Rote Schraffur zeigt ausschließlich die geometrische Überlagerung mit Flächen
+außerhalb der jeweils in der App gezeigten Hälfte. Andere Objektauswahl blendet
+das Profil aus. Der SVG-Export enthält den angezeigten Plan, nicht die amtliche
+Grundstücksgrenze. Profilpunkte bleiben Fangpunkte des Maßbands.
 
 Die Flächen folgen den Wandnormalen, nicht der schrägen Grundstücksgrenze;
 an Gebäudeecken werden keine kreisförmigen Abstandspuffer ergänzt.
-Änderungen der zentralen Modellparameter aktualisieren die Berechnung nach Neuladen;
-keine fest eingetragenen heutigen Grenzabstandswerte. Keine Höhen-/Maßbearbeitung im UI.
+Änderungen der zentralen Modellparameter aktualisieren die überschlägige Westberechnung nach Neuladen;
+Keine Höhen-/Maßbearbeitung im UI.
 
 Grundregel nach [Art. 6 Abs. 1–6 BayBO](https://www.gesetze-bayern.de/Content/Document/BayBO-6),
 Fassung ab 01.05.2026, geprüft am 15.09.2026. Nicht die Sonderregel für Gemeinden

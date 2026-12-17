@@ -10,13 +10,9 @@ export const e3DrivewayPolygon: [number, number][] = [
   [siteBoundary[2][0], siteBoundary[2][1]],
   [12.315, 10.467],
   [9.244, 10.884],
-  [8.716, 2.029],
-  [8.716, 0],
-  [8.2, 0],
-  [8.2, .29],
-  [7.2, .29],
-  [7.2, 1.889],
-  [7.807, 1.889],
+  // Only the entrance end moves with the house; street and parking remain registered to the site.
+  ...([[8.716, 2.029], [8.716, 0], [8.2, 0], [8.2, .29], [7.2, .29], [7.2, 1.889], [7.807, 1.889]] as const)
+    .map(([x, z]): [number, number] => [x + housePlacement.x, z + housePlacement.z]),
   [8.348, 10.971],
 ]
 
