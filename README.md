@@ -1394,6 +1394,20 @@ Entwurfsannahmen und muessen mit dem Kuechenhersteller geprueft werden.
 
 ## Gelaende, Sonne und Fassaden
 
+### Gartenflächen der Osthälfte
+
+In **Außenanlagen → 2D → Gartenflächen** stehen pro Bereich Gesamtfläche und
+freie Fläche nebeneinander. Die Umschaltung **Gesamt / Frei** ändert nur die
+farbige Planebene. „Nord“ und „Süd“ beginnen jeweils an der Außenwand, „Ost“
+liegt dazwischen seitlich des Hauses. Die Hausgrundfläche ist in keinem Wert
+enthalten. Für „Frei“ werden geplante Zufahrt, Pflaster, Stellplätze (auch
+Rasengitter), Carport, Tonnenflächen, Terrasse samt Stufe, Wärmepumpenpodest,
+Eingangsstufen und Kiesstreifen abgezogen. Beete bleiben Teil der freien Fläche.
+
+Die Berechnung verwendet die Planpolygone aus dem Modell; gemeinsame Beläge
+werden je Bereich nur einmal abgezogen. Die Werte sind Planungshilfen und
+keine amtliche Flächenangabe oder Versiegelungsbilanz.
+
 ### Abstandsflächen im Außenanlagenplan
 
 **Haus Ost:** Die Lage folgt dem E3.1-Grundriss vom 14.12.2026 und dem separaten

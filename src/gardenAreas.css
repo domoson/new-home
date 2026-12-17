@@ -1,0 +1,50 @@
+.measure-tools .garden-area-toggle {
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #355641;
+}
+.garden-area-panel {
+  position: absolute;
+  z-index: 4;
+  top: 72px;
+  left: 18px;
+  width: min(292px, calc(100% - 36px));
+  padding: 10px 12px;
+  border: 1px solid #d6e0d1;
+  border-radius: 6px;
+  background: #fffffff7;
+  color: #263d32;
+  box-shadow: 0 3px 16px #2c493315;
+  font-size: 12px;
+}
+.garden-area-heading { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.garden-area-heading h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.garden-area-heading small { display: block; color: #50675b; font-size: 11px; font-weight: 400; }
+.garden-area-switch { display: flex; padding: 2px; border: 1px solid #d6e0d1; border-radius: 4px; background: #f3f6f0; }
+.garden-area-switch button { padding: 5px 7px; color: #355641; border-radius: 3px; font-size: 11px; }
+.garden-area-switch button[aria-pressed=true] { background: #315a45; color: #fff; }
+.garden-area-table { width: 100%; margin-top: 6px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.garden-area-table :is(th,td) { text-align: right; padding: 4px 1px; white-space: nowrap; border-bottom: 1px solid #e8eee4; }
+.garden-area-table th:first-child { text-align: left; }
+.garden-area-table tbody th { font-weight: 500; }
+.garden-area-table th i { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 2px; }
+.garden-area-table tfoot td { font-weight: 600; }
+.garden-area-panel p { margin: 6px 0 0; color: #50675b; font-size: 10px; line-height: 1.4; }
+@media (max-width: 930px) {
+  .garden-area-panel { top: 111px; }
+  .site-plan.site-plan-garden { padding-top: 305px; padding-bottom: 60px; }
+}
+@media (max-width: 700px) {
+  .garden-area-panel { width: min(330px, calc(100% - 28px)); left: 14px; top: 103px; }
+  .site-plan.site-plan-garden { padding-top: 329px; }
+}
+@media (max-height: 650px) and (max-width: 930px) {
+  .garden-area-panel { top: auto; bottom: 60px; padding: 7px 10px; }
+  .garden-area-table :is(th,td) { padding-top: 2px; padding-bottom: 2px; }
+  .site-plan.site-plan-garden { padding-top: 94px; padding-bottom: 92px; }
+}

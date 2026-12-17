@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
-import { MapPinned, Ruler, Trash2 } from 'lucide-react'
+import { MapPinned, Ruler, Sprout, Trash2 } from 'lucide-react'
 import { boundaryDistance, boundaryZ, partnerEnvelope, siteBasementEnvelope, siteBoundary, siteDivision, siteHouseEnvelope, siteParcels } from './context'
 import { sitePlanSetbacks } from './setbacks'
+import { GardenAreaLayer, GardenAreaPanel } from './GardenAreaView'
+import type { GardenDisplay } from './GardenAreaView'
 import { usePlanGestures } from './planGestures'
 import { distance, metres } from './measure'
 import type { PlanPoint } from './measure'
@@ -44,13 +46,16 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
   const [setbackLabelSize, setSetbackLabelSize] = useState(.34)
   const [pan, setPan] = useState({ x: 0, z: 0 })
   const [overview, setOverview] = useState(false)
+  const [gardenOpen, setGardenOpen] = useState(false)
+  const [gardenDisplay, setGardenDisplay] = useState<GardenDisplay>('net')
+  const gardenPanelId = useId()
   const [measuring, setMeasuring] = useState(false)
   const [origin, setOrigin] = useState<PlanPoint | null>(null)
   const [cursor, setCursor] = useState<PlanPoint | null>(null)
   const [lines, setLines] = useState<{ start: PlanPoint; end: PlanPoint }[]>([])
   const gestures = usePlanGestures(zoom, onZoom, { x: 0, y: 10 }, { x: pan.x, y: pan.z }, point => setPan({ x: point.x, z: point.y }), !measuring)
   const selectedHouse = selected === 'house-east' ? 'east' : selected === 'house-west' ? 'west' : null
-  const setbacks = selectedHouse ? sitePlanSetbacks(selectedHouse) : null
+  const setbacks = selectedHouse && !gardenOpen ? sitePlanSetbacks(selectedHouse) : null
   const location = (event: PointerEvent<SVGSVGElement>) => {
     const matrix = event.currentTarget.getScreenCTM()!
     const position = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse())
@@ -76,8 +81,9 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
     return () => observer.disconnect()
   }, [width, height])
   return <>
-    <div className="measure-tools"><button className={`icon-button ${measuring ? 'on' : ''}`} aria-label="Maßband" title="Maßband" aria-pressed={measuring} onClick={() => { setMeasuring(!measuring); setOrigin(null) }}><Ruler size={19} /></button><button className="icon-button" aria-label="Messungen löschen" title="Messungen löschen" disabled={!lines.length && !origin} onClick={() => { setLines([]); setOrigin(null) }}><Trash2 size={18} /></button><button className={`icon-button ${overview ? 'on' : ''}`} aria-label="Nachbarschaft einpassen" title="Nachbarschaft einpassen" aria-pressed={overview} onClick={() => { setOverview(!overview); setPan({ x: 0, z: 0 }) }}><MapPinned size={19} /></button></div>
-    <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" className="floor-plan site-plan" role="img" aria-label="Außenanlagenplan" tabIndex={0} viewBox={`${-width / 2 - pan.x} ${10 - height / 2 - pan.z} ${width} ${height}`} style={{ fontFamily: 'IBM Plex Sans, sans-serif', touchAction: 'none', cursor: measuring ? 'crosshair' : 'grab' }} onPointerDown={event => {
+    <div className="measure-tools"><button className={`icon-button ${measuring ? 'on' : ''}`} aria-label="Maßband" title="Maßband" aria-pressed={measuring} onClick={() => { setMeasuring(!measuring); setOrigin(null); if (!measuring) setGardenOpen(false) }}><Ruler size={19} /></button><button className="icon-button" aria-label="Messungen löschen" title="Messungen löschen" disabled={!lines.length && !origin} onClick={() => { setLines([]); setOrigin(null) }}><Trash2 size={18} /></button><button className={`icon-button ${overview ? 'on' : ''}`} aria-label="Nachbarschaft einpassen" title="Nachbarschaft einpassen" aria-pressed={overview} onClick={() => { setOverview(!overview); setPan({ x: 0, z: 0 }) }}><MapPinned size={19} /></button><button className={`icon-button garden-area-toggle ${gardenOpen ? 'on' : ''}`} aria-expanded={gardenOpen} aria-controls={gardenOpen ? gardenPanelId : undefined} onClick={() => { setGardenOpen(!gardenOpen); if (!gardenOpen) { setMeasuring(false); setOrigin(null) } }}><Sprout size={16} aria-hidden="true" />Gartenflächen</button></div>
+    {gardenOpen && <GardenAreaPanel id={gardenPanelId} display={gardenDisplay} onDisplay={setGardenDisplay} />}
+    <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" className={`floor-plan site-plan ${gardenOpen ? 'site-plan-garden' : ''}`} role="img" aria-label="Außenanlagenplan" tabIndex={0} viewBox={`${-width / 2 - pan.x} ${10 - height / 2 - pan.z} ${width} ${height}`} style={{ fontFamily: 'IBM Plex Sans, sans-serif', touchAction: 'none', cursor: measuring ? 'crosshair' : 'grab' }} onPointerDown={event => {
       event.currentTarget.focus()
       if (measuring) { const point = location(event); if (origin) { if (distance(origin, point) > .01) setLines([...lines, { start: origin, end: point }]); setOrigin(null) } else setOrigin(point); return }
       gestures.pointerDown(event)
@@ -137,6 +143,7 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
         <title>Zaun: {metres(lineLength(start, end))}</title><path d={`M${start} L${end}`} stroke="#52665e" strokeWidth=".1" strokeDasharray=".16 .07" />
         {dimensions && !setbacks && lineLength(start, end) > .5 && <Dimension start={start} end={end} offset={side === 2 ? .7 : -.8} label={`Zaun ${metres(lineLength(start, end))}`} />}
       </g>)}
+      {gardenOpen && <GardenAreaLayer display={gardenDisplay} />}
       {setbacks && selectedHouse && <g data-setbacks={selectedHouse} pointerEvents="none" role="group" aria-label={selectedHouse === 'east' ? 'Abstandsflächen laut EG-Entwurf' : 'Abstandsflächen West, Modellannahme'}>
         <title>{selectedHouse === 'east' ? 'EG-Beiblatt zum E3, Lage aus E3.1: 3,27 m an den Traufen, bis 4,27 m am Ostgiebel. Keine eingezeichnete Fläche an der Trennwand. Nicht mit einem Genehmigungsnachweis gleichzusetzen.' : 'Vorläufiges Modell des Westhauses: 0,4 H, mindestens 3 m, freies Versatzstück vorsorglich mitgerechnet. Kein Genehmigungsnachweis.'} Rot: außerhalb der in der App dargestellten Grundstückshälfte.</title>
         {selectedHouse === 'east' && dimensions && <Dimension start={[siteHouseEnvelope().x, boundaryZ(siteHouseEnvelope().x, 0)]} end={[siteHouseEnvelope().x, siteHouseEnvelope().z]} offset={-.8} labelSize={setbackLabelSize} />}
