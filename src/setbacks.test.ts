@@ -31,7 +31,7 @@ it('rechnet das Westhaus mit eigenen Massen und beruecksichtigt dessen freies su
   const [northFace, southFace, gable] = west.faces
   expect(northFace.wall.map(point => point[1])).toEqual([north + partner.z, north + partner.z])
   expect(northFace.wall.map(point => Math.abs(point[0]))).toEqual([0, partner.width])
-  expect(southFace.wall.map(point => point[1])).toEqual([north + partner.z + partner.depth, north + partner.z + partner.depth])
+  for (const point of southFace.wall) expect(point[1]).toBeCloseTo(north + partner.z + partner.depth, 10)
   expect(gable.wall.every(point => point[0] === -partner.width)).toBe(true)
   expect(gable.wall[0][1]).toBeCloseTo(north + partner.z)
   expect(gable.wall.at(-1)![1]).toBeCloseTo(north + partner.z + partner.depth)
@@ -86,10 +86,10 @@ it('zeichnet für Ost genau die drei Flächen aus dem EG-Beiblatt und die E3.1-H
   expect(sitePlanSetbacks('west')).toEqual(houseSetbacks('west'))
 })
 
-it('lässt Grundstück und Westhaus ortsfest und verschiebt die hausnahen Anschlüsse mit', () => {
-  expect(polygonArea(siteParcels.east)).toBeCloseTo(303.632, 2)
-  expect(polygonArea(siteParcels.west)).toBeCloseTo(303.632, 2)
-  expect(partnerEnvelope().z).toBeCloseTo(1.18, 2)
+it('bindet Haus und Außenanlagen an die neue Grundstücksgeometrie', () => {
+  expect(polygonArea(siteParcels.east)).toBeCloseTo(305.279, 2)
+  expect(polygonArea(siteParcels.west)).toBeCloseTo(305.279, 2)
+  expect(partnerEnvelope().z).toBeCloseTo(1.37, 2)
   const bounds = siteHouseEnvelope(), items = Object.fromEntries(siteItems.map(item => [item.id, item]))
   expect(items['terrace-east'].points[0][1]).toBeCloseTo(bounds.z + bounds.depth)
   expect(items['heatpump-east'].points[0][1]).toBeCloseTo(bounds.z + outdoorHeatPump.pad.z)

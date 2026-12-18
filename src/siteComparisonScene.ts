@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { siteBoundary } from './context'
+import { siteBoundary, siteDivision } from './context'
 import type { SceneSettings, WestHouseView } from './context'
 import { createContextTree } from './contextTree'
 import { existingDrive, existingPlants } from './existingSiteData'
@@ -103,7 +103,11 @@ function fieldSurface(west: WestHouseView, onAerialStatus: (status: AerialStatus
       ctx.lineWidth = photo ? .10 : .07; ctx.strokeStyle = riskColors[risk]; ctx.stroke()
       ctx.fillStyle = riskColors[risk] + '4a'; ctx.fill()
     }
-    if (showLines) { path(siteBoundary); ctx.lineWidth = .15; ctx.strokeStyle = photo ? '#fff9e7' : '#2c483e'; ctx.stroke() }
+    if (showLines) {
+      path(siteBoundary); ctx.lineWidth = .15; ctx.strokeStyle = photo ? '#fff9e7' : '#2c483e'; ctx.stroke()
+      ctx.setLineDash([.27,.14]); ctx.beginPath(); ctx.moveTo(...siteDivision[0]); ctx.lineTo(...siteDivision[1])
+      ctx.lineWidth = .085; ctx.stroke(); ctx.setLineDash([])
+    }
     texture.needsUpdate = true
   }
   return { mesh, draw, texture, loadAerial, dispose, aerialReady: () => aerialStatus === 'ready' }

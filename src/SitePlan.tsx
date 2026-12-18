@@ -18,8 +18,8 @@ type Point = [number, number]
 
 const lineLength = (start: Point, end: Point) => Math.hypot(end[0] - start[0], end[1] - start[1])
 const fenceSegments: { start: Point; end: Point; side: number }[] = []
-for (let side = 0; side < 4; side++) {
-  const start = siteBoundary[side], end = siteBoundary[(side + 1) % 4]
+for (let side = 0; side < siteBoundary.length; side++) {
+  const start = siteBoundary[side], end = siteBoundary[(side + 1) % siteBoundary.length]
   if (side !== 2) { fenceSegments.push({ start, end, side }); continue }
   const edges = [start[0], end[0], ...siteParking.flatMap(({ carport, open, point, streetZ }) => {
     const xs = [carport.x, carport.x + carport.width, open.x, open.x + open.width].map(x => point(x, streetZ(x))[0])
@@ -63,7 +63,7 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
     if (event.shiftKey && origin) return Math.abs(point.x - origin.x) > Math.abs(point.z - origin.z) ? { x: point.x, z: origin.z } : { x: origin.x, z: point.z }
     let minimum = 8 / Math.hypot(matrix.a, matrix.b)
     const basementCorners = (['east', 'west'] as const).flatMap(side => rectCorners(siteBasementEnvelope(side)))
-    for (const [x, z] of [...siteBoundary, ...siteItems.flatMap(item => item.points), ...basementCorners, ...neighborItems.flatMap(item => item.points), ...neighborhoodParcels.flatMap(parcel => parcel.points), ...(setbacks?.faces.flatMap(face => face.points) ?? [])]) {
+    for (const [x, z] of [...siteBoundary, ...siteDivision, ...siteItems.flatMap(item => item.points), ...basementCorners, ...neighborItems.flatMap(item => item.points), ...neighborhoodParcels.flatMap(parcel => parcel.points), ...(setbacks?.faces.flatMap(face => face.points) ?? [])]) {
       const gap = distance(point, { x, z })
       if (gap < minimum) { minimum = gap; point = { x, z } }
     }
@@ -99,10 +99,10 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
         </g>)}
         {overview && <text x="-12" y="-30" textAnchor="middle" fontSize="1.25" fill="#607068">Hallerstraße</text>}
       </g>
-      <polygon points={siteBoundary.map(point => point.join(',')).join(' ')} fill="url(#site-grass)" stroke="#9da995" strokeWidth=".025" />
+      <polygon data-survey-boundary="true" points={siteBoundary.map(point => point.join(',')).join(' ')} fill="url(#site-grass)" stroke="#9da995" strokeWidth=".05"><title>Flurstück 74 · aus der Katasterkarte rekonstruiert, nicht vermessen</title></polygon>
       <path d={`M${siteBoundary[3]} L${siteBoundary[2]}`} stroke="#d3d8d2" strokeWidth=".12" />
       <text x="0" y="25" textAnchor="middle" fontSize={overview ? 1.25 : .5} fill="#607068">An der Röth</text>
-      <path d={`M${siteDivision[0]} L0,${Math.min(siteHouseEnvelope().z, partnerEnvelope().z)} M0,${Math.max(siteHouseEnvelope().z + siteHouseEnvelope().depth, partnerEnvelope().z + partnerEnvelope().depth)} L${siteDivision[1]}`} stroke="#809a72" strokeWidth=".45" />
+      <path data-survey-division="50:50" d={`M${siteDivision[0]} L0,${Math.min(siteHouseEnvelope().z, partnerEnvelope().z)} M0,${Math.max(siteHouseEnvelope().z + siteHouseEnvelope().depth, partnerEnvelope().z + partnerEnvelope().depth)} L${siteDivision[1]}`} stroke="#618364" strokeWidth=".10" strokeDasharray=".27 .14"><title>Vorgeschlagene 50:50-Teilung, parallel zur Verbindung der Grenzmitten</title></path>
       <g data-splash-strip="true">
         <title>Traufstreifen: 40 cm grauer Kies, Lichtschächte ausgespart</title>
         <defs><pattern id="site-gravel" width=".16" height=".16" patternUnits="userSpaceOnUse"><rect width=".16" height=".16" fill="#c3c5bf" /><circle cx=".04" cy=".05" r=".018" fill="#939891" /><circle cx=".12" cy=".13" r=".014" fill="#e1e2dc" /></pattern></defs>

@@ -14,8 +14,8 @@ describe('Buckenhof: DOP20 in the same site frame as the stock model', () => {
     const [a,b,c,d,e,f] = aerialPlacement()
     const { west, east, north, south } = aerialBounds
     expect([e,f]).toEqual(utmToSite(west,north))
-    expect([e+a,f+b]).toEqual(utmToSite(east,north))
-    expect([e+c,f+d]).toEqual(utmToSite(west,south))
+    expect([e+a,f+b]).toEqual(utmToSite(east,north).map(value => expect.closeTo(value, 12)))
+    expect([e+c,f+d]).toEqual(utmToSite(west,south).map(value => expect.closeTo(value, 12)))
     expect(Math.hypot(e+a+c-utmToSite(east,south)[0],f+b+d-utmToSite(east,south)[1])).toBeLessThan(1e-10)
     const det = a*d-b*c
     expect(det).toBeGreaterThan(2000)

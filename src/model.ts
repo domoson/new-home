@@ -4,6 +4,7 @@ import { buildProviderFloor } from './providerPlan'
 import { buildEgHolzhausE3Floor } from './egHolzhausE3'
 import { kitchenModules } from './kitchenStorage'
 import { applyWindowEdits } from './windowEdits'
+import { siteDivision } from './siteSurvey'
 
 export type FloorId = 'KG' | 'EG' | 'OG' | 'DG'
 export type Rect = { x: number; z: number; width: number; depth: number; footprint?: StairPoint[] }
@@ -29,9 +30,8 @@ export const frostSkirtDepth = .8
 export function frostSkirts(): Rect[] {
   return []
 }
-// E3.1: Nordwestecke der Osthälfte 3,35 m südlich der Nordgrenze (entlang der Kommunwand).
-// Im bestehenden Lagekoordinatensystem liegt die Nordgrenze bei x = 0 auf z ≈ -3,061 m.
-export const housePlacement = { x: 0, z: .29 }
+// Keep the E3.1 distance measured along the new party-wall axis to the north boundary.
+export const housePlacement = { x: 0, z: Number((siteDivision[0][1] + 3.35).toFixed(6)) }
 export const stair = winderCore
 export const interiorWallThickness = .155
 export const standardDoor = { width: .885, height: 2.11, frame: .03 }

@@ -37,7 +37,7 @@ Analyse abgeflachten 3D-Kronen verdecken das Foto nicht.
 Bildquelle: [DOP20 RGB der Bayerischen Vermessungsverwaltung](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=dop20rgb),
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bearbeitung:
 Ausschnitt (UTM32 648352 / 5495084 bis 648403 / 5495135), JPEG-Kompression,
-affine Übertragung in die bestehende App-Grundstücksfigur. Lokal
+maßstabstreue UTM-Registrierung in den Katasterrahmen der App. Lokal
 mitgeliefert und erst beim Einschalten geladen; keine Maps-API und kein
 Netzabruf bei einem bereits lokal bereitgestellten App-Build. Im Luftbild
 sichtbare Dachkanten oder Kronenspitzen sind keine Wand- oder
@@ -72,9 +72,9 @@ Bayerische Vermessungsverwaltung – www.geodaten.bayern.de (Daten verändert),
 [LoD2](https://geodaten.bayern.de/opengeodata/OpenDataDetail.html?pn=lod2)
 mit den Objekten DEBY_LOD2_3282392 und DEBY_LOD2_3283097 (18.08.2026);
 Orthofoto DOP20 und Oberflächenmodell DOM20 vom 13.06.2025, Geländemodell
-DGM1 vom 20.12.2021 und ergänzende Laserpunkte vom 22.12.2021. Lage über
-vier Eckpunkte der Flurkarte in die rekonstruierte Grundstücksfigur
-übertragen. Höhen des Altbaus relativ zu 288,90 m NHN auf das flache
+DGM1 vom 20.12.2021 und ergänzende Laserpunkte vom 22.12.2021. Die
+ursprünglich über vier Eckpunkte eingepassten Bestandsdaten werden in den
+metrischen Katasterrahmen rückprojiziert; kein unabhängiges Aufmaß des Bestands. Höhen des Altbaus relativ zu 288,90 m NHN auf das flache
 App-Gelände gesetzt. Gebäudehüllen vereinfacht trianguliert; Farben,
 Fassadendetails, Fenster, Dachaufsätze, Tordetails, Zaun und Beläge sind
 Annäherungen nach Fotos. Keine privaten Referenzfotos, Google-Kartenbilder

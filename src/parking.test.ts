@@ -9,7 +9,7 @@ test('Je Haushälfte zwei Mindeststellplätze, Carport mit 3 m Südabstand und f
     expect(carport.depth).toBe(6)
     for (const [x, z] of rectCorners(carport)) expect(boundaryDistance(point(x, z), 2)).toBeGreaterThanOrEqual(3 - 1e-9)
     expect(Math.min(...rectCorners(carport).map(([x, z]) => boundaryDistance(point(x, z), 2)))).toBeCloseTo(3, 9)
-    expect(Math.min(streetZ(open.x), streetZ(open.x + open.width)) - open.z - open.depth).toBeCloseTo(.45, 9)
+    expect(Math.min(streetZ(open.x), streetZ(open.x + open.width)) - open.z - open.depth).toBeCloseTo(side === 'east' ? .05 : .45, 9)
     for (const rectangle of [carport, covered, open, bins, binAccess]) for (const [x, z] of rectCorners(rectangle)) {
       const world = point(x, z)
       for (const edge of [0, 1, 2, 3]) expect(boundaryDistance(world, edge)).toBeGreaterThanOrEqual(0)

@@ -1408,17 +1408,32 @@ Die Berechnung verwendet die Planpolygone aus dem Modell; gemeinsame Beläge
 werden je Bereich nur einmal abgezogen. Die Werte sind Planungshilfen und
 keine amtliche Flächenangabe oder Versiegelungsbilanz.
 
+### Flurstück 74 und Teilung
+
+Die fünf Ecken stammen aus den Mittellinien der amtlichen ALKIS-Parzellarkarte
+in UTM32 (EPSG:25832), kontrolliert an der Flurkarte 1:250 vom 09.12.2026
+(ADBV Erlangen). Die gesamte Kontur einschließlich Westknick misst im Modell
+610,56 m²; der Grundbuchwert ist 611 m². Es wurde weder nachskaliert noch ein
+Kataster-Grenzpunktnachweis übernommen. Die neuen Hausachsen und das Luftbild
+teilen sich ein maßstabstreues Koordinatensystem; Bestandsobjekte wurden aus
+ihrer bisherigen Registrierung neu eingepasst.
+
+Die Teilung läuft parallel zur Verbindung der Mittelpunkte der Nord- und
+Südgrenze. Ihre Querposition wird auf zwei gleich große Modellflächen berechnet
+(je 305,28 m²). Das ist die gewünschte 50:50-Variante, nicht die vermessene oder
+in der Urkunde gerundete Aufteilung. Quelle der Kartengeometrie:
+Bayerische Vermessungsverwaltung, ALKIS-Parzellarkarte 2026,
+© Bayerische Vermessungsverwaltung – [www.geodaten.bayern.de](https://www.geodaten.bayern.de/),
+Daten verändert.
+
 ### Abstandsflächen im Außenanlagenplan
 
-**Haus Ost:** Die Lage folgt dem E3.1-Grundriss vom 14.12.2026 und dem separaten
-EG-Abstandsflächenblatt vom 10.12.2026 (E3). Das Hauptgebäude bleibt 7,20 × 10,59 m,
-aber steht gegenüber dem vorherigen App-Stand 29 cm weiter zur Straße. Die
-Nordwestecke hat dort 3,35 m Abstand in Richtung der Teilungslinie (kein Lot auf
-die schräge Nordgrenze). Hausnahe Anschlüsse folgen der Verschiebung. Grundstück,
-Teilung, Westhaus, Nachbarn, Luftbild und Bestand bleiben ortsfest.
-Die App verwendet weiterhin ihr eigenes angenähertes Flurstück, nicht die
-Grenzgeometrie einer amtlichen Vermessung; die Maße an anderen Ecken können daher
-vom EG-Blatt abweichen.
+**Haus Ost:** Die Lage orientiert sich am E3.1-Grundriss vom 14.12.2026 und
+am EG-Abstandsflächenblatt vom 10.12.2026. Das Gebäude bleibt 7,20 × 10,59 m;
+die Kommunwand liegt auf der berechneten Teilungslinie. Die Nordwestecke
+bleibt 3,35 m entlang der Teilungslinie von der Nordgrenze entfernt (kein
+Lot). Durch die neue Achse verschiebt bzw. dreht sich die Lage auf der
+Katasterkarte, nicht der Grundriss.
 
 Die Ostansicht im Außenanlagenplan zeigt die im EG-Beiblatt eingezeichneten
 Flächen: je 3,27 m an Nord- und Südtraufe sowie Ostgiebel mit geradlinigen Flanken
@@ -1452,14 +1467,7 @@ Vorbauten, Dachaufbauten oder rechtlich gesicherter Flächen auf Nachbargrundst�
 Rot ist eine geometrische Warnung, keine Feststellung der Unzulässigkeit;
 türkis ist umgekehrt keine Freigabe. Kein Genehmigungs- oder Abstandsflächennachweis.
 
-Das gemeinsame Grundstueck und sein Umfeld sind schematisch rekonstruiert.
-Grenzverlaeufe, Nordrichtung und Hausachsen bleiben als Entwurfsannahmen erhalten;
-eine amtliche Georeferenzierung oder Vermessung liegt nicht vor.
-
-Die mittige Teilung, Hauspositionen und Nachbarschaft bleiben schematische
-Entwurfsannahmen. Der kleinste senkrechte Hauskoerperabstand bleibt mindestens
-3 m; die 3-m-Vorgabe stammt vom Nutzer.
-kein vermessener Lageplan oder Nachweis aller Vorschriften des Bebauungsplans.
+Die Nachbarschaft und die vorgesehenen Hauspositionen sind Entwurfsannahmen.
 Dachueberstaende, Vordach, Grenzwanddetails und rechtliche Abstandsdefinitionen
 sind von diesem geometrischen Hauskoerpernachweis nicht abgedeckt.
 Gelaende liegt vorlaeufig 20 cm unter EG-Fertigboden. Wege, Terrassen und

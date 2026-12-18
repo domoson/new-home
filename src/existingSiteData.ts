@@ -1,3 +1,5 @@
+import { legacyToSurveySite } from './siteSurvey'
+
 /** Local x/z in metres, z positive towards the street. No survey of individual stems. */
 export type SitePoint = [number, number]
 export interface ExistingPlant {
@@ -57,8 +59,9 @@ export const existingBuildings: ExistingBuilding[] = [
     { type: 'wall', vertices: [[8.137,0.06,7.205],[8.137,3.242,7.205],[7.223,3.242,-0.284],[7.223,0.06,-0.284]] },
   ] },
 ]
-export const existingDrive: SitePoint[] = [[7.29,9.78],[8.81,9.63],[8.86,10.07],[12.12,9.73],[13.62,20.79],[10.0,21.14],[8.87,13.2],[7.64,12.41]]
-export const existingPlants: ExistingPlant[] = [
+const previousDrive: SitePoint[] = [[7.29,9.78],[8.81,9.63],[8.86,10.07],[12.12,9.73],[13.62,20.79],[10.0,21.14],[8.87,13.2],[7.64,12.41]]
+export const existingDrive = previousDrive.map(([x,z]) => legacyToSurveySite(x,z))
+const previousPlants: ExistingPlant[] = [
   { id: 'S1', label: 'Hohe Gruppe Südwest', kind: 'tree', x: -11.7, z: 19.9, rx: 2, rz: 1.85, angle: -4, height: 14, range: [10, 17], note: 'Mehrere Nadelspitzen im Foto. Laserscan 2021 bis 15,3 m, Oberflächenmodell 2025 nur 10,3 m. Höhe und Zahl vor Ort klären.' },
   { id: 'S2', label: 'Straßenrand West', kind: 'hedge', x: -8.85, z: 22.05, rx: 4.8, rz: 0.85, angle: -6, height: 2, range: [1, 3.2], note: 'Unregelmäßiger Gehölzsaum am Zaun. Einzeldichte und Verlauf unsicher.' },
   { id: 'S3', label: 'Krone westlich der Teilung', kind: 'tree', x: -1.95, z: 21.05, rx: 2.1, rz: 1.8, angle: -12, height: 5.2, range: [4, 6.5], note: 'Westlicher Höhenpunkt im Kronenband. Keine sichere Aussage zu Stamm oder Grundstücksseite.' },
@@ -76,3 +79,12 @@ export const existingPlants: ExistingPlant[] = [
   { id: 'E2', label: 'Schmaler Baum am Tor', kind: 'tree', x: 12.1, z: 19, rx: 0.88, rz: 0.78, angle: -6, height: 6, range: [4, 8], note: 'Schmale Krone aus den Fotos; Lage am östlichen Torrand plausibel. Laserscan 2021 bis 3,7 m; im Raster 2025 nicht aufgelöst. Höhe aus Perspektive geschätzt.' },
   { id: 'G4', label: 'Kleingehölz im Westgarten', kind: 'shrub', x: -6.1, z: 17.6, rx: 0.85, rz: 1.1, angle: 28, height: 1.3, range: [0.6, 2], note: 'Niedriger Bestand in der Rasenfläche. Unsicher, Raster bis 1 m, ältere Laserpunkte bis 1,6 m.' },
 ]
+
+export const existingPlants: ExistingPlant[] = previousPlants.map(plant => {
+  const [x,z] = legacyToSurveySite(plant.x,plant.z)
+  const angle = (plant.angle ?? 0) * Math.PI / 180
+  const [ex,ez] = legacyToSurveySite(plant.x + Math.cos(angle),plant.z + Math.sin(angle))
+  const [sx,sz] = legacyToSurveySite(plant.x - Math.sin(angle),plant.z + Math.cos(angle))
+  return { ...plant, x, z, angle: Math.atan2(ez-z,ex-x) * 180/Math.PI,
+    rx: plant.rx * Math.hypot(ex-x,ez-z), rz: plant.rz * Math.hypot(sx-x,sz-z) }
+})

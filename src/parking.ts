@@ -8,7 +8,7 @@ export const carportScreen = { depth: .06, width: .06, pitch: .1, base: -.04 }
 export const e3DrivewayPolygon: [number, number][] = [
   [9.681, boundaryZ(9.681, 2)],
   [siteBoundary[2][0], siteBoundary[2][1]],
-  [12.315, 10.467],
+  [boundaryX(10.467, 1), 10.467],
   [9.244, 10.884],
   // Only the entrance end moves with the house; street and parking remain registered to the site.
   ...([[8.716, 2.029], [8.716, 0], [8.2, 0], [8.2, .29], [7.2, .29], [7.2, 1.889], [7.807, 1.889]] as const)
@@ -19,7 +19,7 @@ export const e3DrivewayPolygon: [number, number][] = [
 export const rectCorners = ({ x, z, width, depth }: SiteRect): [number, number][] => [[x, z], [x + width, z], [x + width, z + depth], [x, z + depth]]
 
 export const siteParking = (['east', 'west'] as const).map(side => {
-  const angle = side === 'west' ? Math.atan2(siteBoundary[0][0] - siteBoundary[3][0], siteBoundary[3][1] - siteBoundary[0][1]) : -Math.atan2(siteBoundary[2][0] - siteBoundary[1][0], siteBoundary[2][1] - siteBoundary[1][1])
+  const angle = side === 'west' ? Math.atan2(siteBoundary[4][0] - siteBoundary[3][0], siteBoundary[3][1] - siteBoundary[4][1]) : -Math.atan2(siteBoundary[2][0] - siteBoundary[1][0], siteBoundary[2][1] - siteBoundary[1][1])
   const cosine = Math.cos(angle), sine = Math.sin(angle)
   const carportWidth = 3
   const origin = side === 'west' ? { x: boundaryX(12, 3) + .18 / cosine, z: 12 } : { x: boundaryX(12, 1) - (carportWidth + .18) / cosine, z: 12 }

@@ -29,12 +29,11 @@ it('ordnet Aussenstile den Menuefarben zu und erkennt individuelle Anpassungen',
   expected.forEach((appearance, index) => expect(exteriorStyles[index + 1].appearance).toMatchObject({ ...appearance, composition: 'plaster' }))
 })
 
-it('rekonstruiert die vier Grenzlaengen und eine flaechengleiche Nord-Sued-Teilung', () => {
-  for (const [index, point] of siteBoundary.entries()) {
-    const next = siteBoundary[(index + 1) % 4]
-    expect(Math.hypot(next[0] - point[0], next[1] - point[1])).toBeCloseTo(siteLengths[index], 8)
-  }
-  expect(siteArea).toBeCloseTo(607.2641, 4)
+it('benutzt die fünf Katasterkanten und eine flächengleiche Nord-Süd-Teilung', () => {
+  expect(siteBoundary).toHaveLength(5)
+  const expectedLengths = [20.7489, 25.4978, 28.0264, 23.0017, 2.6959]
+  for (const [index, measured] of siteLengths.entries()) expect(measured).toBeCloseTo(expectedLengths[index], 3)
+  expect(siteArea).toBeCloseTo(610.5579, 4)
   expect(polygonArea(siteParcels.west)).toBeCloseTo(siteArea / 2, 8)
   expect(polygonArea(siteParcels.east)).toBeCloseTo(siteArea / 2, 8)
   expect(siteDivision.every(point => point[0] === 0)).toBe(true)

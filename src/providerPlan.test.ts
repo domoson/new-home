@@ -276,15 +276,16 @@ describe('Anbieterentwurf', () => {
       }
     }
   })
-  it('preserves the parcel and its equal split while applying the offered stagger', () => {
-    expect(siteBoundary).toEqual([[-10.056098883413, -1.667802356868], [10.250012281990, -4.480603334238], [13.648101413502, 20.791970540504], [-14.323750719705, 23.472546642384]])
-    expect(siteArea).toBeCloseTo(607.2641)
-    expect(polygonArea(siteParcels.east)).toBeCloseTo(polygonArea(siteParcels.west))
-    expect(partner).toEqual({ x: -6.9, z: .9, width: 6.9, depth: 10.5 })
-    for (const corner of [[0, 0], [6.9, 0], [6.9, 10.5], [0, 10.5], [-6.9, .9], [-6.9, 11.4]] as [number, number][]) {
+  it('keeps the offered building square to the party wall on the digitised parcel', () => {
+    expect(siteBoundary).toHaveLength(5)
+    expect(siteArea).toBeCloseTo(610.5579)
+    expect(polygonArea(siteParcels.east)).toBeCloseTo(polygonArea(siteParcels.west), 8)
+    const { x, z, width, depth } = siteHouseEnvelope()
+    expect([x, width, depth]).toEqual([0, 7.2, 10.59])
+    expect(partner.width).toBe(6.7)
+    for (const corner of [[x, z], [width, z], [width, z + depth], [x, z + depth]] as [number, number][]) {
       for (let side = 0; side < 4; side++) expect(boundaryDistance(corner, side)).toBeGreaterThan(0)
     }
-    expect(boundaryDistance([-6.9, .9], 0)).toBeCloseTo(2.976563811)
   })
   it('ascends from the south to the north on the actual stair treads', () => {
     const line = stairWalkingLine(2.97), steps = winderSteps(2.97)

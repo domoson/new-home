@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { existingBuildings } from './existingSiteData'
+import { legacyToSurveySite } from './siteSurvey'
 import type { SitePoint, Vertex } from './existingSiteData'
 
 export const oldOutlines = existingBuildings.flatMap(b => b.surfaces.filter(s => s.type === 'ground')
-  .map(s => s.vertices.map(([x,,z]): SitePoint => [x,z])))
+  .map(s => s.vertices.map(([x,,z]): SitePoint => legacyToSurveySite(x,z))))
 
 // Project to the dominant plane for triangulation only. Keep the actual 3D vertices:
 // some faces are concave and the source is not an orthogonal box.
@@ -33,7 +34,14 @@ function clip(vertices: Vertex[], upper: boolean) {
   return out
 }
 
-export function addExistingBuildings(target: THREE.Group) {
+export function addExistingBuildings(site: THREE.Group) {
+  // Re-register the complete stock assembly, including its façade details,
+  // rather than moving the existing house with the proposed party wall.
+  const target = new THREE.Group()
+  const [x,z] = legacyToSurveySite(0,0), [xx,xz] = legacyToSurveySite(1,0), [zx,zz] = legacyToSurveySite(0,1)
+  target.matrixAutoUpdate = false
+  target.matrix.set(xx-x, 0, zx-x, x, 0, 1, 0, 0, xz-z, 0, zz-z, z, 0, 0, 0, 1)
+  site.add(target)
   const surface = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: .86, side: THREE.DoubleSide })
   const plaster = surface('#eee8dd'), timber = surface('#974c3f'), joint = surface('#6b3029')
   const roof = surface('#504d4b'), trim = surface('#373b3c'), frame = surface('#f3f2e9'), red = surface('#843736')

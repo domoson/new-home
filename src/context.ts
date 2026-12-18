@@ -4,22 +4,21 @@ import type { Rect, WindowEdits } from './model'
 import { modelRoofSetbackInput, roofSetbackProfile } from './roofSetback'
 import type { TimberOptions } from './timberCladding'
 
-export const siteBoundary: [number, number][] = [[-10.056098883413, -1.667802356868], [10.250012281990, -4.480603334238], [13.648101413502, 20.791970540504], [-14.323750719705, 23.472546642384]]
-export const siteLengths = [20.5, 25.5, 28.1, 25.5] as const
-export const polygonArea = (points: [number, number][]) => Math.abs(points.reduce((sum, [east, south], index) => { const next = points[(index + 1) % points.length]; return sum + east * next[1] - south * next[0] }, 0)) / 2
-export const siteArea = polygonArea(siteBoundary)
+import { siteBoundary, westBoundarySide } from './siteSurvey'
+export { deedParcelArea, polygonArea, siteArea, siteBoundary, siteDivision, siteHalfArea, siteLengths, siteParcels } from './siteSurvey'
+
 export function boundaryZ(east: number, side: 0 | 2) {
   const start = siteBoundary[side], end = siteBoundary[side + 1]
   return start[1] + (end[1] - start[1]) * (east - start[0]) / (end[0] - start[0])
 }
 export function boundaryX(south: number, side: 1 | 3) {
-  const start = siteBoundary[side], end = siteBoundary[(side + 1) % 4]
+  const segment = side === 3 ? westBoundarySide(south) : side
+  const start = siteBoundary[segment], end = siteBoundary[(segment + 1) % siteBoundary.length]
   return start[0] + (end[0] - start[0]) * (south - start[1]) / (end[1] - start[1])
 }
-export const siteDivision: [number, number][] = [[0, boundaryZ(0, 0)], [0, boundaryZ(0, 2)]]
-export const siteParcels = { west: [siteBoundary[0], siteDivision[0], siteDivision[1], siteBoundary[3]], east: [siteDivision[0], siteBoundary[1], siteBoundary[2], siteDivision[1]] }
 export function boundaryDistance(point: [number, number], side: number) {
-  const start = siteBoundary[side], end = siteBoundary[(side + 1) % 4], east = end[0] - start[0], south = end[1] - start[1]
+  const segment = side === 3 ? westBoundarySide(point[1]) : side
+  const start = siteBoundary[segment], end = siteBoundary[(segment + 1) % siteBoundary.length], east = end[0] - start[0], south = end[1] - start[1]
   return (east * (point[1] - start[1]) - south * (point[0] - start[0])) / Math.hypot(east, south)
 }
 export const westHouseSize = { width: 6.7, depth: 11.5 }
