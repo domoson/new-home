@@ -108,6 +108,11 @@ Sonnenschutz**: Der erste Regler senkt den Behang ab, der zweite stellt den
 Lamellenwinkel der Raffstores ein. Sobald der Behang abgesenkt ist, schliessen
 die Dachfenster und lassen sich erst wieder oeffnen, wenn er ganz oben ist.
 
+Die Osthaelfte ist im DG bis zur Dachunterseite offen, ohne horizontale
+Spitzbodendecke. Die Trennwaende der Kinderzimmer folgen den Dachschraegen;
+die Treppenbruestungen behalten ihre Hoehe. Die Schnitte und das Hoehenmass
+zeigen die lichte Hoehe unter dem Dach (am First im Modell ca. 3,75 m).
+
 Im DG steht je ein zweitueriger Kleiderschrank auf Holzfuessen an der
 Westwand: 80 x 55 x 152 cm in Kind 1, 100 x 55 x 160 cm in Kind 2
 (Breite x Tiefe x Hoehe). Beide oeffnen zur Zimmermitte. Ueber einem

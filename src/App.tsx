@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpRight, Box, BrickWall, ChevronDown, Footprints, ImageDown, Info, Layers2, Maximize, Minus, Plus, Ruler, Scissors, Sofa, Trees, X } from 'lucide-react'
-import { area, atticLivingArea, basementEnvelope, floorIds, format, houseEnvelope, makeFloor, roomArea, stairOpeningParts } from './model'
+import { area, atticLivingArea, atticRidgeHeight, basementEnvelope, floorIds, format, houseEnvelope, makeFloor, roomArea, stairOpeningParts } from './model'
 import type { FloorId } from './model'
 import FloorPlan from './FloorPlan'
 import SectionView from './SectionView'
@@ -156,6 +156,7 @@ export default function App() {
         <div className="variant-label">{(floorId === 'KG' ? cellar : house).width.toLocaleString('de-DE', { minimumFractionDigits: 2 })} × {(floorId === 'KG' ? cellar : house).depth.toLocaleString('de-DE', { minimumFractionDigits: 2 })} m · Osthälfte · Ohne Keller</div>
         <div className="floor-heading"><h2>{floor.name}</h2><span>{floorId}</span></div>
         <div className="level-metrics"><div><strong>{format(total)}<small> m²</small></strong><span>Lichte Raumflächen</span></div><div><strong>{floorId === 'DG' ? '35°' : floor.height.toLocaleString('de-DE', { minimumFractionDigits: 2 })}<small>{floorId === 'DG' ? '' : ' m'}</small></strong><span>{floorId === 'DG' ? 'Dachneigung' : 'Lichte Höhe*'}</span></div></div>
+        {floorId === 'DG' && <p className="variant-label">Offen bis zum First · max. {atticRidgeHeight.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m lichte Höhe im Modell</p>}
         <div className="room-list" aria-label="Räume">{floor.rooms.map((room, index) => {
           const areas = roomArea(room, floorId)
           const showsWoflv = floorId === 'KG' || floorId === 'DG'

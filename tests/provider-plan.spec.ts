@@ -1523,7 +1523,7 @@ test('Anbieterplaene, Flächenabgleich und bewegtes 3D-Modell', async ({ page },
   expect(await page.locator('.modal').evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true)
   await page.getByRole('dialog').getByRole('button', { name: 'Schließen', exact: true }).click()
   await page.getByRole('button', { name: 'Querschnitt', exact: true }).click()
-  await expect(page.locator('[data-attic-ceiling]')).toHaveCount(3)
+  await expect(page.locator('svg.section-view')).toContainText('DG offen')
   await expect(page.locator('svg.section-view')).toContainText('Geschossdecken 20 cm')
   await page.screenshot({ path: `test-results/${testInfo.project.name}-provider-section.png` })
   await page.getByRole('button', { name: 'Querschnitt', exact: true }).click()
@@ -1613,9 +1613,9 @@ test('Neue Treppe, Raumwege und niedrige Abstellraumtür berücksichtigen Kollis
     const ceilings = [], fixtures = [], atticWalls = [], kitchenFronts = [], wellBounds = []
     model.group.traverse(object => {
       if (object.userData.furniture === 'parents-bed' && object.userData.bedHead) bedHeads.push({ side: object.userData.bedHead, south: object.getWorldPosition(new THREE.Vector3()).z })
-      if (object.name === 'attic-ceiling') { const bounds = new THREE.Box3().setFromObject(object); ceilings.push({ min: bounds.min.y, max: bounds.max.y }) }
+      if (object.name === 'attic-ceiling' && object.parent?.name === 'house-east') { const bounds = new THREE.Box3().setFromObject(object); ceilings.push({ min: bounds.min.y, max: bounds.max.y }) }
       if (object.userData.lightCircuit || object.isSpotLight) fixtures.push(object.name)
-      if (object.name.startsWith('DG-wall-') && !['DG-wall-west', 'DG-wall-east', 'DG-wall-north', 'DG-wall-south'].includes(object.name)) atticWalls.push(new THREE.Box3().setFromObject(object).max.y)
+      if (object.parent?.name === 'house-east' && object.name.startsWith('DG-wall-') && !['DG-wall-west', 'DG-wall-east', 'DG-wall-north', 'DG-wall-south'].includes(object.name)) atticWalls.push(new THREE.Box3().setFromObject(object).max.y)
       if (object.name === 'kitchen-front-fridge' || object.name === 'kitchen-front-kitchen-tall') kitchenFronts.push(object.getWorldPosition(new THREE.Vector3()).z)
       if (object.name === 'light-well-base' && object.getWorldPosition(new THREE.Vector3()).x > 0) {
         const bounds = new THREE.Box3().setFromObject(object)
@@ -1660,15 +1660,14 @@ test('Neue Treppe, Raumwege und niedrige Abstellraumtür berücksichtigen Kollis
   for (const detail of result.sanitaryDetails) expect(detail.present, detail.name).toBe(true)
   expect(result.doorFurnitureCollisions).toEqual([])
   expect(result.storageRoofClearance).toBeGreaterThan(.05)
+  expect(result.ceilings).toHaveLength(0)
   expect(result.atticWalls.length).toBeGreaterThan(0)
-  for (const top of result.atticWalls) expect(top).toBeLessThanOrEqual(8.71001)
+  expect(Math.max(...result.atticWalls)).toBeCloseTo(9.78, 2)
   expect(result.kitchenFronts).toHaveLength(2)
   for (const front of result.kitchenFronts) expect(front).toBeCloseTo(3.084)
   expect(result.gardenCrowns.map(tree => tree.x).sort((first, second) => first - second)).toEqual([-5.8, 5.6])
   expect(result.gardenCrowns.every(tree => tree.z < 0)).toBe(true)
   expect(result.neighborCrowns).toBe(48)
-  expect(result.ceilings).toHaveLength(6)
-  for (const ceiling of result.ceilings) { expect(ceiling.min).toBeCloseTo(8.71); expect(ceiling.max).toBeCloseTo(8.95) }
   expect(result.entrancePivot.z).toBeCloseTo(.75)
   expect(result.entranceTip.z).toBeCloseTo(result.entrancePivot.z)
   expect(result.entranceTip.x).toBeLessThan(result.entrancePivot.x)

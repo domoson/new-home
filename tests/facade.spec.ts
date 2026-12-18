@@ -553,7 +553,7 @@ test('Aussenstile setzen alle Oberflaechen pro Haus und bleiben individuell anpa
     apply(exteriorStyles[0].appearance)
     const cream = snapshot(model.group), westUnchanged = snapshot(west)
     const interiorAfter = color(interiorDoor.object)
-    const interiorPlaster = color(model.group.getObjectByName('attic-ceiling'))
+    const interiorPlaster = model.group.getObjectByName('main-roof-core').material[0].color.getHexString()
     apply(exteriorStyles.find(style => style.id === 'graphite-terracotta').appearance, 'west')
     const westDark = snapshot(west), eastUnchanged = snapshot(model.group)
     const samples = exteriorStyles.filter(style => style.id !== 'original').map(style => {

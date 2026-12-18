@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { createMirrorSet } from './planarMirror'
-import { atticCeiling, atticCeilingPanels, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofHeight, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
+import { atticCeiling, atticCeilingPanels, atticRidgeHeight, atticWallProfile, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids, westCeilingHeight } from './model'
 import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
 import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture'
@@ -568,28 +568,18 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const exteriorFace = { east: 0, west: 1, south: 4, north: 5 }[wall.id]
       const interiorFace = { east: 1, west: 0, south: 5, north: 4 }[wall.id]
       const wallMaterials = Array.from({ length: 6 }, (_, index) => exteriorFace !== undefined && index !== interiorFace ? facade : plaster)
-      const height = cut ? 1.05 : id === 'DG' ? exteriorFace === undefined ? atticCeiling.height : roofHeight(house.depth / 2) : floor.height
+      const legacyWestPartition = !includeSite && exteriorFace === undefined
+      const height = cut ? 1.05 : id === 'DG' ? legacyWestPartition ? atticCeiling.height : atticRidgeHeight : floor.height
       for (const solid of wallSolids(wall, height)) {
         if (solid.footprint) addStairSolid(solid, base, plaster).userData.mirrorOccluder = true
         else if (id !== 'DG') { const mesh = addBox(solid, base + solid.bottom, solid.height, wallMaterials); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
         else {
-          const ridge = house.depth / 2
-          const split = solid.z < ridge && solid.z + solid.depth > ridge ? [rect(solid.x, solid.z, solid.width, ridge - solid.z), rect(solid.x, ridge, solid.width, solid.z + solid.depth - ridge)] : [solid]
-          for (const part of split) {
-            let zStart = part.z, zEnd = part.z + part.depth
-            let roofStart = roofHeight(zStart), roofEnd = roofHeight(zEnd)
-            if (Math.max(roofStart, roofEnd) <= solid.bottom + 1e-5) continue
-            if (roofStart < solid.bottom) {
-              zStart += (solid.bottom - roofStart) / (roofEnd - roofStart) * (zEnd - zStart)
-              roofStart = solid.bottom
-            } else if (roofEnd < solid.bottom) {
-              zEnd = zStart + (roofStart - solid.bottom) / (roofStart - roofEnd) * (zEnd - zStart)
-              roofEnd = solid.bottom
-            }
-            if (zEnd - zStart <= 1e-5) continue
-            const tops: [number, number] = [Math.min(solid.bottom + solid.height, roofStart), Math.min(solid.bottom + solid.height, roofEnd)]
+          for (const { z0, z1, heights } of atticWallProfile(solid.z, solid.z + solid.depth, solid.bottom, solid.bottom + solid.height, legacyWestPartition ? westCeilingHeight : undefined)) {
             const wedgeInteriorFace = { north: 3, south: 2, west: 5, east: 4 }[wall.id]
-            if (Math.max(...tops) > solid.bottom + 1e-5) { const mesh = wedge(rect(part.x, zStart, part.width, zEnd - zStart), [base + solid.bottom, base + solid.bottom], [base + tops[0], base + tops[1]], Array.from({ length: 6 }, (_, index) => wedgeInteriorFace !== undefined && index !== wedgeInteriorFace ? facade : plaster)); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
+            const low = base + solid.bottom
+            const mesh = wedge(rect(solid.x, z0, solid.width, z1 - z0), [low, low], [base + heights[0], base + heights[1]], Array.from({ length: 6 }, (_, index) => wedgeInteriorFace !== undefined && index !== wedgeInteriorFace ? facade : plaster))
+            mesh.name = `${id}-wall-${wall.id}`
+            mesh.userData.mirrorOccluder = true
           }
         }
       }
@@ -770,7 +760,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   }
   if (walk || showRoof) {
     const ceilingBottom = elevations.DG + atticCeiling.height
-    for (const part of atticCeilingPanels()) {
+    for (const part of atticCeilingPanels(includeSite ? 'east' : 'west')) {
       const mesh = wedge(part, [ceilingBottom, ceilingBottom], [Math.min(ceilingBottom + atticCeiling.thickness, roofInnerElevation(part.z)), Math.min(ceilingBottom + atticCeiling.thickness, roofInnerElevation(part.z + part.depth))], plaster)
       mesh.name = 'attic-ceiling'
     }

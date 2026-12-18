@@ -115,11 +115,37 @@ export function atticLivingArea(room: Room) {
   const band = (height: number) => room.parts.reduce((sum, part) => sum + part.width * Math.max(0, Math.min(part.z + part.depth, house.depth - heightLine(height)) - Math.max(part.z, heightLine(height))), 0)
   return (band(1) + band(2)) / 2
 }
+// The east DG is open to the roof. Only the provisional west house keeps a flat ceiling.
 export const atticCeiling = { height: construction.atticClearHeight, thickness: .28 }
-export const ceilingHeight = (south: number) => Math.min(roofHeight(south), atticCeiling.height)
-export function atticCeilingPanels(): Rect[] {
+export const ceilingHeight = (south: number) => roofHeight(south)
+export const westCeilingHeight = (south: number) => Math.min(roofHeight(south), atticCeiling.height)
+export const atticRidgeHeight = ceilingHeight(house.depth / 2)
+export function atticCeilingPanels(side: 'east' | 'west' = 'east'): Rect[] {
+  if (side === 'east') return []
   const edge = heightLine(atticCeiling.height), full = heightLine(atticCeiling.height + atticCeiling.thickness)
   return [rect(house.west, edge, house.east - house.west, full - edge), rect(house.west, full, house.east - house.west, house.depth - 2 * full), rect(house.west, house.depth - full, house.east - house.west, full - edge)]
+}
+
+// Profile pieces shared by the 3D wall meshes and the north–south section.
+// Split at the ridge and at ceiling/solid intersections to keep all edges exact.
+export function atticWallProfile(north: number, south: number, bottom: number, top: number, heightAt = ceilingHeight) {
+  const ridge = house.depth / 2
+  const breaks = [north, ...(north < ridge && ridge < south ? [ridge] : []), south]
+  return breaks.slice(1).flatMap((end, index) => {
+    const start = breaks[index], first = roofHeight(start), last = roofHeight(end)
+    const cap = Math.min(top, heightAt(ridge))
+    if (bottom >= cap) return []
+    const cuts = [start, end]
+    for (const height of [bottom, cap]) {
+      if (height > Math.min(first, last) && height < Math.max(first, last)) cuts.push(start + (height - first) / (last - first) * (end - start))
+    }
+    cuts.sort((a, b) => a - b)
+    return cuts.slice(1).flatMap((z1, i) => {
+      const z0 = cuts[i]
+      const heights: [number, number] = [Math.max(bottom, Math.min(top, heightAt(z0))), Math.max(bottom, Math.min(top, heightAt(z1)))]
+      return z1 - z0 > 1e-8 && Math.max(...heights) > bottom + 1e-8 ? [{ z0, z1, heights }] : []
+    })
+  })
 }
 export function roomArea(room: Room, floor: FloorId) {
   const gross = area(room.parts)

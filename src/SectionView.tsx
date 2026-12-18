@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Ruler, Trash2 } from 'lucide-react'
-import { atticCeiling, atticCeilingPanels, ceilingHeight, construction, e3DatumOffset, elevations, frostSkirtDepth, frostSkirts, house, houseEnvelope, floorIds, floorSlabs, makeFloor, ridgeElevations, roofEdgeDetail, roofHeight, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairFor, stairGuards, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
+import { atticRidgeHeight, atticWallProfile, ceilingHeight, construction, e3DatumOffset, elevations, frostSkirtDepth, frostSkirts, house, houseEnvelope, floorIds, floorSlabs, makeFloor, ridgeElevations, roofEdgeDetail, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairFor, stairGuards, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
 import type { FloorId, Rect, WindowEdits } from './model'
 import { distance, furnitureName, metres } from './measure'
 import type { PlanPoint } from './measure'
@@ -42,24 +42,28 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows 
         const floor = makeFloor(id, 'east', windows), base = floor.elevation
         return <g key={id} opacity={id === floorId ? 1 : .82}>
           {floorSlabs(id).map((slab, index) => block(slab, base - slabThickness(id), slabThickness(id), '#69766c', id === 'KG' ? 'KG Boden-/Fundamentpaket (Annahme)' : `${id} Deckenpaket`, `${id}-slab-${index}`))}
-          {floor.walls.flatMap(wall => wallSolids(wall, id === 'DG' ? ['north', 'south', 'east', 'west'].includes(wall.id) ? roofHeight(house.depth / 2) : atticCeiling.height : floor.height).map((solid, index) => {
-            const interval = span(solid); if (!interval) return null
-            const low = base + solid.bottom
-            const top = (coordinate: number) => base + Math.min(solid.bottom + solid.height, id === 'DG' ? roofHeight(axis === 'NS' ? coordinate : position) : floor.height)
-            const ridge = house.depth / 2
-            const peak = axis === 'NS' && interval[0] < ridge && interval[1] > ridge ? `${ridge},${-top(ridge)} ` : ''
-            if (Math.max(top(interval[0]), top(interval[1]), peak ? top(ridge) : -Infinity) <= low) return null
-            return <polygon key={`${wall.id}-${index}`} points={`${interval[0]},${-low} ${interval[1]},${-low} ${interval[1]},${-Math.max(low, top(interval[1]))} ${peak}${interval[0]},${-Math.max(low, top(interval[0]))}`} fill="#9eaaa0" stroke="#536358" strokeWidth=".015"><title>{id} Wand; Länge {metres(interval[1] - interval[0])}, Unterkante {metres(low)}, Höhe bis {metres(Math.max(top(interval[0]), top(interval[1])) - base)}</title></polygon>
+          {floor.walls.flatMap(wall => wallSolids(wall, id === 'DG' ? atticRidgeHeight : floor.height).flatMap((solid, index) => {
+            const interval = span(solid); if (!interval) return []
+            const low = base + solid.bottom, high = solid.bottom + solid.height
+            const level = id === 'DG' ? Math.min(high, ceilingHeight(position)) : high
+            const pieces = id === 'DG' && axis === 'NS'
+              ? atticWallProfile(interval[0], interval[1], solid.bottom, high)
+              : level > solid.bottom ? [{ z0: interval[0], z1: interval[1], heights: [level, level] }] : []
+            if (!pieces.length) return []
+            const start = pieces[0].z0, end = pieces[pieces.length - 1].z1
+            const profile = [...pieces].reverse().map(({ z1, heights }) => `${z1},${-base - heights[1]}`)
+            profile.push(`${start},${-base - pieces[0].heights[0]}`)
+            const maxHeight = Math.max(...pieces.flatMap(piece => piece.heights))
+            return [<polygon key={`${wall.id}-${index}`} points={`${start},${-low} ${end},${-low} ${profile.join(' ')}`} fill="#9eaaa0" stroke="#536358" strokeWidth=".015"><title>{id} Wand; Höhe bis {metres(maxHeight)}</title></polygon>]
           }))}
           {id !== 'DG' && stairSolids(storeyRise(id), id).map(solid => block(solid, base + solid.bottom, solid.height, '#c7ab7f', `${id} ${solid.id.startsWith('landing') ? 'Podest' : 'Stufe'}`, `${id}-${solid.id}`))}
           {(id === 'DG' ? stairGuards(0) : stairInnerWall(storeyRise(id))).map(solid => block(solid, base + solid.bottom, solid.height, '#9eaaa0', `${id} Treppenmittelwand`, `${id}-${solid.id}`))}
           {furnished && floor.furniture.map(item => block(item, base + (item.bottom ?? 0), item.height, '#d6dfd0', furnitureName(item), `${id}-${item.id}`))}
           <line x1="-.6" x2={length + .15} y1={-base} y2={-base} stroke="#8da49c" strokeWidth=".01" strokeDasharray=".12 .06" />
           <text x="-.2" y={-base - .1} textAnchor="end" fontSize=".36" fill="#2c4a3b">{id} FFB<tspan x="-.2" dy=".42">+{metres(base + e3DatumOffset)}</tspan></text>
-          <g stroke="#577c7b" strokeWidth=".018" fill="#315f60"><path d={`M${length + .28} ${-base} h.18 m-.09 0 v${-floor.height} m-.09 0 h.18`} /><text x={length + .55} y={-base - floor.height / 2} fontSize=".44" stroke="none">{metres(floor.height)}</text></g>
+          {id !== 'DG' && <g stroke="#577c7b" strokeWidth=".018" fill="#315f60"><path d={`M${length + .28} ${-base} h.18 m-.09 0 v${-floor.height} m-.09 0 h.18`} /><text x={length + .55} y={-base - floor.height / 2} fontSize=".44" stroke="none">{metres(floor.height)}</text></g>}
         </g>
       })}
-      {atticCeilingPanels().map((panel, index) => { const interval = span(panel); if (!interval) return null; const bottom = elevations.DG + atticCeiling.height; const top = (coordinate: number) => Math.min(bottom + atticCeiling.thickness, roofInnerElevation(axis === 'NS' ? coordinate : position)); return <polygon key={`ceiling-${index}`} data-attic-ceiling="true" points={`${interval[0]},${-bottom} ${interval[1]},${-bottom} ${interval[1]},${-top(interval[1])} ${interval[0]},${-top(interval[0])}`} fill="#69766c"><title>Obere Deckenbekleidung DG (Modellannahme 2,60 m lichte Höhe; z_E3 = +8,79 m)</title></polygon> })}
       {roofPanels().map((panel, index) => { const interval = span(panel); if (!interval) return null; const first = roofTop(axis === 'NS' ? interval[0] : position), last = roofTop(axis === 'NS' ? interval[1] : position), thickness = roofVerticalThickness; return <polygon key={index} points={`${interval[0]},${-first} ${interval[1]},${-last} ${interval[1]},${-last - thickness} ${interval[0]},${-first - thickness}`} fill="#52605c" stroke="#36463e" strokeWidth=".02"><title>Dachpaket {metres(construction.roofNormal)} normal / {metres(thickness)} vertikal</title></polygon> })}
       {axis === 'NS' ? <circle data-ridge-cap="true" cx={house.depth / 2} cy={-ridgeElevations.roofSurface} r={Math.max(.04, construction.ridgeCapAllowance)} fill="#52605c"><title>Firstabschluss +10,49 m (über RFB EG)</title></circle> : Math.abs(position - house.depth / 2) <= .05 && <rect x="-.1" y={-ridgeElevations.roofSurface - .04} width={house.width + .2} height={.08} fill="#52605c" />}
       {roofWindows.map(window => { const interval = span(window); if (!interval) return null; return <line key={window.id} x1={interval[0]} y1={-roofTop(axis === 'NS' ? interval[0] : position) - roofVerticalThickness - .055} x2={interval[1]} y2={-roofTop(axis === 'NS' ? interval[1] : position) - roofVerticalThickness - .055} stroke="#459fa9" strokeWidth=".045"><title>{window.name}</title></line> })}
@@ -68,6 +72,7 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows 
       <text x={length / 2} y="4.1" fontSize=".3" textAnchor="middle" fill="#738178">EG Holzhaus · Entwurf E3 (11.12.2026) · Bodenplatte ohne Keller · RFB EG ±0,00 / FFB EG +0,16 m</text>
       <text x={length / 2} y="4.5" fontSize=".3" textAnchor="middle" fill="#738178">{house.pitch}° Satteldach · 0,50 m ab RFB DG bis UK Sparren · Traufüberstand {metres(roofEdgeDetail.eavesOverhang)}</text>
       {axis === 'NS' && <g fill="#315f60" stroke="#577c7b" strokeWidth=".015"><path d={`M0 ${-roofOuterElevation(0)} h-.6`} /><text x="-.65" y={-roofOuterElevation(0) - .08} fontSize=".28" textAnchor="end" stroke="none">+{metres(roofOuterElevation(0) + e3DatumOffset)}<title>Traufkante Dachoberkante (+6,78 m über RFB EG)</title></text><path d={`M${house.north} ${-elevations.DG} h.18 m-.09 0 v${-house.knee} m-.09 0 h.18`} /><text x={house.north + .28} y={-elevations.DG - .17} fontSize=".25" stroke="none">{metres(house.knee)}</text></g>}
+      {axis === 'NS' && <text x={length + .28} y={-elevations.DG - atticRidgeHeight / 2} fontSize=".32" fill="#315f60">DG offen<tspan x={length + .28} dy=".38">bis {metres(atticRidgeHeight)}</tspan></text>}
       {axis === 'EW' && <text x={length / 2} y={-elevations.DG - ceilingHeight(position) / 2} fontSize=".32" textAnchor="middle" fill="#315f60">DG lichte Höhe {metres(ceilingHeight(position))}</text>}
       {heightProbe !== null && <g pointerEvents="none"><line x1={heightProbe} x2={heightProbe} y1={-elevations.DG} y2={-elevations.DG - ceilingHeight(axis === 'NS' ? heightProbe : position)} stroke="#b44736" strokeWidth=".025" /><text x={heightProbe} y={-elevations.DG - ceilingHeight(axis === 'NS' ? heightProbe : position) / 2} textAnchor="middle" fontSize=".4" fill="#a23f31" stroke="#fff" strokeWidth=".07" paintOrder="stroke">{metres(ceilingHeight(axis === 'NS' ? heightProbe : position))}</text></g>}
       <g pointerEvents="none">{[...lines, ...(origin && cursor ? [{start: origin, end: cursor}] : [])].map(({start, end}, index) => <g key={index}><line x1={start.x} y1={start.z} x2={end.x} y2={end.z} stroke="#b44736" strokeWidth=".03" />{[start, end].map((point, pointIndex) => <circle key={pointIndex} cx={point.x} cy={point.z} r=".04" fill="#b44736" />)}<text data-section-measurement={index < lines.length ? 'saved' : 'preview'} x={(start.x + end.x) / 2} y={(start.z + end.z) / 2 - .12} textAnchor="middle" fontSize=".4" fill="#a23f31" stroke="#fff" strokeWidth=".07" paintOrder="stroke">{metres(distance(start, end))}</text></g>)}</g>
