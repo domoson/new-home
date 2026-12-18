@@ -1,9 +1,12 @@
 import * as THREE from 'three'
 import { ProceduralEquirectTexture, ShapedAreaLight } from 'three-gpu-pathtracer'
 import fixtures from './photoFixtures.json'
+import { housePlacement, roofInnerElevation } from './model'
 import type { FloorId } from './model'
+import { ceilingBeams, exposedMountRise } from './interiorCeiling'
+import type { CeilingFinish } from './interiorCeiling'
 
-// E3 proposal, metres in east-house world coordinates. Photometric values are
+// E3 proposal, fixtures authored in house-local metres. Photometric values are
 // scaled together for the viewer's working exposure, not for lux measurements.
 export function photoRig(floor: FloorId | null, furnished: boolean) {
   const group = new THREE.Group()
@@ -14,16 +17,32 @@ export function photoRig(floor: FloorId | null, furnished: boolean) {
   const sphere = new THREE.SphereGeometry(1, 24, 16)
   const disk = new THREE.CircleGeometry(.5, 28)
   const stripFace = new THREE.PlaneGeometry(1,1)
-  const lamps: { spec: typeof fixtures[number]; light: THREE.PointLight | ShapedAreaLight; diffuser: THREE.MeshStandardMaterial; power: number }[] = []
-  for (const spec of fixtures) {
-    const { id, type, position: [x,y,z], width, depth, ceilingY, baseY } = spec
+  type Fixture = Omit<typeof fixtures[number], 'ceilingY'> & { ceilingY?: number }
+  const lamps: { spec: Fixture; light: THREE.PointLight | ShapedAreaLight; diffuser: THREE.MeshStandardMaterial; power: number; fixture: THREE.Group; beamRise: number; nominalY: number }[] = []
+  const beams = { EG: ceilingBeams('EG'), OG: ceilingBeams('OG') }
+  let ceilingFinish: CeilingFinish = 'plaster'
+  for (const original of fixtures) {
+    const id = original.id, south = original.position[2]
+    const openDg = id === 'DG-north' || id === 'DG-south' || id === 'DG-hall'
+    const dgPendant = openDg && id !== 'DG-hall' && furnished
+    const roofMount = openDg ? roofInnerElevation(south) : undefined
+    const spec: Fixture = roofMount === undefined ? original : {
+      ...original, type: dgPendant ? 'pendant' : 'flush',
+      beam: dgPendant ? 285 : original.beam,
+      ceilingY: roofMount, position: [original.position[0], roofMount - (dgPendant ? .49 : .11), south],
+    }
+    const { type, position: [localX,y,localZ], width, depth, ceilingY, baseY } = spec
     if (floor && floor !== spec.floor) continue
     if (!furnished && (baseY != null || type === 'strip' || type === 'pendant')) continue
+    const x = localX + housePlacement.x, z = localZ + housePlacement.z
+    const fixture = new THREE.Group()
+    fixture.name = `${id}-physical`
+    group.add(fixture)
     const stem = (bottom: number, top: number, radius: number, material: THREE.Material) => {
       const part = new THREE.Mesh(cylinder, material)
       part.scale.set(radius, top - bottom, radius)
       part.position.set(x, (top + bottom) / 2, z)
-      group.add(part)
+      fixture.add(part)
     }
     const color = new THREE.Color('#ffbf80').lerp(new THREE.Color('#ffdfbf'), (spec.kelvin - 2600) / 900)
     const globe = spec.beam > 200
@@ -38,10 +57,10 @@ export function photoRig(floor: FloorId | null, furnished: boolean) {
     const shade = new THREE.Mesh(globe ? sphere : strip ? stripFace : disk, diffuser)
     shade.name = id + '-diffuser'
     shade.position.copy(light.position)
-    group.add(shade)
+    fixture.add(shade)
     if (light instanceof ShapedAreaLight) {
       light.isCircular = !strip
-      light.lookAt(new THREE.Vector3().fromArray(spec.target))
+      light.lookAt(new THREE.Vector3(spec.target[0] + housePlacement.x, spec.target[1], spec.target[2] + housePlacement.z))
       shade.quaternion.copy(light.quaternion)
       shade.rotateY(Math.PI)
       shade.scale.set(width,depth,1)
@@ -58,7 +77,10 @@ export function photoRig(floor: FloorId | null, furnished: boolean) {
       stem(baseY, y - (globe ? width * .46 : .02), .009, brass)
     }
     const area = width * depth * (strip ? 1 : Math.PI / 4)
-    lamps.push({ spec, light, diffuser, power: spec.lumens / (160 * Math.PI * (globe ? 4 : area)) })
+    const ceilingMounted = type === 'flush' || type === 'pendant' || type === 'downlight'
+    const groupBeams = spec.floor === 'EG' || spec.floor === 'OG' ? beams[spec.floor] : []
+    const beamRise = ceilingMounted ? exposedMountRise(spec.floor as FloorId, groupBeams, localX, localZ, width / 2, depth / 2) : 0
+    lamps.push({ spec, light, fixture, diffuser, nominalY: light.position.y, beamRise, power: spec.lumens / (160 * Math.PI * (globe ? 4 : area)) })
   }
   // Keep the interactive preview cheap: fixed light count, short reach, no
   // extra shadow maps. The traced view never includes these approximations.
@@ -68,6 +90,15 @@ export function photoRig(floor: FloorId | null, furnished: boolean) {
   preview.add(...pool)
   return {
     preview, group, lamps,
+    setCeiling(next: CeilingFinish) {
+      if (next === ceilingFinish) return false
+      ceilingFinish = next
+      for (const lamp of lamps) {
+        lamp.fixture.position.y = next === 'beams' ? lamp.beamRise : 0
+        lamp.light.position.y = lamp.nominalY + lamp.fixture.position.y
+      }
+      return true
+    },
     update(up: number, mode: 'auto' | 'off' | 'on', camera: THREE.Camera, level: FloorId | null) {
       const evening = 1 - THREE.MathUtils.smoothstep(up, -.065, .12)
       for (const { spec, light, diffuser, power } of lamps) {

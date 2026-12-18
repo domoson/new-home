@@ -43,3 +43,22 @@ test('Isoliertes EG: keine schwebenden Leselampen ohne Möbel, keine Auswahlhilf
   expect(snapshot.scene.children.some(c => c instanceof THREE.HemisphereLight)).toBe(false)
   snapshot.dispose(); rig.dispose()
 })
+
+test('Leuchten folgen Hausplatzierung, offener Dachschräge und sichtbaren Balken', () => {
+  const rig = photoRig(null, true)
+  const dg = rig.lamps.find(lamp => lamp.spec.id === 'DG-north')!
+  expect(dg.spec.type).toBe('pendant')
+  expect(dg.spec.ceilingY! - dg.nominalY).toBeCloseTo(.49)
+  expect(dg.light.position.z - dg.spec.position[2]).toBeGreaterThan(.1)
+  const underBeam = rig.lamps.find(lamp => Math.abs(lamp.beamRise - .04) < 1e-8)!
+  const betweenBeams = rig.lamps.find(lamp => Math.abs(lamp.beamRise - .29) < 1e-8)!
+  expect(underBeam).toBeDefined()
+  expect(betweenBeams).toBeDefined()
+  expect(rig.setCeiling('beams')).toBe(true)
+  expect(underBeam.light.position.y).toBeCloseTo(underBeam.nominalY + .04)
+  expect(betweenBeams.light.position.y).toBeCloseTo(betweenBeams.nominalY + .29)
+  expect(dg.light.position.y).toBe(dg.nominalY)
+  expect(rig.setCeiling('plaster')).toBe(true)
+  expect(underBeam.light.position.y).toBe(underBeam.nominalY)
+  rig.dispose()
+})

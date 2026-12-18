@@ -99,6 +99,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
   if (Object.keys(lights).length > 500) throw new Error('Zu viele Lichtkreise.')
   return {
     ...readHouse(settings), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
+    interiorCeiling: settings.interiorCeiling === undefined ? initialSettings.interiorCeiling : choice(settings.interiorCeiling, ['plaster', 'beams']),
     westHouseView: settings.westHouseView !== undefined ? choice(settings.westHouseView, ['shell', 'detailed', 'hidden'])
       : settings.showWestHouse === undefined ? initialSettings.westHouseView : boolean(settings.showWestHouse) ? 'detailed' : 'hidden',
     people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: boolean(settings.landscaping), transparentGround: boolean(settings.transparentGround),

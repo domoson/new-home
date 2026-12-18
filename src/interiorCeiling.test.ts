@@ -1,0 +1,75 @@
+import { describe, expect, it, vi } from 'vitest'
+import { Box3, Vector3 } from 'three'
+import { initialSettings } from './context'
+import { ceilingBeams, createInteriorCeiling, exposedBeam, exposedMountRise, timberCeilingLevels } from './interiorCeiling'
+import { elevations, floorSlabs, house, slabThickness } from './model'
+import { emptyDesignLibrary, parseDesignLibrary, readSceneSettings, savedSnapshot, startupScene } from './sceneDesigns'
+
+describe('exposed timber ceiling', () => {
+  it('reveals EG / OG joists above the old ceiling without bridging stair openings', () => {
+    expect(ceilingBeams('DG')).toEqual([])
+    expect(ceilingBeams('KG')).toEqual([])
+    for (const [floor, upper] of [['EG', 'OG'], ['OG', 'DG']] as const) {
+      const beams = ceilingBeams(floor)
+      expect(beams.length).toBeGreaterThan(10)
+      expect(beams.some(beam => beam.width < 5)).toBe(true)
+      expect(beams.some(beam => beam.width > 6)).toBe(true)
+      for (const beam of beams) {
+        expect(beam.x).toBeGreaterThanOrEqual(house.west)
+        expect(beam.x + beam.width).toBeLessThanOrEqual(house.east + 1e-8)
+        expect(beam.z).toBeGreaterThan(house.north)
+        expect(beam.z + beam.depth).toBeLessThan(house.south)
+        const plaster = elevations[upper] - slabThickness(upper)
+        expect(beam.bottom).toBeCloseTo(plaster + .04)
+        expect(beam.top).toBeCloseTo(plaster + .29)
+        expect(beam.top).toBeLessThan(elevations[upper])
+        expect(beam.top - beam.bottom).toBeCloseTo(exposedBeam.height)
+        expect(floorSlabs(upper).some(slab => beam.x >= slab.x - 1e-8 && beam.x + beam.width <= slab.x + slab.width + 1e-8
+          && beam.z >= slab.z - 1e-8 && beam.z + beam.depth <= slab.z + slab.depth + 1e-8)).toBe(true)
+      }
+    }
+  })
+
+  it('switches the real meshes and ensures beam sections have the intended height', () => {
+    const noop = () => {}
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({
+      beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, fill: noop, fillRect: noop, ellipse: noop,
+    }) }) })
+    try {
+      const materials: Parameters<typeof createInteriorCeiling>[1] = [], textures: Parameters<typeof createInteriorCeiling>[2] = []
+      const ceiling = createInteriorCeiling(['EG', 'OG', 'DG'], materials, textures)
+      expect(ceiling.group.visible).toBe(false)
+      ceiling.set('beams')
+      expect(ceiling.group.visible).toBe(true)
+      expect(ceiling.group.children).toHaveLength(ceilingBeams('EG').length + ceilingBeams('OG').length)
+      for (const mesh of ceiling.group.children) {
+        expect(mesh.layers.isEnabled(0)).toBe(true)
+        const bounds = new Box3().setFromObject(mesh)
+        expect(bounds.min.y).toBeCloseTo(timberCeilingLevels(mesh.name.startsWith('EG') ? 'EG' : 'OG')!.beamBottom, 5)
+        const dimensions = bounds.getSize(new Vector3())
+        expect(dimensions.y).toBeCloseTo(exposedBeam.height, 5)
+        expect(dimensions.z).toBeLessThanOrEqual(exposedBeam.width + 1e-6)
+      }
+      ceiling.set('plaster')
+      expect(ceiling.group.visible).toBe(false)
+      expect(ceiling.group.children.every(mesh => !mesh.layers.isEnabled(0))).toBe(true)
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('uses the raised beam or bay for ceiling mounts and leaves the stair void alone', () => {
+    const beams = ceilingBeams('EG'), beam = beams[0]
+    expect(exposedMountRise('EG', beams, 4, beam.z + beam.depth / 2, .01, .01)).toBeCloseTo(.04)
+    expect(exposedMountRise('EG', beams, 4, beam.z + beam.depth + .15, .01, .01)).toBeCloseTo(.29)
+    expect(exposedMountRise('EG', beams, 1, 4.5, .01, .01)).toBe(0)
+    expect(exposedMountRise('DG', [], 4, 4, .01, .01)).toBe(0)
+  })
+
+  it('persists in designs and falls back to plaster when missing in older files', () => {
+    const { interiorCeiling, ...legacy } = initialSettings
+    expect(interiorCeiling).toBe('plaster')
+    expect(readSceneSettings(legacy).interiorCeiling).toBe('plaster')
+    const library = savedSnapshot(emptyDesignLibrary(), 'Sichtholz', { ...initialSettings, interiorCeiling: 'beams' }, 'a', '2026-12-18T12:00:00Z')
+    expect(startupScene(parseDesignLibrary(JSON.stringify(library))).interiorCeiling).toBe('beams')
+    expect(() => readSceneSettings({ ...legacy, interiorCeiling: 'invalid' })).toThrow()
+  })
+})

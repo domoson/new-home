@@ -291,8 +291,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const globalFill = new THREE.Group(); scene.add(globalFill)
       if (mode === 'walk') for (const level of floorIds) for (const west of [false, true]) {
         const fillX = level === 'KG' ? 2.6 : 4.3
-        const light = new THREE.PointLight('#fff5db', 22, 12, 1.8)
-        light.position.set(west ? -fillX : fillX, elevations[level] + 2.5, 5 + (west ? 1.2 : 0)); globalFill.add(light)
+        const light = new THREE.PointLight(west ? '#fff5db' : '#f7ede0', west ? 22 : level === 'DG' ? 13 : 17, west ? 12 : 9, 1.8)
+        light.position.set(west ? -fillX : fillX + housePlacement.x, elevations[level] + (west ? 2.5 : level === 'DG' ? 2.03 : 1.55), 5 + (west ? 1.2 : housePlacement.z)); globalFill.add(light)
+        if (!west) {
+          const southBounce = new THREE.PointLight('#f3e7d4', level === 'DG' ? 8 : 13, 6, 2)
+          southBounce.position.set(3.55 + housePlacement.x, elevations[level] + 1.36, 8.15 + housePlacement.z)
+          globalFill.add(southBounce)
+        }
       }
       const lightsOff = Object.fromEntries(lightingCircuits.flatMap(circuit => [[circuit.id, false], [`west-${circuit.id}`, false]]))
       let lightingFloor = floorId
@@ -341,6 +346,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value.west[key], 'west')
         model.setCladding(value.west.composition, value.west.woodTone, value.west.woodProfile, 'west', value.west.timber)
         for (const side of ['east', 'west'] as const) model.setFinish('interiorDoor', value.interiorDoor, side)
+        model.setInteriorCeiling(value.interiorCeiling)
+        studio?.setCeiling(value.interiorCeiling)
         model.setRaffstores(value.raffstoreExtension, value.raffstoreTilt)
         model.setGroundOpacity(value.transparentGround ? .2 : 1)
         const neighborhood = model.group.getObjectByName('neighborhood'), garden = model.group.getObjectByName('landscaping')
@@ -691,6 +698,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
             renderRequested = true
             people.freeze()
             studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure)
+            studio.setCeiling(latestSettings.current.interiorCeiling)
           }).catch(photoFailure).finally(() => { importing = false })
         }
         if (!photo.enabled && studio) { studio.dispose(); studio = undefined; renderRequested = true }
@@ -857,6 +865,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         {appearance.composition === 'custom' ? <TimberCoverageEditor key={materialHouse} house={materialHouse} areas={appearance.timber?.areas ?? []} selectedId={selectedAreas[materialHouse]} onSelect={area => focusArea(materialHouse, area)} onChange={areas => updateAppearance({ timber: { ...appearance.timber, areas } })} /> : <button className="timber-area-preset" onClick={() => updateAppearance({ composition: 'custom', timber: { ...appearance.timber, areas: timberPresetAreas(appearance.composition, appearance.woodProfile) } })}><Copy size={15} />Vorlage als Holzflächen</button>}
         {appearance.composition !== 'plaster' && <div className="finish-row wood-tone"><span>Holzton</span><div>{woodTones.map((tone, index) => <button key={tone.name} className="color-swatch" style={{ backgroundColor: tone.color }} title={tone.name} aria-label={`Holz ${tone.name}`} aria-pressed={appearance.woodTone === index} onClick={() => updateAppearance({ woodTone: index })} />)}</div></div>}
         {(['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const).map(key => <div className="finish-row" key={key}><span>{{ facade: 'Putzfarbe', roof: 'Dach', roofTrim: 'Dachunterbau', entryDoor: 'Haustür', frame: 'Fenster außen', frameInside: 'Fenster innen' }[key]}</span><div>{finishes[key === 'frameInside' ? 'frame' : key].map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`${{ facade: 'Fassade', roof: 'Dach', roofTrim: 'Dachunterbau', entryDoor: 'Haustür', frame: 'Fenster außen', frameInside: 'Fenster innen' }[key]} ${finish.name}`} aria-pressed={appearance[key] === finish.color} onClick={() => updateAppearance({ [key]: finish.color })} />)}</div></div>)}
+      </fieldset>
+      <fieldset className="finish-settings"><legend>Innendecken · Haus Ost</legend>
+        <label htmlFor="interior-ceiling">Deckenoberfläche · EG und OG</label>
+        <select id="interior-ceiling" value={settings.interiorCeiling} onChange={event => update({ interiorCeiling: event.target.value as SceneSettings['interiorCeiling'] })}>
+          <option value="plaster">Glatt verputzt</option><option value="beams">Sichtholzbalken</option>
+        </select>
+        <output>Am besten im Rundgang ansehen. Das DG bleibt bis unter die Dachschrägen offen.</output>
       </fieldset>
       <fieldset className="finish-settings"><legend>Innentüren · alle Geschosse</legend><div className="finish-row"><span>Türen & Zargen</span><div>{finishes.interiorDoor.map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`Innentüren ${finish.name}`} aria-pressed={settings.interiorDoor === finish.color} onClick={() => update({ interiorDoor: finish.color })} />)}</div></div></fieldset>
       <fieldset className="finish-settings"><legend>Sonnenschutz · beide Häuser</legend><label htmlFor="raffstore-extension">Absenkung <output>{Math.round(settings.raffstoreExtension * 100)} %</output></label><input id="raffstore-extension" type="range" min="0" max="1" step=".01" value={settings.raffstoreExtension} onChange={event => update({ raffstoreExtension: Number(event.target.value) })} /><label htmlFor="raffstore-tilt">Raffstore-Lamellenwinkel <output>{settings.raffstoreTilt}°</output></label><input id="raffstore-tilt" type="range" min="0" max="75" step="5" value={settings.raffstoreTilt} onChange={event => update({ raffstoreTilt: Number(event.target.value) })} /></fieldset>

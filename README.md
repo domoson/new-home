@@ -119,6 +119,22 @@ Westwand: 80 x 55 x 152 cm in Kind 1, 100 x 55 x 160 cm in Kind 2
 90 cm tiefen Streifen vor beiden Fronten bleiben mindestens 2 m lichte
 Hoehe unter der Dachschraege. Die frueheren Schrankreihen entfallen.
 
+## Innenraum: Eiche, Textilien und sichtbare Balken
+In der Osthaelfte sind die matt geoelten Eichen-Landhausdielen 19,5 cm breit.
+Ihre Maserung, die versetzten Fugen und die Oberflaechenrauheit laufen in
+echten Metern ueber alle Teilstuecke des Bodens. Diele, WC, Bad und die
+Technikraeume bekommen mattes Feinsteinzeug in Kalksteinoptik mit unauffaelligen,
+buendigen Uebergaengen. Im Rundgang und im Fotomodus sind Moebel, Textilien
+und Pflanzen im neuen Innenraumstil dargestellt.
+
+Unter **Rundgang > Szene > Innendecken · Haus Ost** kann man zwischen
+**Glatt verputzt** und **Sichtholzbalken** fuer EG und OG umschalten. Die
+Auswahl wird in gespeicherten Entwuerfen mitgespeichert und gilt auch im
+Gebaeudeschnitt. In der Holzvariante entfaellt die ca. 4 cm starke Verkleidung.
+Die bestehenden Balken (ca. 25 cm hoch) liegen damit **oberhalb** der bisherigen
+Putzdecke. Die Fertigfussboeden darueber, Treppenoeffnung und das offene DG
+bleiben unveraendert. Der Aufbau ist eine Visualisierung, keine Werkplanung.
+
 ## Massstabsfiguren
 
 Im 3D-Szenenmenue lassen sich unter Massstabsfiguren Personen und Bewegung

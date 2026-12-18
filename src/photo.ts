@@ -1,3 +1,4 @@
+import type { CeilingFinish } from './interiorCeiling'
 import * as THREE from 'three'
 import { DenoiseMaterial, WebGLPathTracer } from 'three-gpu-pathtracer'
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker'
@@ -109,6 +110,9 @@ export function createStudio(
     return true
   }
   return {
+    setCeiling(value: CeilingFinish) {
+      if (rig.setCeiling(value)) { dirty = true; readyAt = performance.now() + 220; cancelDenoise() }
+    },
     display,
     invalidate() { dirty = true; reset() },
     frame(now: number, options: PhotoOptions, blocked: boolean, level: FloorId) {
