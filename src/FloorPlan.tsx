@@ -15,9 +15,23 @@ import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowMullionStart,
 import { raffstores } from './raffstore'
 import { openingDimensions, openingLabels } from './openingDimensions'
 import { usePlanGestures } from './planGestures'
+import { equipmentDetails, equipmentStatus } from './utilityPlan'
 
 function Furnishing({ item }: { item: Furniture }) {
   const { x, z, width, depth, kind } = item
+  const equipment = equipmentDetails(item.id)
+  if (equipment) {
+    const { status, tag, deviceSize } = equipment
+    const suspended = (item.bottom ?? 0) > .10
+    const compact = width < .24 || depth < .24
+    return <g data-furniture={item.id} data-equipment={status} transform={`translate(${x} ${z})`}>
+      <title>{equipment.title} · {deviceSize} · {equipmentStatus(equipment)}</title>
+      {item.id === 'vitocell-tank' || item.id === 'expansion-vessel'
+        ? <ellipse cx={width / 2} cy={depth / 2} rx={width / 2} ry={Math.min(width, depth) / 2} fill="#eef5f1" stroke="#647970" strokeWidth=".018" />
+        : <rect width={width} height={depth} rx={compact ? .012 : .026} fill={status === 'optional' ? '#e5eee8' : '#f6f7f4'} stroke="#647970" strokeWidth=".018" strokeDasharray={suspended ? '.04 .024' : undefined} />}
+      {!compact && <text x={width / 2} y={depth / 2 + .035} textAnchor="middle" fill="#43594d" fontSize=".13">{tag}</text>}
+    </g>
+  }
   if (kind === 'mirror') return <g data-furniture={item.id}><title>Ganzkörperspiegel</title><rect x={x} y={z} width={width} height={depth} rx=".008" fill="#c6d9d8" stroke="#766452" strokeWidth=".012" /></g>
   if (item.id === 'entry-shoe-bench') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".015"><rect width={width} height={depth} fill="#d3bb94" /><rect x=".016" y=".012" width={width - .032} height={depth - .052} rx=".035" fill="#cec4b4" /></g>
   if (item.id === 'entry-hook-panel') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#68766e" strokeWidth=".015"><rect y={depth - .03} width={width} height=".03" fill="#d3bb94" />{Array.from({ length: 5 }, (_, i) => <path key={i} d={`M${(i + .5) * width / 5} ${depth - .03} V.01 h.018`} fill="none" />)}</g>

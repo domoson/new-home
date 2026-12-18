@@ -12,6 +12,7 @@ import type { SiteItem } from './sitePlanModel'
 import { deedParcelArea, siteArea, siteHalfArea } from './context'
 import { readDesignStorage, startupScene } from './sceneDesigns'
 import { downloadBlob, planPng } from './exportImage'
+import { utilityEquipment, equipmentStatus } from './utilityPlan'
 import './App.css'
 
 const HouseScene = lazy(() => import('./HouseScene'))
@@ -174,6 +175,16 @@ export default function App() {
             {floorId === 'DG' && <div><dt>Höhengewichtung (WoFlV*)</dt><dd>{format(atticLivingArea(activeRoom))} m²</dd></div>}
             {activeRoom.parts.length === 1 && <div><dt>Lichte Abmessungen</dt><dd>{format(activeRoom.parts[0].width)} × {format(activeRoom.parts[0].depth)} m</dd></div>}
           </dl>
+          {activeRoom.id === 'tech' && utilityEquipment(floorId).length > 0 && <details className="utility-equipment">
+            <summary>Geräte, Maße und Angebotsstatus</summary>
+            {utilityEquipment(floorId).map(item => <article key={item.id}>
+              <strong>{item.title}</strong>
+              <p>{item.deviceSize} · {equipmentStatus(item)}</p>
+              <p>{item.notes} {item.source && <a href={item.source} rel="noreferrer" target="_blank">Herstellerdaten</a>}</p>
+            </article>)}
+            {floorId === 'EG' && <p>Enthärtung, PV-Speicher und Wechselrichter nicht als gesetzt modelliert.</p>}
+            {floorId === 'OG' && <p>Ausgussbecken gemäß eurem Änderungswunsch nicht dargestellt; im Angebot noch enthalten.</p>}
+          </details>}
           <button className="text-button" onClick={() => { setMode('walk'); setReset(value => value + 1) }}><Footprints size={17} /> Raum betreten <ArrowUpRight size={16} /></button>
         </section>
         <div className="sidebar-foot"><span className="material-dot" /> Eiche natur · Matte Oberflächen</div>

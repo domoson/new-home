@@ -2,7 +2,16 @@ import * as THREE from 'three'
 import { elevations, floorSlabs, house, rect, slabThickness } from './model'
 import type { FloorId, Rect } from './model'
 
-export type CeilingFinish = 'plaster' | 'beams'
+export const ceilingFinishes = [
+  { id: 'plaster', label: 'Glatt verputzt', beam: '#f5f2eb', bay: '#f5f2eb' },
+  { id: 'beams', label: 'Holz natur · Balken und Felder', beam: '#b89263', bay: '#d8b789' },
+  { id: 'beams-whitewashed', label: 'Holz weiß lasiert · Maserung sichtbar', beam: '#e8d8c3', bay: '#f0e2d0' },
+  { id: 'beams-white', label: 'Holz deckend weiß · ohne Maserung', beam: '#f7f6f2', bay: '#fbfaf7' },
+] as const
+// Retain the original "beams" ID: previously saved timber designs open in natural timber.
+export type CeilingFinish = typeof ceilingFinishes[number]['id']
+type TimberFinish = Exclude<CeilingFinish, 'plaster'>
+export const isTimberCeiling = (finish: CeilingFinish): finish is TimberFinish => finish !== 'plaster'
 export const exposedBeam = { width: .12, plasterBuildUp: .04, height: .25, pitch: .63, chamfer: .0035 } as const
 export type CeilingBeam = Rect & { row: number; top: number; bottom: number; floor: 'EG' | 'OG' }
 
@@ -92,11 +101,7 @@ function beamTexture(): THREE.CanvasTexture {
     context.fillStyle = 'rgba(86,55,31,.31)'
     context.beginPath(); context.ellipse(x, y, rx, ry, -.13, 0, Math.PI * 2); context.fill()
   }
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 8
-  return texture
+  return ceilingTexture(canvas)
 }
 
 function beamGeometry(beam: CeilingBeam): THREE.BufferGeometry {
@@ -120,27 +125,107 @@ function beamGeometry(beam: CeilingBeam): THREE.BufferGeometry {
   return geometry
 }
 
+function washableGrain(source: THREE.CanvasTexture): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = source.image.width; canvas.height = source.image.height
+  const context = canvas.getContext('2d')!
+  context.drawImage(source.image, 0, 0)
+  context.fillStyle = 'rgba(255,251,244,.68)'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  return ceilingTexture(canvas)
+}
+
+function ceilingTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.colorSpace = THREE.SRGBColorSpace
+  texture.anisotropy = 8
+  return texture
+}
+
+function liningTexture(grain: THREE.CanvasTexture | null): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas')
+  canvas.width = 768; canvas.height = 512
+  const context = canvas.getContext('2d')!
+  const rows = 4, height = canvas.height / rows
+  for (let row = 0; row < rows; row++) {
+    const y = row * height
+    if (grain) {
+      // Adjacent boards use different strips of the long-grain texture.
+      context.drawImage(grain.image, 0, 52 + row * 159, grain.image.width, 138, 0, y, canvas.width, height)
+      context.fillStyle = row % 2 ? 'rgba(91,61,36,.038)' : 'rgba(255,252,238,.057)'
+    } else {
+      context.fillStyle = row % 2 ? '#f5f3ed' : '#f7f5ef'
+    }
+    context.fillRect(0, y, canvas.width, height)
+    // Paint obscures grain, not the joinery between individual boards.
+    context.fillStyle = grain ? 'rgba(88,65,41,.19)' : 'rgba(119,109,91,.12)'
+    context.fillRect(0, y, canvas.width, 1)
+    context.fillStyle = 'rgba(255,255,255,.19)'
+    context.fillRect(0, y + 1, canvas.width, 1)
+  }
+  return ceilingTexture(canvas)
+}
+
 export function createInteriorCeiling(floors: FloorId[], materials: THREE.Material[], textures: THREE.Texture[]) {
   const group = new THREE.Group()
   group.name = 'east-exposed-timber-ceilings'
   group.visible = false
   const beams = floors.flatMap(ceilingBeams)
-  if (beams.length) {
-    const map = beamTexture()
-    textures.push(map)
-    const material = new THREE.MeshStandardMaterial({ color: '#f4e3cd', map, roughness: .64, bumpMap: map, bumpScale: .0018 })
-    materials.push(material)
+  const choices = beams.length ? (() => {
+    const natural = beamTexture(), washed = washableGrain(natural)
+    const liningNatural = liningTexture(natural), liningWashed = liningTexture(washed), liningWhite = liningTexture(null)
+    textures.push(natural, washed, liningNatural, liningWashed, liningWhite)
+    const material = (color: string, map: THREE.CanvasTexture | null, roughness: number, bumpScale: number) => {
+      const owned = new THREE.MeshStandardMaterial({ color, map, roughness, bumpMap: map, bumpScale })
+      materials.push(owned)
+      return owned
+    }
+    return {
+      beams: { joist: material('#f4e3cd', natural, .64, .0018), bay: material('#fff2dc', liningNatural, .72, .0011) },
+      'beams-whitewashed': { joist: material('#f8f6f0', washed, .68, .0013), bay: material('#fffdf7', liningWashed, .75, .0008) },
+      'beams-white': { joist: material('#f6f4ee', null, .68, 0), bay: material('#ffffff', liningWhite, .73, .00055) },
+    } satisfies Record<TimberFinish, { joist: THREE.MeshStandardMaterial; bay: THREE.MeshStandardMaterial }>
+  })() : undefined
+  const joists: THREE.Mesh[] = [], bays: THREE.Mesh[] = []
+  if (choices) {
     for (const beam of beams) {
-      const mesh = new THREE.Mesh(beamGeometry(beam), material)
+      const mesh = new THREE.Mesh(beamGeometry(beam), choices.beams.joist)
       mesh.name = `${beam.floor}-exposed-joist-${beam.row}`
       mesh.position.set(beam.x, beam.bottom, beam.z)
       mesh.castShadow = mesh.receiveShadow = true
       mesh.layers.disable(0)
       group.add(mesh)
+      joists.push(mesh)
     }
   }
-  return { group, set(finish: CeilingFinish) {
-    group.visible = finish === 'beams'
-    for (const mesh of group.children) group.visible ? mesh.layers.enable(0) : mesh.layers.disable(0)
-  } }
+  return {
+    group,
+    addBay(floor: FloorId, bounds: Rect, underside: number) {
+      if (!choices) return
+      const geometry = new THREE.PlaneGeometry(bounds.width, bounds.depth)
+      geometry.rotateX(Math.PI / 2)
+      const position = geometry.getAttribute('position'), uv = geometry.getAttribute('uv')
+      const x = bounds.x + bounds.width / 2, z = bounds.z + bounds.depth / 2
+      // World-anchored grain and board joints stay aligned at slab clip boundaries.
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + position.getX(i)) / 3.12, (z + position.getZ(i)) / .60)
+      const mesh = new THREE.Mesh(geometry, choices.beams.bay)
+      mesh.name = `${floor}-exposed-bay-lining`
+      mesh.position.set(x, underside, z)
+      mesh.receiveShadow = true
+      mesh.userData.mirrorOccluder = true
+      mesh.layers.disable(0)
+      group.add(mesh)
+      bays.push(mesh)
+    },
+    set(finish: CeilingFinish) {
+      group.visible = isTimberCeiling(finish)
+      if (choices && isTimberCeiling(finish)) {
+        const { joist, bay } = choices[finish]
+        for (const mesh of joists) mesh.material = joist
+        for (const mesh of bays) mesh.material = bay
+      }
+      for (const mesh of group.children) group.visible ? mesh.layers.enable(0) : mesh.layers.disable(0)
+    },
+  }
 }

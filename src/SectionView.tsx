@@ -7,7 +7,7 @@ import type { PlanPoint } from './measure'
 import { sectionSpan } from './section'
 import type { SectionAxis } from './section'
 import { usePlanGestures } from './planGestures'
-import { ceilingBeams, ceilingPerimeter, clipCeilingRect, timberCeilingLevels } from './interiorCeiling'
+import { ceilingBeams, ceilingFinishes, ceilingPerimeter, clipCeilingRect, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 
 export default function SectionView({ furnished, zoom, floorId, onZoom, windows, ceilingFinish, onCeilingFinish }: { furnished: boolean; zoom: number; floorId: FloorId; onZoom: (zoom: number) => void; windows?: WindowEdits; ceilingFinish: CeilingFinish; onCeilingFinish: (finish: CeilingFinish) => void }) {
@@ -28,14 +28,16 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows,
     if (!interval || height <= 0) return null
     return <rect key={key} x={interval[0]} y={-bottom - height} width={interval[1] - interval[0]} height={height} fill={color} stroke="#657269" strokeWidth=".012"><title>{label}: {metres(interval[1] - interval[0])} × {metres(height)}; Unterkante {metres(bottom)} / Oberkante {metres(bottom + height)}</title></rect>
   }
-  const width = (length + (ceilingFinish === 'beams' ? 5.6 : 4.6)) / zoom, height = 17 / zoom
+  const timberCeiling = isTimberCeiling(ceilingFinish)
+  const ceilingSwatch = ceilingFinishes.find(finish => finish.id === ceilingFinish)!
+  const width = (length + (timberCeiling ? 5.6 : 4.6)) / zoom, height = 17 / zoom
   const core = stairFor()
   const pointAt = (svg: SVGSVGElement, clientX: number, clientY: number, lock: boolean): PlanPoint => {
     const point = new DOMPoint(clientX, clientY).matrixTransform(svg.getScreenCTM()!.inverse())
     if (lock && origin) return Math.abs(point.x - origin.x) > Math.abs(point.y - origin.z) ? { x: point.x, z: origin.z } : { x: origin.x, z: point.y }
     return { x: point.x, z: point.y }
   }
-  return <><div className="section-measure-tools"><button className={`icon-button ${measuring ? 'on' : ''}`} aria-label="Maßband im Schnitt" aria-pressed={measuring} title="Maßband: zwei Punkte setzen; Shift sperrt die Achse" onClick={() => { setMeasuring(!measuring); setOrigin(null); setHeightProbe(null) }}><Ruler size={19} /></button><button className="icon-button" aria-label="Schnittmessungen löschen" title="Schnittmessungen löschen" disabled={!lines.length && !origin} onClick={() => { setLines([]); setOrigin(null) }}><Trash2 size={18} /></button></div><div className="section-options"><label htmlFor="section-axis">Schnittachse</label><select id="section-axis" value={axis} onChange={event => { const next = event.target.value as SectionAxis; setAxis(next); setPosition(next === 'NS' ? .9 : core.z + .5); setHeightProbe(null); setLines([]); setOrigin(null) }}><option value="NS">A–A · Nord–Süd</option><option value="EW">B–B · West–Ost</option></select><label htmlFor="section-position">{axis === 'NS' ? 'Abstand von West' : 'Abstand von Nord'} <output>{metres(position)}</output></label><input id="section-position" type="range" min=".05" max={axis === 'NS' ? house.width - .05 : house.depth - .05} step=".05" value={position} onChange={event => { setPosition(Number(event.target.value)); setLines([]); setOrigin(null) }} /><label htmlFor="section-ceiling">Innendecken · EG und OG</label><select id="section-ceiling" value={ceilingFinish} onChange={event => onCeilingFinish(event.target.value as CeilingFinish)}><option value="plaster">Glatt verputzt</option><option value="beams">Sichtholzbalken</option></select></div>
+  return <><div className="section-measure-tools"><button className={`icon-button ${measuring ? 'on' : ''}`} aria-label="Maßband im Schnitt" aria-pressed={measuring} title="Maßband: zwei Punkte setzen; Shift sperrt die Achse" onClick={() => { setMeasuring(!measuring); setOrigin(null); setHeightProbe(null) }}><Ruler size={19} /></button><button className="icon-button" aria-label="Schnittmessungen löschen" title="Schnittmessungen löschen" disabled={!lines.length && !origin} onClick={() => { setLines([]); setOrigin(null) }}><Trash2 size={18} /></button></div><div className="section-options"><label htmlFor="section-axis">Schnittachse</label><select id="section-axis" value={axis} onChange={event => { const next = event.target.value as SectionAxis; setAxis(next); setPosition(next === 'NS' ? .9 : core.z + .5); setHeightProbe(null); setLines([]); setOrigin(null) }}><option value="NS">A–A · Nord–Süd</option><option value="EW">B–B · West–Ost</option></select><label htmlFor="section-position">{axis === 'NS' ? 'Abstand von West' : 'Abstand von Nord'} <output>{metres(position)}</output></label><input id="section-position" type="range" min=".05" max={axis === 'NS' ? house.width - .05 : house.depth - .05} step=".05" value={position} onChange={event => { setPosition(Number(event.target.value)); setLines([]); setOrigin(null) }} /><label htmlFor="section-ceiling">Innendecken · EG und OG</label><select id="section-ceiling" value={ceilingFinish} onChange={event => onCeilingFinish(event.target.value as CeilingFinish)}>{ceilingFinishes.map(finish => <option key={finish.id} value={finish.id}>{finish.label}</option>)}</select></div>
     <svg className="floor-plan section-view" role="img" tabIndex={0} aria-label={`Gebäudeschnitt ${axis === 'NS' ? 'Nord–Süd' : 'West–Ost'}`} viewBox={`${length / 2 - width / 2 - pan.x} ${-3.3 - height / 2 - pan.y} ${width} ${height}`} onPointerMove={event => { if (gestures.pointerMove(event)) { setHeightProbe(null); return } const point = pointAt(event.currentTarget, event.clientX, event.clientY, event.shiftKey); setCursor(point); setHeightProbe(!measuring && point.x >= .365 && point.x <= length - .365 ? point.x : null) }} onPointerDown={event => { event.currentTarget.focus(); if (!measuring) { gestures.pointerDown(event); return } const point = pointAt(event.currentTarget, event.clientX, event.clientY, event.shiftKey); setCursor(point); if (origin) { if (distance(origin, point) > .001) setLines([...lines, { start: origin, end: point }]); setOrigin(null) } else setOrigin(point) }} onPointerUp={gestures.pointerUp} onPointerCancel={gestures.pointerUp} onClickCapture={event => { if (measuring) event.stopPropagation(); else gestures.clickCapture(event) }} onKeyDown={event => { if (event.key === 'Escape') setOrigin(null); if (event.key === 'Delete') { setLines([]); setOrigin(null) } }} onPointerLeave={() => setHeightProbe(null)} style={{cursor: measuring ? 'crosshair' : 'grab', touchAction: 'none'}}>
       <line data-terrain="assumed" x1="-.8" x2={length + .6} y1={-construction.terrain} y2={-construction.terrain} stroke="#84967c" strokeWidth=".04"><title>OK Gelände / Urgelände angenommen, nicht vermessen: {metres(construction.terrain)}</title></line>
       <text x={length / 2} y={-construction.terrain + .36} fontSize=".28" textAnchor="middle" fill="#496044">OK Gelände / Urgelände {metres(construction.terrain)} · Annahme</text>
@@ -43,15 +45,19 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows,
       {floorIds.map(id => {
         const floor = makeFloor(id, 'east', windows), base = floor.elevation
         const lower: FloorId = id === 'OG' ? 'EG' : id === 'DG' ? 'OG' : 'KG'
-        const levels = ceilingFinish === 'beams' ? timberCeilingLevels(lower) : undefined
-        const current = ceilingFinish === 'beams' ? timberCeilingLevels(id) : undefined
+        const levels = timberCeiling ? timberCeilingLevels(lower) : undefined
+        const current = timberCeiling ? timberCeilingLevels(id) : undefined
         return <g key={id} opacity={id === floorId ? 1 : .82}>
           {floorSlabs(id).flatMap((slab, index) => {
             const bottom = levels?.bay ?? base - slabThickness(id)
             const pack = block(slab, bottom, base - bottom, '#69766c', `${id} Deckenpaket`, `${id}-slab-${index}`)
             return [pack, ...(levels ? ceilingPerimeter(slab).map((edge, edgeIndex) => block(edge, levels.plaster, bottom - levels.plaster, '#9eaaa0', 'Deckenrand', `${id}-rim-${index}-${edgeIndex}`)) : [])]
           })}
-          {levels && <g data-section-joists={lower}>{ceilingBeams(lower).map((beam, i) => block(beam, beam.bottom, beam.top - beam.bottom, '#c7ab7f', 'Sichtbalken', `${id}-beam-${i}`))}</g>}
+          {levels && <g data-section-bays={lower}>{floorSlabs(id).flatMap(slab => clipCeilingRect(slab, { x: house.west, z: house.north, width: house.east - house.west, depth: house.south - house.north })).map((lining, index) => {
+            const interval = span(lining)
+            return interval && <line key={index} x1={interval[0]} x2={interval[1]} y1={-levels.bay} y2={-levels.bay} stroke={ceilingSwatch.bay} strokeWidth=".027"><title>Brettschalung im Feld · {ceilingSwatch.label}</title></line>
+          })}</g>}
+          {levels && <g data-section-joists={lower}>{ceilingBeams(lower).map((beam, i) => block(beam, beam.bottom, beam.top - beam.bottom, ceilingSwatch.beam, 'Sichtbalken', `${id}-beam-${i}`))}</g>}
           {current && floor.walls.filter(wall => !['east', 'west', 'north', 'south'].includes(wall.id)).flatMap(wall =>
             floorSlabs(current.upper).flatMap(slab => clipCeilingRect(wall, slab)).map((cap, i) => block(cap, current.plaster, current.bay - current.plaster, '#9eaaa0', 'Wandanschluss', `${id}-cap-${wall.id}-${i}`)))}
           {floor.walls.flatMap(wall => wallSolids(wall, id === 'DG' ? atticRidgeHeight : floor.height).flatMap((solid, index) => {

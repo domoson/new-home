@@ -8,6 +8,8 @@ import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture
 import { sanitaryFurniture } from './sanitaryFurniture'
 import { createInteriorFinishes, fittedCabinet, studioChair, tailoredBed } from './interiorFurniture'
 import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture } from './terrace'
+import { createUtilityMesh } from './utilityMeshes'
+import { heatingServiceDetails, utilityAccessory } from './utilityAccessories'
 import { createPartyRoom } from './partyRoom'
 import { createRoomLighting } from './lighting'
 import { ceilingPerimeter, clipCeilingRect, createInteriorCeiling, timberCeilingLevels } from './interiorCeiling'
@@ -147,6 +149,17 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     return mesh
   }
   const addFurniture = (item: Furniture, elevation: number) => {
+    if (includeSite) {
+      const equipment = createUtilityMesh(item, elevation, materials, textures) ?? utilityAccessory(item, elevation, materials)
+      if (equipment) {
+        group.add(equipment)
+        colliders.push({
+          position: new THREE.Vector3(item.x + item.width / 2, elevation + (item.bottom ?? 0) + item.height / 2, item.z + item.depth / 2),
+          size: new THREE.Vector3(item.width, item.height, item.depth), rotation: new THREE.Quaternion(),
+        })
+        return
+      }
+    }
     elevation += item.bottom ?? 0
     const { x, z, width, depth, height, kind } = item
     const box = (east: number, south: number, wide: number, deep: number, bottom: number, high: number, material: THREE.Material, round = false) => {
@@ -531,6 +544,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         const mesh = addBox(slab, bottom, base - bottom, slabFaces(slab, floorMaterial), !levels)
         mesh.name = `${id}-slab`; applyParquet(mesh); mesh.userData.mirrorOccluder = true
         if (levels) {
+          // The selected lining supplies the underside at its real height, without overlapping slab faces.
+          mesh.geometry.groups = mesh.geometry.groups.filter(face => face.materialIndex !== 3)
           // Keep established walking bounds stable across render switches.
           colliders.push({ position: new THREE.Vector3(slab.x + slab.width / 2, base - slabThickness(id) / 2, slab.z + slab.depth / 2), size: new THREE.Vector3(slab.width, slabThickness(id), slab.depth), rotation: mesh.quaternion.clone() })
           for (const edge of ceilingPerimeter(slab)) {
@@ -538,6 +553,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             rim.name = `${id}-ceiling-perimeter`; rim.userData.mirrorOccluder = true
           }
           for (const interior of clipCeilingRect(slab, rect(house.west, house.north, house.east - house.west, house.south - house.north))) {
+            interiorCeiling?.addBay(id === 'OG' ? 'EG' : 'OG', interior, levels.bay)
             const lining = addBox(interior, levels.plaster, levels.beamBottom - levels.plaster, plaster, false, false, plasterCeilings)
             lining.name = `${id}-plaster-infill`; lining.userData.mirrorOccluder = true
           }
@@ -766,6 +782,10 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       if (id === 'EG') group.add(accents.loungeRug())
       for (const print of accents.gallery(id)) group.add(print)
     }
+    if (furnished && includeSite && id === 'EG') {
+      addBox(rect(.365,2.778,.70,.80), base, .07, stone).name = 'vitocell-isolated-plinth'
+      group.add(heatingServiceDetails(materials))
+    }
     if (furnished) for (const item of floor.furniture) addFurniture(item, base)
     if (includeSite && id !== 'DG') {
       const rise = storeyRise(id)
@@ -885,12 +905,13 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       for (const footZ of [outdoorHeatPump.unit.z + .12, outdoorHeatPump.unit.z + outdoorHeatPump.unit.depth - .2]) {
         addBox(rect(outdoorHeatPump.unit.x + .05, footZ, outdoorHeatPump.unit.width - .1, .08), construction.terrain + .1, .12, dark).name = 'heatpump-foot'
       }
-      const hpBottom = construction.terrain + .22
-      addBox(outdoorHeatPump.unit, hpBottom, outdoorHeatPump.unit.height, ceramic).name = 'heatpump-outdoor'
-      addBox(rect(outdoorHeatPump.unit.x - .008, outdoorHeatPump.unit.z + .08, .008, outdoorHeatPump.unit.depth - .16), hpBottom + .08, outdoorHeatPump.unit.height - .16, stone, false).name = 'heatpump-grille-w'
-      for (let louver = 0; louver < 8; louver++) {
-        addBox(rect(outdoorHeatPump.unit.x + outdoorHeatPump.unit.width, outdoorHeatPump.unit.z + .12, .01, outdoorHeatPump.unit.depth - .24), hpBottom + .12 + louver * .095, .035, dark, false).name = 'heatpump-louver'
+      const hpBottom = construction.terrain + .22, unit = outdoorHeatPump.unit
+      const equipment = createUtilityMesh({ ...unit, id: 'vitocal-outdoor', kind: 'machine' }, hpBottom, materials, textures)
+      if (equipment) {
+        equipment.name = 'heatpump-outdoor'; group.add(equipment)
+        colliders.push({ position: new THREE.Vector3(unit.x + unit.width / 2, hpBottom + unit.height / 2, unit.z + unit.depth / 2), size: new THREE.Vector3(unit.width, unit.height, unit.depth), rotation: new THREE.Quaternion() })
       }
+
     }
     // Kurze breite 2-stufige Eingangstreppe an der Osttür vom Pflaster (-0.31) auf EG-Niveau + Pflanzkübel Südseite
     addBox(rect(envelope.x + envelope.width, .29, .607, 1.599), construction.terrain, .155, stone).name = 'entry-step-lower'

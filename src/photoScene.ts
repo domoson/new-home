@@ -3,7 +3,7 @@ import { ProceduralEquirectTexture, ShapedAreaLight } from 'three-gpu-pathtracer
 import fixtures from './photoFixtures.json'
 import { housePlacement, roofInnerElevation } from './model'
 import type { FloorId } from './model'
-import { ceilingBeams, exposedMountRise } from './interiorCeiling'
+import { ceilingBeams, exposedMountRise, isTimberCeiling } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 
 // E3 proposal, fixtures authored in house-local metres. Photometric values are
@@ -94,7 +94,7 @@ export function photoRig(floor: FloorId | null, furnished: boolean) {
       if (next === ceilingFinish) return false
       ceilingFinish = next
       for (const lamp of lamps) {
-        lamp.fixture.position.y = next === 'beams' ? lamp.beamRise : 0
+        lamp.fixture.position.y = isTimberCeiling(next) ? lamp.beamRise : 0
         lamp.light.position.y = lamp.nominalY + lamp.fixture.position.y
       }
       return true

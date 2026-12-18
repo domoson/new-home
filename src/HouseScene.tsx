@@ -19,6 +19,7 @@ import { createScalePeople, familySizes } from './scalePeople'
 import { daylightLevels, lightingCircuits } from './lighting'
 import { createOutdoorLighting } from './outdoorLighting'
 import { facadeCompositions, finishes, siteBoundary, sunPosition, woodProfiles, woodTones } from './context'
+import { ceilingFinishes } from './interiorCeiling'
 import type { FacadeComposition, HouseAppearance, SceneSettings, WestHouseView, WoodProfile } from './context'
 import { timberAreaExtent, timberPresetAreas } from './timberCladding'
 import type { TimberArea, WindowTimber, WoodSurface } from './timberCladding'
@@ -869,7 +870,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       <fieldset className="finish-settings"><legend>Innendecken · Haus Ost</legend>
         <label htmlFor="interior-ceiling">Deckenoberfläche · EG und OG</label>
         <select id="interior-ceiling" value={settings.interiorCeiling} onChange={event => update({ interiorCeiling: event.target.value as SceneSettings['interiorCeiling'] })}>
-          <option value="plaster">Glatt verputzt</option><option value="beams">Sichtholzbalken</option>
+          {ceilingFinishes.map(finish => <option key={finish.id} value={finish.id}>{finish.label}</option>)}
         </select>
         <output>Am besten im Rundgang ansehen. Das DG bleibt bis unter die Dachschrägen offen.</output>
       </fieldset>

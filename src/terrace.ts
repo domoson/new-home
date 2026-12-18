@@ -1,4 +1,5 @@
 import type { Furniture, Rect } from './model'
+import { outdoorVitocal } from './utilityPlan'
 
 export const terraceMain: Rect = { x: 2.2, z: 10.59, width: 5, depth: 3 }
 export const terraceStep: Rect = { x: 7.2, z: 12.385, width: .34, depth: 1.205 }
@@ -15,7 +16,7 @@ export const terraceOutline: [number, number][] = [
 
 export const outdoorHeatPump = {
   pad: { x: .898, z: -2.563, width: .85, depth: 1.25 },
-  unit: { x: 1.023, z: -2.51, width: .599, depth: 1.144, height: 1 },
+  unit: { x: 1.023, z: -2.51, width: outdoorVitocal.depth, depth: outdoorVitocal.width, height: outdoorVitocal.height },
 }
 
 export const westTerraceFurniture: Furniture[] = []

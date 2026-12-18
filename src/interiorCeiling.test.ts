@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Box3, Vector3 } from 'three'
+import { Box3, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { initialSettings } from './context'
 import { ceilingBeams, createInteriorCeiling, exposedBeam, exposedMountRise, timberCeilingLevels } from './interiorCeiling'
 import { elevations, floorSlabs, house, slabThickness } from './model'
@@ -33,7 +33,7 @@ describe('exposed timber ceiling', () => {
   it('switches the real meshes and ensures beam sections have the intended height', () => {
     const noop = () => {}
     vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({
-      beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, fill: noop, fillRect: noop, ellipse: noop,
+      beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, fill: noop, fillRect: noop, ellipse: noop, drawImage: noop,
     }) }) })
     try {
       const materials: Parameters<typeof createInteriorCeiling>[1] = [], textures: Parameters<typeof createInteriorCeiling>[2] = []
@@ -50,6 +50,21 @@ describe('exposed timber ceiling', () => {
         expect(dimensions.y).toBeCloseTo(exposedBeam.height, 5)
         expect(dimensions.z).toBeLessThanOrEqual(exposedBeam.width + 1e-6)
       }
+      const level = timberCeilingLevels('EG')!
+      ceiling.addBay('EG', { x: 3, z: 2, width: 2.2, depth: 1.4 }, level.bay)
+      const bay = ceiling.group.getObjectByName('EG-exposed-bay-lining') as Mesh
+      const joist = ceiling.group.children[0] as Mesh
+      expect(new Box3().setFromObject(bay).min.y).toBeCloseTo(level.bay, 6)
+      const materialsInUse = []
+      for (const finish of ['beams', 'beams-whitewashed', 'beams-white'] as const) {
+        ceiling.set(finish)
+        const beamMaterial = joist.material as MeshStandardMaterial, bayMaterial = bay.material as MeshStandardMaterial
+        expect(beamMaterial.map === null).toBe(finish === 'beams-white')
+        expect(bayMaterial.map).not.toBeNull() // White still shows board joints.
+        expect(bay.layers.isEnabled(0)).toBe(true)
+        materialsInUse.push(beamMaterial, bayMaterial)
+      }
+      expect(new Set(materialsInUse).size).toBe(6)
       ceiling.set('plaster')
       expect(ceiling.group.visible).toBe(false)
       expect(ceiling.group.children.every(mesh => !mesh.layers.isEnabled(0))).toBe(true)
@@ -70,6 +85,10 @@ describe('exposed timber ceiling', () => {
     expect(readSceneSettings(legacy).interiorCeiling).toBe('plaster')
     const library = savedSnapshot(emptyDesignLibrary(), 'Sichtholz', { ...initialSettings, interiorCeiling: 'beams' }, 'a', '2026-12-18T12:00:00Z')
     expect(startupScene(parseDesignLibrary(JSON.stringify(library))).interiorCeiling).toBe('beams')
+    for (const interiorCeiling of ['beams-whitewashed', 'beams-white'] as const) {
+      const current = savedSnapshot(library, 'Holzvariante', { ...initialSettings, interiorCeiling }, interiorCeiling, '2026-12-18T12:00:00Z')
+      expect(startupScene(parseDesignLibrary(JSON.stringify(current))).interiorCeiling).toBe(interiorCeiling)
+    }
     expect(() => readSceneSettings({ ...legacy, interiorCeiling: 'invalid' })).toThrow()
   })
 })

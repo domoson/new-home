@@ -1,6 +1,7 @@
 import type { Floor, FloorId, Furniture, Opening, Rect, Room, Wall } from './model'
 import { standardDoor } from './model'
 import { kitchenFurniture } from './kitchenLayout'
+import { utilityEquipment } from './utilityPlan'
 import { frenchBalconyHeight } from './windowLayout'
 
 const box = (xmin: number, zmin: number, xmax: number, zmax: number): Rect => ({
@@ -386,7 +387,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         [box(.348, 2.112, 2.399, 4.861)],
         [1.6, 3.15],
         '#dfe6e5',
-        'EG-Technikraum (5,64 m² Zubehörfläche laut E3-Plan, ohne Keller) mit Hausanschlüssen, Enthärtungsanlage, Stapelpuffer sowie Bereich unter dem nördlichen Treppenlauf für Wärmepumpen-Inneneinheit (Vitocal, reduzierte lichte Höhe unter Tritt 10/11 beachten) und Stromspeicher/Wechselrichter.',
+        'EG-Technikraum (5,64 m² Zubehörfläche laut E3-Plan, ohne Keller) mit wandhängender Vitocal-Inneneinheit, 250-l-Trinkwasserspeicher, Hauswasserstation und Zählerplatz. Aufstellung ist ein Vorschlag, keine Werkplanung.',
       ),
       roomSpec(
         'entry',
@@ -445,12 +446,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       // Gäste-WC Ausstattung
       itemFromBounds('guest-wc', 'wc', .62, .36, .97, 1.02, .43, { concealedFittings: true }),
       itemFromBounds('guest-sink', 'sink', 1.509, .36, 2.009, .82, .85, { concealedFittings: true }),
-      // Technik EG
-      itemFromBounds('water-meter', 'machine', .497, 2.182, 1.196, 2.342, .32, { bottom: .85 }),
-      itemFromBounds('water-softener', 'machine', .36, 2.41, .74, 2.92, 1.1),
-      itemFromBounds('buffer-tank', 'machine', .547, 2.912, 1.291, 3.656, 1.85, { shape: 'round' }),
-      itemFromBounds('vitocal-indoor', 'machine', .36, 3.706, .717, 4.156, 1.65),
-      itemFromBounds('battery-inverter', 'machine', 1.814, 4.563, 2.385, 4.848, 1.22),
+      ...utilityEquipment('EG'),
     ]
 
     return { id, name: 'Erdgeschoss', elevation, height, rooms, walls, furniture }
@@ -487,7 +483,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         [box(.347, .347, 2.379, 3.646)],
         [1.35, 2.25],
         '#dfe6e5',
-        'Kombinierter Technik- und Hauswirtschaftsraum im Nordwesten (6,71 m² Zubehörfläche laut E3-Plan) mit nebeneinander stehender Waschmaschine und Trockner, zentraler Lüftungsanlage (KWL), Bügelplatz und Nordfenster 62 × 132 cm.',
+        'Kombinierter Technik- und Hauswirtschaftsraum im Nordwesten (6,71 m² Zubehörfläche laut E3-Plan) mit nebeneinander stehender Waschmaschine und Trockner, wandhängender Vitoair und Nordfenster 62 × 132 cm. Die Lüftung ist im Angebot optional; das DG ist bisher nicht beschrieben.',
       ),
       roomSpec(
         'bath',
@@ -568,13 +564,10 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('bath-tub', 'bath', 3.798, 2.382, 5.58, 3.171, .6),
       itemFromBounds('bath-shower', 'shower', 5.75, 2.13, 6.84, 3.17, .01, { angle: Math.PI, concealedFittings: true }),
       itemFromBounds('bath-wc', 'wc', 6.175, .611, 6.84, .971, .43, { angle: Math.PI / 2, concealedFittings: true }),
-      // Technik / HWR (WM, TR, Ausgussbecken, Technikschrank, KWL, Bügelbrett gemäß Blatt 3)
-      itemFromBounds('washer', 'machine', 1.716, .397, 2.369, 1.02, .85),
-      itemFromBounds('dryer', 'machine', 1.716, 1.03, 2.369, 1.63, .85),
-      itemFromBounds('hwr-sink', 'sink', 1.92, 1.733, 2.369, 2.233, .85, { angle: Math.PI / 2 }),
+      ...utilityEquipment('OG'),
       itemFromBounds('hwr-cabinet', 'cabinet', .36, 2.15, .947, 2.75, 1.95, { front: 'east' }),
-      itemFromBounds('kwl-unit', 'machine', .36, 2.869, .947, 3.636, 1.65),
-      itemFromBounds('ironing-board', 'table', .42, .62, .82, 1.98, .85),
+      // Das Bügelbrett lässt sich an der linken Wand verstauen; Gang vor den Geräten bleibt frei.
+      itemFromBounds('ironing-board-folded', 'machine', .36, .86, .465, 1.27, 1.39, { bottom: .10 }),
     ]
 
     return { id, name: 'Obergeschoss', elevation, height: 2.6, rooms, walls, furniture }

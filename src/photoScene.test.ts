@@ -58,6 +58,11 @@ test('Leuchten folgen Hausplatzierung, offener Dachschräge und sichtbaren Balke
   expect(underBeam.light.position.y).toBeCloseTo(underBeam.nominalY + .04)
   expect(betweenBeams.light.position.y).toBeCloseTo(betweenBeams.nominalY + .29)
   expect(dg.light.position.y).toBe(dg.nominalY)
+  for (const finish of ['beams-whitewashed', 'beams-white'] as const) {
+    expect(rig.setCeiling(finish)).toBe(true)
+    expect(underBeam.fixture.position.y).toBeCloseTo(.04, 5)
+    expect(betweenBeams.fixture.position.y).toBeCloseTo(.29, 5)
+  }
   expect(rig.setCeiling('plaster')).toBe(true)
   expect(underBeam.light.position.y).toBe(underBeam.nominalY)
   rig.dispose()

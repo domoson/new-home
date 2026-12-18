@@ -4,6 +4,7 @@ import { terraceArea, terraceFurniture, terraceParts } from './terrace'
 import { kitchenModules } from './kitchenStorage'
 import { openingTitle } from './openingDimensions'
 import { frenchBalconyTop } from './windowLayout'
+import { equipmentDetails, equipmentStatus } from './utilityPlan'
 
 export type PlanPoint = { x: number; z: number }
 export type Measurable = Rect & { label: string; details: string; footprint?: [number, number][] }
@@ -18,10 +19,14 @@ export const contains = (bounds: Rect & { footprint?: [number, number][] }, poin
   })
   return inside
 }
-export const furnitureName = (item: Furniture) => ({
+export const furnitureName = (item: Furniture) => equipmentDetails(item.id)?.title ?? ({
   'entry-wardrobe': 'Zweitüriger Jackenschrank', 'entry-wardrobe-extra': 'Eintüriger Jackenschrank', 'entry-shoe-bench': 'Sitzbank mit Schuhauszügen', 'entry-hook-panel': 'Lamellenwand mit Garderobenhaken', 'entry-overhead': 'Hängeschrank über der Sitzbank', 'entry-chest': 'Dielenkommode',
   'kitchen-tall': 'Hochschrank / Backofen', fridge: 'Einbaukühl-/Gefrierschrank', peninsula: 'Kochhalbinsel', kitchen: 'Spülenzeile', 'coffee-counter': 'Geräte- und Eckarbeitsplatte', 'kitchen-upper': 'Deckenhohe Hängeschränke', 'kitchen-scribe': 'Hochschrank-Abschlussblende', toaster: 'Toaster', sodastream: 'Wassersprudler', cookit: 'Cookit / Küchenmaschine', wardrobe: 'Garderobe', bookshelf: 'Bücherregal', sideboard: 'Sideboard', 'sofa-chaise': 'Chaiselongue', 'parents-bed': 'Elternbett', 'guest-bed': 'Gästebett', 'kitchen-sink': 'Spüle', 'heat-pump': 'Wärmepumpe', tank: 'Warmwasserspeicher', washer: 'Waschmaschine', dryer: 'Wäschetrockner', 'utility-shelf': 'Technik-/Vorratsregal', 'cellar-shelf': 'Kellerregal', 'hobby-shelf': 'Hobby-/Lagerregal', 'storage-shelf': 'Lagerregal', 'hobby-table': 'Werkbank / Ablagetisch' }[item.id] ?? { bed: 'Bett', sofa: 'Sofa', chaise: 'Chaiselongue', bookcase: 'Regal', table: 'Tisch', chair: 'Stuhl', bench: 'Essbank', cabinet: 'Schrank', 'coat-rack': 'Wandhaken / Garderobe', mirror: 'Ganzkörperspiegel', counter: 'Arbeitsplatte', sink: 'Waschbecken', wc: 'WC', shower: 'Dusche', bath: 'Badewanne', desk: 'Schreibtisch', tv: 'Fernseher', plant: 'Pflanze', machine: 'Haustechnik / Gerät', hob: 'Induktionskochfeld', espresso: 'Siebträgermaschine' }[item.kind])
-export const furnitureMeasure = (item: Furniture): Measurable => ({ ...item, label: item.seatHeight ? 'Barhocker' : ({ 'cleaning-storage': 'Putzmittelschrank', 'entry-coats': 'Wandhaken / Mäntel', wardrobe: 'Garderobe / Schuhe / Schultaschen' }[item.id] ?? furnitureName(item)), details: `Höhe ${metres(item.height)}${item.bottom ? ` · Aufstand ${metres(item.bottom)}` : ''}${item.seatHeight ? ` · Sitzhöhe ${metres(item.seatHeight)}` : ''}${item.niche ? ` · Offenes Fach ${metres(item.niche.bottom)} bis ${metres(item.niche.bottom + item.niche.height)}` : ''}` })
+export const furnitureMeasure = (item: Furniture): Measurable => {
+  const equipment = equipmentDetails(item.id)
+  if (equipment) return { ...item, label: equipment.title, details: `${equipment.deviceSize} · ${equipmentStatus(equipment)}` }
+  return ({ ...item, label: item.seatHeight ? 'Barhocker' : ({ 'cleaning-storage': 'Putzmittelschrank', 'entry-coats': 'Wandhaken / Mäntel', wardrobe: 'Garderobe / Schuhe / Schultaschen' }[item.id] ?? furnitureName(item)), details: `Höhe ${metres(item.height)}${item.bottom ? ` · Aufstand ${metres(item.bottom)}` : ''}${item.seatHeight ? ` · Sitzhöhe ${metres(item.seatHeight)}` : ''}${item.niche ? ` · Offenes Fach ${metres(item.niche.bottom)} bis ${metres(item.niche.bottom + item.niche.height)}` : ''}` })
+}
 export function planObjects(floor: Floor, furnished: boolean): Measurable[] {
   const objects: Measurable[] = [{ ...rect(-.22, 0, .22, house.depth), label: 'Nachbaranschluss (schematisch)', details: 'Keine vermessene Nachbarwand' }]
   if (floor.id === 'EG') {
