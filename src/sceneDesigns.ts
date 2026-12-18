@@ -97,9 +97,11 @@ function readHouse(value: unknown, side: 'east' | 'west' = 'east'): HouseAppeara
 }
 export function readSceneSettings(value: unknown): SceneSettings {
   const settings = record(value), lights = record(settings.lights)
+  const dgDrempel = record(settings.dgDrempel ?? {})
   if (Object.keys(lights).length > 500) throw new Error('Zu viele Lichtkreise.')
   return {
     ...readHouse(settings), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
+    dgDrempel: { north: boolean(dgDrempel.north ?? true), south: boolean(dgDrempel.south ?? true) },
     interiorCeiling: settings.interiorCeiling === undefined ? initialSettings.interiorCeiling : choice(settings.interiorCeiling, ceilingFinishes.map(finish => finish.id)),
     westHouseView: settings.westHouseView !== undefined ? choice(settings.westHouseView, ['shell', 'detailed', 'hidden'])
       : settings.showWestHouse === undefined ? initialSettings.westHouseView : boolean(settings.showWestHouse) ? 'detailed' : 'hidden',

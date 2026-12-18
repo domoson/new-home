@@ -1,6 +1,6 @@
 import * as SunCalc from 'suncalc'
-import { basementEnvelope, houseEnvelope, housePlacement } from './model'
-import type { Rect, WindowEdits } from './model'
+import { basementEnvelope, defaultDrempel, houseEnvelope, housePlacement } from './model'
+import type { DrempelVisibility, Rect, WindowEdits } from './model'
 import { modelRoofSetbackInput, roofSetbackProfile } from './roofSetback'
 import type { TimberOptions } from './timberCladding'
 
@@ -60,7 +60,7 @@ export type WoodProfile = typeof woodProfiles[number]['id']
 export type HouseAppearance = { facade: string; roof: string; roofTrim: string; entryDoor: string; frame: string; frameInside: string; composition: FacadeComposition; woodTone: number; woodProfile: WoodProfile; timber?: TimberOptions; entryCanopy?: boolean; windows?: WindowEdits }
 export type WestHouseView = 'shell' | 'detailed' | 'hidden'
 export type { CeilingFinish } from './interiorCeiling'
-export type SceneSettings = HouseAppearance & { interiorCeiling: import('./interiorCeiling').CeilingFinish; people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; season: 'summer' | 'spring' | 'winter'; west: HouseAppearance; westHouseView: WestHouseView; surroundings: boolean; landscaping: boolean; transparentGround: boolean; lights: Record<string, boolean>; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number }
+export type SceneSettings = HouseAppearance & { dgDrempel: DrempelVisibility; interiorCeiling: import('./interiorCeiling').CeilingFinish; people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; season: 'summer' | 'spring' | 'winter'; west: HouseAppearance; westHouseView: WestHouseView; surroundings: boolean; landscaping: boolean; transparentGround: boolean; lights: Record<string, boolean>; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number }
 export const initialAppearance: HouseAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, frameInside: finishes.frame[0].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', entryCanopy: true, timber: { surface: 'fresh', windows: 'reveals' } }
 type ExteriorAppearance = Omit<HouseAppearance, 'frameInside'>
 const originalExterior: ExteriorAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', timber: { surface: 'fresh', windows: 'reveals' } }
@@ -76,7 +76,7 @@ export const exteriorStyles: { id: string; name: string; appearance: ExteriorApp
 export function exteriorStyleId(appearance: HouseAppearance) {
   return exteriorStyles.find(style => (Object.keys(style.appearance) as (keyof ExteriorAppearance)[]).every(key => key === 'timber' ? (appearance.timber?.surface ?? 'fresh') === (style.appearance.timber?.surface ?? 'fresh') && (appearance.timber?.windows ?? 'none') === (style.appearance.timber?.windows ?? 'none') : appearance[key] === style.appearance[key]))?.id ?? 'custom'
 }
-export const initialSettings: SceneSettings = { ...initialAppearance, interiorCeiling: 'plaster', people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...initialAppearance }, westHouseView: 'shell', hour: 13.5, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lightingMode: 'global', raffstoreExtension: 0, raffstoreTilt: 30 }
+export const initialSettings: SceneSettings = { ...initialAppearance, dgDrempel: defaultDrempel, interiorCeiling: 'plaster', people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...initialAppearance }, westHouseView: 'shell', hour: 13.5, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lightingMode: 'global', raffstoreExtension: 0, raffstoreTilt: 30 }
 export function sunPosition(hour: number, season: SceneSettings['season']) {
   const [month, day, offset] = { summer: [5, 21, 2], spring: [2, 20, 1], winter: [11, 21, 1] }[season]
   const date = new Date(Date.UTC(2026, month, day, 0, Math.round((hour - offset) * 60)))

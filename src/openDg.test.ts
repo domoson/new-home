@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { atticCeilingPanels, atticLivingArea, atticRidgeHeight, atticWallProfile, ceilingHeight, elevations, house, makeFloor, ridgeElevations, roofHeight, wallSolids, westCeilingHeight } from './model'
+import { atticCeilingPanels, atticLivingArea, atticRidgeHeight, atticWallProfile, ceilingHeight, dgSectionLevels, drempelSides, defaultDrempel, e3DatumOffset, roofOuterElevation, showDrempelWall, elevations, house, makeFloor, ridgeElevations, roofHeight, wallSolids, westCeilingHeight } from './model'
 
 describe('offenes Dachgeschoss', () => {
   const ridge = house.depth / 2
@@ -46,4 +46,22 @@ describe('offenes Dachgeschoss', () => {
     for (const child of children) expect(atticLivingArea(child)).toBeGreaterThan(14)
     expect(children).toHaveLength(2)
   })
+})
+
+it('separates the rafter datum, the finished floor and the set-back drempel walls', () => {
+  expect(elevations.DG + e3DatumOffset).toBeCloseTo(6.19)
+  expect(elevations.DG + e3DatumOffset - dgSectionLevels.floorBuildUp).toBeCloseTo(6)
+  expect(dgSectionLevels.rafterKneeFromFinishedFloor).toBeCloseTo(.31)
+  expect(roofHeight(house.north)).toBeCloseTo(.285)
+  expect(roofHeight(house.south)).toBeCloseTo(.285)
+  expect(roofOuterElevation(0) + e3DatumOffset).toBeCloseTo(6.78, 2)
+  expect(ridgeElevations.outside + e3DatumOffset).toBeCloseTo(10.49, 2)
+  const { walls } = makeFloor('DG')
+  for (const side of drempelSides) {
+    const wall = walls.find(wall => wall.id === `knee-${side}`)!
+    expect(roofHeight(side === 'north' ? wall.z + wall.depth : wall.z)).toBeCloseTo(1.17, 2)
+    const hidden = { ...defaultDrempel, [side]: false }
+    expect(walls.filter(wall => !showDrempelWall(wall.id, hidden)).map(wall => wall.id)).toEqual([`knee-${side}`])
+    expect(walls.filter(wall => showDrempelWall(wall.id, defaultDrempel))).toEqual(walls)
+  }
 })

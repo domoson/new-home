@@ -15,13 +15,34 @@ export type WindowEdits = Record<string, WindowEdit>
 export type Opening = { start: number; width: number; sill: number; height: number; kind: 'door' | 'window' | 'passage'; id: string; hinge?: 'end'; swing?: 'reverse'; frame?: number; glazed?: boolean; infill?: 'aluminium'; cornerGlazing?: boolean; windowLayout?: { columns: 1 | 2; fixed?: boolean; lowerFixed?: number; frenchBalcony?: number; ventilationWidth?: number; ventilationSide?: 'start' | 'end'; fields?: WindowField[]; split?: number } }
 export type Wall = Rect & { id: string; axis: 'x' | 'z'; openings: Opening[]; height?: number; recesses?: (Rect & { bottom: number; height: number })[] }
 export type Furniture = Rect & { id: string; kind: 'bed' | 'sofa' | 'chaise' | 'bookcase' | 'table' | 'chair' | 'bench' | 'cabinet' | 'coat-rack' | 'mirror' | 'counter' | 'sink' | 'wc' | 'shower' | 'bath' | 'desk' | 'tv' | 'plant' | 'machine' | 'hob' | 'espresso'; height: number; bottom?: number; angle?: number; color?: string; shape?: 'round'; openArm?: 'left' | 'right'; concealedFittings?: boolean; seatHeight?: number; legHeight?: number; front?: 'north' | 'south' | 'east' | 'west'; frontBottom?: number; niche?: { bottom: number; height: number }; baseInset?: { west: number; south: number } }
+export type DrempelSide = 'north' | 'south'
+export type DrempelVisibility = Record<DrempelSide, boolean>
+export const drempelSides = ['north', 'south'] as const
+export const defaultDrempel: DrempelVisibility = { north: true, south: true }
+export const drempelSide = (wallId: string): DrempelSide | undefined =>
+  wallId === 'knee-north' ? 'north' : wallId === 'knee-south' ? 'south' : undefined
+export const showDrempelWall = (wallId: string, setting: DrempelVisibility) => {
+  const side = drempelSide(wallId)
+  return side === undefined || setting[side]
+}
 export type Floor = { id: FloorId; name: string; elevation: number; height: number; rooms: Room[]; walls: Wall[]; furniture: Furniture[] }
 
 // E3 Bezugshöhen relativ zu OK FFB EG = 0.00 m (entspricht z_E3 - 0.16 m; RFB EG = -0.16 m, Gelände Ost = -0.31 m)
 export const e3DatumOffset = .16
 export const construction = { exteriorWall: .35, southWallEG: .351, partyWall: .348, basementWall: .3, basementInset: .03, clearHeight: 2.6, upperClearHeight: 2.6, atticClearHeight: 2.6, basementClearHeight: 2.53, timberFloor: .43, atticFloor: .4, basementCeiling: .41, foundationPackage: .41, roofNormal: .4489, ridgeCapAllowance: .0024, terrain: -.31 }
 export const facadeGrid = .3
-export const house = { width: 7.2, depth: 10.59, west: .348, east: 6.85, north: .347, south: 10.239, pitch: 35, knee: .285 }
+// E3.1 DG (sheet 4): RFB +6.00, FFB +6.19 and 0.50 m from RFB to
+// underside of rafters at the inside face of the exterior wall.
+// The existing 25 mm vertical allowance reproduces the modelled lining below
+// the rafters; its final composition is not dimensioned in E3.1.
+const rafterKnee = .50, dgFloorBuildUp = .19, roofLiningVertical = .025
+export const dgSectionLevels = {
+  floorBuildUp: dgFloorBuildUp,
+  rafterKneeFromRoughFloor: rafterKnee,
+  rafterKneeFromFinishedFloor: rafterKnee - dgFloorBuildUp,
+  roofLiningVertical,
+} as const
+export const house = { width: 7.2, depth: 10.59, west: .348, east: 6.85, north: .347, south: 10.239, pitch: 35, knee: dgSectionLevels.rafterKneeFromFinishedFloor - dgSectionLevels.roofLiningVertical }
 export const basementEastSetback = 0
 export const basement = { west: .33, east: 6.87, north: .33, south: 10.26 }
 export const houseEnvelope = (_id: FloorId = 'EG') => ({ x: 0, z: 0, width: house.width, depth: house.depth })

@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import type { SceneModel } from './scene'
 import { siteBoundary } from './context'
 import { construction } from './model'
+import type { DrempelVisibility } from './model'
 
 let ready: Promise<void> | undefined
 export const initializePhysics = () => ready ??= RAPIER.init()
@@ -10,7 +11,13 @@ export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera,
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = 1 / 60
   for (const collider of model.colliders) world.createCollider(RAPIER.ColliderDesc.cuboid(collider.size.x / 2, collider.size.y / 2, collider.size.z / 2).setTranslation(collider.position.x, collider.position.y, collider.position.z).setRotation(collider.rotation))
-  for (const triangle of model.triangles) world.createCollider(RAPIER.ColliderDesc.trimesh(triangle.vertices, triangle.indices))
+  const drempelColliders = model.triangles.flatMap(triangle => {
+    const collider = world.createCollider(RAPIER.ColliderDesc.trimesh(triangle.vertices, triangle.indices))
+    return triangle.drempel ? [{ side: triangle.drempel, collider }] : []
+  })
+  const setDrempel = (setting: DrempelVisibility) => {
+    for (const { side, collider } of drempelColliders) collider.setEnabled(setting[side])
+  }
   const siteBounds = new THREE.Box2().setFromPoints(siteBoundary.map(([east, south]) => new THREE.Vector2(east, south)))
   const outsideGround = world.createCollider(new RAPIER.ColliderDesc(new RAPIER.HalfSpace({ x: 0, y: 1, z: 0 })).setTranslation(0, construction.terrain, 0))
   const doorColliders = model.doors.map(door => {
@@ -77,5 +84,5 @@ export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera,
     const { door } = nearest
     return setOpening(door.id, door.amount > 0 ? 0 : 1)
   }
-  return { keys, moveVector, tick, teleport, toggleDoor, setOpening, position: () => body.translation(), dispose() { stopped = true; keys.clear(); moveVector.x = 0; moveVector.y = 0; world.free() } }
+  return { keys, moveVector, tick, teleport, setDrempel, toggleDoor, setOpening, position: () => body.translation(), dispose() { stopped = true; keys.clear(); moveVector.x = 0; moveVector.y = 0; world.free() } }
 }

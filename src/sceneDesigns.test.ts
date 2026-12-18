@@ -105,3 +105,9 @@ describe('saved scene designs', () => {
     expect(startupScene(emptyDesignLibrary())).toEqual(readSceneSettings(initialSettings))
   })
 })
+it('defaults old saved designs to both drempel walls and preserves each choice independently', () => {
+  const { dgDrempel, ...legacy } = initialSettings
+  expect(readSceneSettings(legacy).dgDrempel).toEqual({ north: true, south: true })
+  expect(readSceneSettings({ ...legacy, dgDrempel: { ...dgDrempel, north: false } }).dgDrempel)
+    .toEqual({ north: false, south: true })
+})

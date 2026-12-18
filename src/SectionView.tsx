@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Ruler, Trash2 } from 'lucide-react'
-import { atticRidgeHeight, atticWallProfile, ceilingHeight, construction, e3DatumOffset, elevations, frostSkirtDepth, frostSkirts, house, houseEnvelope, floorIds, floorSlabs, makeFloor, ridgeElevations, roofEdgeDetail, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairFor, stairGuards, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
-import type { FloorId, Rect, WindowEdits } from './model'
+import { dgSectionLevels, showDrempelWall, atticRidgeHeight, atticWallProfile, ceilingHeight, construction, e3DatumOffset, elevations, frostSkirtDepth, frostSkirts, house, houseEnvelope, floorIds, floorSlabs, makeFloor, ridgeElevations, roofInnerElevation, roofOuterElevation, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairFor, stairGuards, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
+import type { DrempelVisibility, FloorId, Rect, WindowEdits } from './model'
 import { distance, furnitureName, metres } from './measure'
 import type { PlanPoint } from './measure'
 import { sectionSpan } from './section'
@@ -10,7 +10,7 @@ import { usePlanGestures } from './planGestures'
 import { ceilingBeams, ceilingFinishes, ceilingPerimeter, clipCeilingRect, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 
-export default function SectionView({ furnished, zoom, floorId, onZoom, windows, ceilingFinish, onCeilingFinish }: { furnished: boolean; zoom: number; floorId: FloorId; onZoom: (zoom: number) => void; windows?: WindowEdits; ceilingFinish: CeilingFinish; onCeilingFinish: (finish: CeilingFinish) => void }) {
+export default function SectionView({ furnished, zoom, floorId, onZoom, windows, drempel, ceilingFinish, onCeilingFinish }: { furnished: boolean; zoom: number; floorId: FloorId; onZoom: (zoom: number) => void; windows?: WindowEdits; drempel: DrempelVisibility; ceilingFinish: CeilingFinish; onCeilingFinish: (finish: CeilingFinish) => void }) {
   const [axis, setAxis] = useState<SectionAxis>('NS')
   const [position, setPosition] = useState(.9)
   const [heightProbe, setHeightProbe] = useState<number | null>(null)
@@ -60,7 +60,7 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows,
           {levels && <g data-section-joists={lower}>{ceilingBeams(lower).map((beam, i) => block(beam, beam.bottom, beam.top - beam.bottom, ceilingSwatch.beam, 'Sichtbalken', `${id}-beam-${i}`))}</g>}
           {current && floor.walls.filter(wall => !['east', 'west', 'north', 'south'].includes(wall.id)).flatMap(wall =>
             floorSlabs(current.upper).flatMap(slab => clipCeilingRect(wall, slab)).map((cap, i) => block(cap, current.plaster, current.bay - current.plaster, '#9eaaa0', 'Wandanschluss', `${id}-cap-${wall.id}-${i}`)))}
-          {floor.walls.flatMap(wall => wallSolids(wall, id === 'DG' ? atticRidgeHeight : floor.height).flatMap((solid, index) => {
+          {floor.walls.filter(wall => id !== 'DG' || showDrempelWall(wall.id, drempel)).flatMap(wall => wallSolids(wall, id === 'DG' ? atticRidgeHeight : floor.height).flatMap((solid, index) => {
             const interval = span(solid); if (!interval) return []
             const low = base + solid.bottom, high = solid.bottom + solid.height
             const level = id === 'DG' ? Math.min(high, ceilingHeight(position)) : high
@@ -72,7 +72,7 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows,
             const profile = [...pieces].reverse().map(({ z1, heights }) => `${z1},${-base - heights[1]}`)
             profile.push(`${start},${-base - pieces[0].heights[0]}`)
             const maxHeight = Math.max(...pieces.flatMap(piece => piece.heights))
-            return [<polygon key={`${wall.id}-${index}`} points={`${start},${-low} ${end},${-low} ${profile.join(' ')}`} fill="#9eaaa0" stroke="#536358" strokeWidth=".015"><title>{id} Wand; Höhe bis {metres(maxHeight)}</title></polygon>]
+            return [<polygon key={`${wall.id}-${index}`} data-section-wall={`${id}-${wall.id}`} points={`${start},${-low} ${end},${-low} ${profile.join(' ')}`} fill="#9eaaa0" stroke="#536358" strokeWidth=".015"><title>{id} Wand; Höhe bis {metres(maxHeight)}</title></polygon>]
           }))}
           {id !== 'DG' && stairSolids(storeyRise(id), id).map(solid => block(solid, base + solid.bottom, solid.height, '#c7ab7f', `${id} ${solid.id.startsWith('landing') ? 'Podest' : 'Stufe'}`, `${id}-${solid.id}`))}
           {(id === 'DG' ? stairGuards(0) : stairInnerWall(storeyRise(id))).map(solid => block(solid, base + solid.bottom, solid.height, '#9eaaa0', `${id} Treppenmittelwand`, `${id}-${solid.id}`))}
@@ -92,9 +92,10 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows,
       {roofWindows.map(window => { const interval = span(window); if (!interval) return null; return <line key={window.id} x1={interval[0]} y1={-roofTop(axis === 'NS' ? interval[0] : position) - roofVerticalThickness - .055} x2={interval[1]} y2={-roofTop(axis === 'NS' ? interval[1] : position) - roofVerticalThickness - .055} stroke="#459fa9" strokeWidth=".045"><title>{window.name}</title></line> })}
       <text x={length / 2} y="3.65" fontSize=".38" textAnchor="middle" fill="#3a6155">{axis === 'NS' ? 'A–A · Nord → Süd' : 'B–B · West → Ost'} · {metres(length)}</text>
       <text x={length / 2} y="-11.25" fontSize=".34" textAnchor="middle" fill="#3a6155">First außen +{metres(ridgeElevations.outside + e3DatumOffset)} (über RFB EG)<tspan x={length / 2} dy=".42">Traufe Dachoberkante +{metres(roofOuterElevation(0) + e3DatumOffset)}</tspan><tspan x={length / 2} dy=".42">First über Gelände (-0,15 m) {metres(ridgeElevations.outside - construction.terrain)}</tspan></text>
-      <text x={length / 2} y="4.1" fontSize=".3" textAnchor="middle" fill="#738178">EG Holzhaus · Entwurf E3 (11.12.2026) · Bodenplatte ohne Keller · RFB EG ±0,00 / FFB EG +0,16 m</text>
-      <text x={length / 2} y="4.5" fontSize=".3" textAnchor="middle" fill="#738178">{house.pitch}° Satteldach · 0,50 m ab RFB DG bis UK Sparren · Traufüberstand {metres(roofEdgeDetail.eavesOverhang)}</text>
+      <text x={length / 2} y="4.1" fontSize=".3" textAnchor="middle" fill="#738178">EG Holzhaus · Entwurf E3.1 (14.12.2026) · Bodenplatte ohne Keller · RFB EG ±0,00 / FFB EG +0,16 m</text>
+      <text x={length / 2} y="4.5" fontSize=".3" textAnchor="middle" fill="#738178">{house.pitch}° · DG: {metres(dgSectionLevels.floorBuildUp)} Aufbau · {metres(dgSectionLevels.rafterKneeFromRoughFloor)} ab RFB / {metres(dgSectionLevels.rafterKneeFromFinishedFloor)} ab FFB bis UK Sparren</text>
       {axis === 'NS' && <g fill="#315f60" stroke="#577c7b" strokeWidth=".015"><path d={`M0 ${-roofOuterElevation(0)} h-.6`} /><text x="-.65" y={-roofOuterElevation(0) - .08} fontSize=".28" textAnchor="end" stroke="none">+{metres(roofOuterElevation(0) + e3DatumOffset)}<title>Traufkante Dachoberkante (+6,78 m über RFB EG)</title></text><path d={`M${house.north} ${-elevations.DG} h.18 m-.09 0 v${-house.knee} m-.09 0 h.18`} /><text x={house.north + .28} y={-elevations.DG - .17} fontSize=".25" stroke="none">{metres(house.knee)}</text></g>}
+      {axis === 'NS' && <text x={length / 2} y="4.88" fontSize=".28" textAnchor="middle" fill="#738178">Lichte Höhe an der Außenwand im Modell: {metres(house.knee)} · fertige Dachbekleidung angenommen</text>}
       {axis === 'NS' && <text x={length + .28} y={-elevations.DG - atticRidgeHeight / 2} fontSize=".32" fill="#315f60">DG offen<tspan x={length + .28} dy=".38">bis {metres(atticRidgeHeight)}</tspan></text>}
       {axis === 'EW' && <text x={length / 2} y={-elevations.DG - ceilingHeight(position) / 2} fontSize=".32" textAnchor="middle" fill="#315f60">DG lichte Höhe {metres(ceilingHeight(position))}</text>}
       {heightProbe !== null && <g pointerEvents="none"><line x1={heightProbe} x2={heightProbe} y1={-elevations.DG} y2={-elevations.DG - ceilingHeight(axis === 'NS' ? heightProbe : position)} stroke="#b44736" strokeWidth=".025" /><text x={heightProbe} y={-elevations.DG - ceilingHeight(axis === 'NS' ? heightProbe : position) / 2} textAnchor="middle" fontSize=".4" fill="#a23f31" stroke="#fff" strokeWidth=".07" paintOrder="stroke">{metres(ceilingHeight(axis === 'NS' ? heightProbe : position))}</text></g>}

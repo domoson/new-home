@@ -37,7 +37,7 @@ type FacadeHandle = 'from' | 'to' | 'bottom' | 'top' | 'move'
 type FacadePick = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; along: number; height: number }
 type FacadeTarget = FacadePick & { overlay: boolean }
 type FacadeFrame = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; profile: WoodProfile; area?: TimberArea; window?: WindowTarget }
-type SceneDebug = { people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: () => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
+type SceneDebug = { drempel?: () => Record<'north' | 'south', boolean>; people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: () => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
 declare global { interface Window { __house?: SceneDebug } }
 
 const fullWood = (area: TimberArea) => area.enabled !== false && area.material === 'wood' && area.from === 0 && area.to === 100 && area.bottom === 0 && area.top === 100
@@ -325,6 +325,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         siteLayer?.apply(next,latestSettings.current)
         renderRequested = true; renderer.shadowMap.needsUpdate = true
       }
+      let walker: ReturnType<typeof import('./walk').createWalker> | null = null
       const applySettings = (value: SceneSettings) => {
         renderRequested = true
         const key = JSON.stringify({ ...value, hour: undefined, season: undefined, lightingMode: undefined })
@@ -347,6 +348,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value.west[key], 'west')
         model.setCladding(value.west.composition, value.west.woodTone, value.west.woodProfile, 'west', value.west.timber)
         for (const side of ['east', 'west'] as const) model.setFinish('interiorDoor', value.interiorDoor, side)
+        model.setDrempel(value.dgDrempel)
+        walker?.setDrempel(value.dgDrempel)
         model.setInteriorCeiling(value.interiorCeiling)
         studio?.setCeiling(value.interiorCeiling)
         model.setRaffstores(value.raffstoreExtension, value.raffstoreTilt)
@@ -372,7 +375,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const pointer = new PointerLockControls(camera, renderer.domElement); pointer.pointerSpeed = .65
       const room = makeFloor(floorId).rooms.find(room => room.id === selected)
       const spawn = new THREE.Vector3((room?.spawn[0] ?? 3.32) + housePlacement.x, elevations[floorId], (room?.spawn[1] ?? 6.95) + housePlacement.z)
-      const walker = physics ? physics.createWalker(model, camera, spawn) : null
+      walker = physics ? physics.createWalker(model, camera, spawn) : null
+      walker?.setDrempel(latestSettings.current.dgDrempel)
       const toggleOpening = (id?: string) => {
         const result = walker ? walker.toggleDoor(id) : id ? model.toggleOpening(id) : false
         updateOpenings(); return result
@@ -711,6 +715,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       if (import.meta.env.DEV) { let meshes = 0; model.group.traverse(object => { if (object instanceof THREE.Mesh) meshes++ }); window.__house = { position: () => walker?.position() ?? camera.position, teleport: (x, y, z) => walker?.teleport(new THREE.Vector3(x, y, z)), look: yaw => { camera.rotation.set(0, yaw, 0, 'YXZ') }, door: toggleOpening, mode, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
       setLoading(false)
       if (import.meta.env.DEV && window.__house) {
+        window.__house.drempel = () => ({
+          north: houseObject('east')?.getObjectByName('DG-wall-knee-north')?.visible ?? false,
+          south: houseObject('east')?.getObjectByName('DG-wall-knee-south')?.visible ?? false,
+        })
         window.__house.facadePoint = (house, face, floor, along, height, offset = 0) => {
           const target = houseObject(house)
           if (!target) return null
@@ -873,6 +881,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           {ceilingFinishes.map(finish => <option key={finish.id} value={finish.id}>{finish.label}</option>)}
         </select>
         <output>Am besten im Rundgang ansehen. Das DG bleibt bis unter die Dachschrägen offen.</output>
+      </fieldset>
+      <fieldset className="finish-settings"><legend>Drempelwände · DG</legend>
+        <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.north} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, north: event.target.checked } })} />Drempelwand Nord</label>
+        <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.south} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, south: event.target.checked } })} />Drempelwand Süd</label>
       </fieldset>
       <fieldset className="finish-settings"><legend>Innentüren · alle Geschosse</legend><div className="finish-row"><span>Türen & Zargen</span><div>{finishes.interiorDoor.map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`Innentüren ${finish.name}`} aria-pressed={settings.interiorDoor === finish.color} onClick={() => update({ interiorDoor: finish.color })} />)}</div></div></fieldset>
       <fieldset className="finish-settings"><legend>Sonnenschutz · beide Häuser</legend><label htmlFor="raffstore-extension">Absenkung <output>{Math.round(settings.raffstoreExtension * 100)} %</output></label><input id="raffstore-extension" type="range" min="0" max="1" step=".01" value={settings.raffstoreExtension} onChange={event => update({ raffstoreExtension: Number(event.target.value) })} /><label htmlFor="raffstore-tilt">Raffstore-Lamellenwinkel <output>{settings.raffstoreTilt}°</output></label><input id="raffstore-tilt" type="range" min="0" max="75" step="5" value={settings.raffstoreTilt} onChange={event => update({ raffstoreTilt: Number(event.target.value) })} /></fieldset>
