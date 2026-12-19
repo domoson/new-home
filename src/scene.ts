@@ -16,6 +16,7 @@ import { createInteriorFinishes, fittedCabinet, studioChair, tailoredBed } from 
 import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture } from './terrace'
 import { createUtilityMesh } from './utilityMeshes'
 import { heatingServiceDetails, utilityAccessory } from './utilityAccessories'
+import { techStairEnclosure } from './techStairEnclosure'
 import { createPartyRoom } from './partyRoom'
 import { createRoomLighting } from './lighting'
 import { ceilingPerimeter, clipCeilingRect, createInteriorCeiling, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
@@ -811,6 +812,13 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     if (accents) {
       if (id === 'EG') group.add(accents.loungeRug())
       for (const print of accents.gallery(id)) group.add(print)
+    }
+    if (includeSite && id === 'EG' && !cut) {
+      for (const solid of techStairEnclosure()) {
+        const mesh = addBox(solid, base + solid.bottom, solid.height, plaster)
+        mesh.name = solid.id
+        mesh.userData.mirrorOccluder = true
+      }
     }
     if (furnished && includeSite && id === 'EG') {
       addBox(rect(.365,2.778,.70,.80), base, .07, stone).name = 'vitocell-isolated-plinth'
