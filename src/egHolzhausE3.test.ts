@@ -421,7 +421,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     expect(seat).toBeCloseTo(.46)
     expect(overhead.bottom! - seat).toBeGreaterThan(1.45)
     expect(overhead.bottom! + overhead.height).toBeCloseTo(floor.height)
-    expect(chest.depth).toBeLessThan(.30)
+    expect(chest).toMatchObject({ width: .86, height: 1.23, depth: .40 })
 
     const model = buildScene('EG', false, false, true)
     try {

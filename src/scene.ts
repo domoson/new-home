@@ -1,3 +1,4 @@
+import { buildEntryTylko, entryTylkoId } from './tylkoEntryChest'
 import { buildBoschCookit, isBoschCookit } from './boschCookit'
 import { buildCoffeeFurniture, coffeeDetails } from './coffeeStation'
 import { buildTesoroLowboard, isTesoroLowboard } from './tesoroLowboard'
@@ -361,6 +362,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       box(x, z, width, depth - .031, upper, height - upper - .03, timber).name = `furniture-body-${item.id}`
       box(x + .004, z + depth - .026, width - .008, .02, upper, height - upper - .03, kitchenWhite).name = `kitchen-front-${item.id}`
       surface(height - .03, .03, kitchenWhite)
+    } else if (item.id === entryTylkoId) {
+      group.add(buildEntryTylko(item, elevation, materials))
     } else if (isTesoroLowboard(item)) {
       group.add(buildTesoroLowboard(item, elevation, materials, textures))
     } else if (kind === 'cabinet' && item.front && item.id !== 'bath-mirror-cabinet') {

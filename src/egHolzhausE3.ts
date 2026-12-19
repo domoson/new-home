@@ -1,3 +1,4 @@
+import { entryTylko } from './tylkoEntryChest'
 import { boschCookit } from './boschCookit'
 import { coffeeStationFurniture } from './coffeeStation'
 import { tesoroCenterX, tesoroSize } from './tesoroLowboard'
@@ -414,7 +415,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         entryParts,
         [4.5, 1.2],
         '#e8e4d8',
-        'Diele (8,92 m² laut E3-Plan) mit einflügeliger Haustür 112 × 219 cm im Osten und festem Lichtband im Norden. Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC steht eine flache Kommode.',
+        'Diele (8,92 m² laut E3-Plan) mit einflügeliger Haustür 112 × 219 cm im Osten und festem Lichtband im Norden. Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC steht die dunkelgraue Tylko-Kommode (86 × 123 × 40 cm).',
         entryParts,
       ),
       roomSpec(
@@ -443,7 +444,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('entry-hook-panel', 'coat-rack', benchX, back - .105, benchEnd, back, overhead - seat, { bottom: seat, front: 'north' }),
       itemFromBounds('entry-overhead', 'cabinet', benchX, back - .30, benchEnd, back, height - overhead, { bottom: overhead, front: 'north' }),
       itemFromBounds('entry-mirror', 'mirror', kitchenWall.x + kitchenWall.width - .028, back - .685, kitchenWall.x + kitchenWall.width, back - .065, 1.84, { bottom: .22, front: 'west' }),
-      itemFromBounds('entry-chest', 'cabinet', 2.72, .355, 3.52, .635, .79, { front: 'south' }),
+      { ...entryTylko },
       // Küchenmaschine am Wandende der Halbinsel unter dem Festfeld, nicht vor dem Drehflügel.
       ...kitchenFurniture(height, 6.84, 2.581, 5.10, kitchenWall).filter(item => item.id !== 'espresso' && item.id !== 'cookit'),
       boschCookit(6.84, 5.10),

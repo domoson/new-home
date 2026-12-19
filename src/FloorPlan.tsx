@@ -1,3 +1,4 @@
+import { entryTylkoId, entryTylkoLabel, entryTylkoDetails, entryTylkoColor } from './tylkoEntryChest'
 import { cookitDetails, cookitLabel, isBoschCookit } from './boschCookit'
 import { coffeeDetails } from './coffeeStation'
 import { isTesoroLowboard, tesoroDescription, tesoroLabel } from './tesoroLowboard'
@@ -37,6 +38,11 @@ function Furnishing({ item }: { item: Furniture }) {
       {!compact && <text x={width / 2} y={depth / 2 + .035} textAnchor="middle" fill="#43594d" fontSize=".13">{tag}</text>}
     </g>
   }
+  if (item.id === entryTylkoId) return <g data-furniture={item.id} transform={`translate(${x} ${z})`}>
+    <title>{entryTylkoLabel} · {entryTylkoDetails}</title>
+    <rect width={width} height={depth} rx=".009" fill={entryTylkoColor} stroke="#3b3d40" strokeWidth=".011" />
+    <path d={`M.027 ${depth - .027} H${width - .027} M${width / 2} ${depth - .027} V${depth}`} stroke="#a1a0a0" strokeWidth=".012" fill="none" />
+  </g>
   if (isBoschCookit(item)) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#5d6668" strokeWidth=".011">
     <title>{cookitLabel} · {cookitDetails}</title>
     <rect width={width} height={depth} rx=".055" fill="#eceae4" />
