@@ -178,3 +178,24 @@ export function skirtingRuns(floor: Floor): Rect[] {
     }))
   })
 }
+
+// A small periodic mineral pattern for the worktops, not a second floor texture.
+// Use neutral warm quartz with low-contrast grains, so it remains quiet at room scale.
+export function worktopTexture() {
+  const size = 128, bytes = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x * Math.PI * 2 / size, v = y * Math.PI * 2 / size
+    const noise = Math.imul(x + 411, 0x45d9f3b) ^ Math.imul(y + 97, 0x27d4eb2d)
+    const fleck = ((noise ^ (noise >>> 13)) >>> 0) % 97
+    const grain = Math.sin(7 * u - 5 * v + .9 * Math.sin(3 * v + 2 * u)) + .7 * Math.cos(5 * v + 4 * u)
+    const value = Math.round(grain * 1.65 + (fleck < 4 ? -7 : fleck > 91 ? 4 : 0))
+    bytes.set([217 + value, 209 + value, 193 + value, 255], 4 * (y * size + x))
+  }
+  const map = new THREE.DataTexture(bytes, size, size)
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.repeat.set(3, 2)
+  map.colorSpace = THREE.SRGBColorSpace
+  map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter
+  map.generateMipmaps = true; map.needsUpdate = true
+  return map
+}

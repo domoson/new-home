@@ -10,9 +10,10 @@ import { createMirrorSet } from './planarMirror'
 import { atticCeiling, atticCeilingPanels, atticRidgeHeight, atticWallProfile, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids, westCeilingHeight } from './model'
 import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
+import { e3KitchenSink, sinkBowlOpening, sinkWorktopParts } from './kitchenFixtures'
 import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture'
 import { sanitaryFurniture } from './sanitaryFurniture'
-import { createInteriorFinishes, fittedCabinet, studioChair, tailoredBed } from './interiorFurniture'
+import { createInteriorFinishes, fittedCabinet, studioChair, studioDesk, tailoredBed } from './interiorFurniture'
 import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture } from './terrace'
 import { createUtilityMesh } from './utilityMeshes'
 import { heatingServiceDetails, utilityAccessory } from './utilityAccessories'
@@ -35,7 +36,7 @@ import { raffstores } from './raffstore'
 import { createRaffstore, createRoofShutter } from './raffstoreScene'
 import { flatGeometry } from './geometry'
 import { interiorAccents } from './interiorAccents'
-import { interiorSurfaces, laySurface, skirtingRuns, tileThresholds, tiledRooms } from './interiorSurfaces'
+import { interiorSurfaces, laySurface, skirtingRuns, tileThresholds, tiledRooms, worktopTexture } from './interiorSurfaces'
 import { createSummerLawnTexture, createSurroundings } from './surroundings'
 
 export type ColliderShape = { position: THREE.Vector3; size: THREE.Vector3; rotation: THREE.Quaternion }
@@ -113,7 +114,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const material = mat(color, .94, weave); material.bumpMap = weave; material.bumpScale = .0008
     return material
   }
-  const furnitureFinishes = { oak: timber, legs: mat('#b48e63', .56), frame: fabric('#a39b89'), linen: fabric('#c9beab'), moss: fabric('#7b8b75'), ochre: fabric('#b78152'), metal: dark }
+  const woolThrow = fabric('#8d9780'); woolThrow.side = THREE.DoubleSide
+  const furnitureFinishes = { throw: woolThrow, oak: timber, legs: mat('#b48e63', .56), frame: fabric('#a39b89'), linen: fabric('#c9beab'), moss: fabric('#7b8b75'), ochre: fabric('#b78152'), metal: dark }
   frameMaterial.metalness = .35; frameMaterial.roughness = .45
   const roofTrimMaterial = mat(initialAppearance.roofTrim)
   const entryDoorMaterial = mat(initialAppearance.entryDoor, .45)
@@ -123,7 +125,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const hallLacquer = mat('#ddd3c5', .72), bronze = mat('#776451', .36)
   bronze.metalness = .45
   const frameFaces = (...inside: number[]) => Array.from({ length: 6 }, (_, face) => inside.includes(face) ? frameInsideMaterial : frameMaterial)
-  const kitchenStone = mat('#eeeee8', .48), kitchenWhite = mat('#edeee9', .65), kitchenSage = mat('#8eaaa0', .65), steel = mat('#b9c0bf', .26)
+  const worktop = includeSite && furnished ? worktopTexture() : undefined
+  if (worktop) textures.push(worktop)
+  const kitchenStone = mat(worktop ? '#ffffff' : '#eeeee8', .50, worktop), kitchenWhite = mat('#e9e4da', .71), kitchenSage = mat('#a1ac9c', .72), steel = mat('#b9c0bf', .26)
   steel.metalness = .75
   const doorMaterial = mat(finishes.interiorDoor[1].color, .75)
   const roofCourseMaterial = mat(initialAppearance.roof)
@@ -156,7 +160,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     if (collide) triangles.push({ vertices, indices, drempel })
     return mesh
   }
-  const addFurniture = (item: Furniture, elevation: number) => {
+  const addFurniture = (item: Furniture, elevation: number, sinkCut?: Rect) => {
     if (includeSite) {
       const equipment = createUtilityMesh(item, elevation, materials, textures) ?? utilityAccessory(item, elevation, materials)
       if (equipment) {
@@ -245,6 +249,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       group.add(studioChair(item, elevation, interiorFinishes))
     } else if (kind === 'sofa' || kind === 'chair' || kind === 'table' && item.id !== 'ironing-board') {
       group.add(livingFurniture(item, elevation, furnitureFinishes, item.color ? mat(item.color) : timber))
+      if (accents && (item.id === 'dining' || item.id === 'coffee') && kind === 'table') group.add(accents.tabletop(item, elevation))
     } else if (kind === 'chaise') {
       surface(.1, .2, timber, true); surface(.3, .18, linen, true)
     } else if (item.id === tylkoId) {
@@ -286,6 +291,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           shelfBox(bay * bayWidth + .04 + index * .08, .04, .05, Math.min(.26, shelfDepth - .06), row * pitch + .03, Math.min(.23 + index % 3 * .03, pitch - .065), index % 3 === 0 ? teal : index % 3 === 1 ? sage : stone)
         }
       }
+    } else if (kind === 'desk' && ['study-desk', 'child1-desk', 'child2-desk'].includes(item.id)) {
+      group.add(studioDesk(item, elevation, interiorFinishes))
     } else if (kind === 'table' || kind === 'desk') {
       const topMaterial = item.color ? mat(item.color) : timber
       surface(height - .06, .06, topMaterial, true)
@@ -392,10 +399,12 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         box(x + .22, z + depth + .019, .16, .002, 1.39, .025, teal)
       }
     } else if (kitchenModules(item).length) {
-      surface(height - .03, .03, kitchenStone)
+      const counterParts = item.id === 'kitchen' && sinkCut ? sinkWorktopParts(item, sinkCut) : undefined
+      if (counterParts) for (const p of counterParts) box(p.x, p.z, p.width, p.depth, height - .03, .03, kitchenStone)
+      else surface(height - .03, .03, kitchenStone, true)
       for (const module of kitchenModules(item)) {
         box(module.x + .05, module.z + .05, module.width - .1, module.depth - .1, 0, .1, dark)
-        box(module.x + .021, module.z + .021, module.width - .042, module.depth - .042, .1, height - .13, item.id === 'peninsula' ? timber : kitchenSage).name = `${module.id}-base`
+        box(module.x + .021, module.z + .021, module.width - .042, module.depth - .042, .1, height - (counterParts && sinkCut && module.z < sinkCut.z + sinkCut.depth && module.z + module.depth > sinkCut.z ? .265 : .13), item.id === 'peninsula' ? timber : kitchenSage).name = `${module.id}-base`
         const bounds = moduleFront(module), alongZ = module.front === 'west' || module.front === 'east'
         const front = box(bounds.x, bounds.z, bounds.width, bounds.depth, .105, height - .145, module.front === 'south' && item.id === 'peninsula' ? timber : kitchenSage)
         front.name = `kitchen-module-${module.id}`; front.userData.kitchenModule = module
@@ -459,6 +468,17 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         box(x + .065, z + depth + .025, width - .13, .025, 1.32, .025, stone)
         box(x, z + depth + .005, width, .01, 2.1, .008, dark)
       }
+    } else if (kind === 'hob' && includeSite && width > depth) {
+      const blackGlass = mat('#1b1f1f', .20), marks = mat('#6e7875', .67)
+      surface(0, Math.max(.002, height - .005), dark, true)
+      surface(Math.max(.002, height - .005), .005, blackGlass, true)
+      for (const fx of [.24, .76]) for (const fz of [.27, .73]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(.084, .085, 36), marks)
+        ring.rotation.x = -Math.PI / 2; ring.position.set(x + width * fx, elevation + height + .0004, z + depth * fz)
+        ring.userData.furniture = item.id; group.add(ring)
+      }
+      box(x + width * .44, z + depth * .23, width * .12, depth * .48, height - .001, .002, dark, true)
+      for (let i = 0; i < 5; i++) box(x + width * (.425 + .035 * i), z + depth * .087, .013, .0017, height + .0006, .0008, marks)
     } else if (kind === 'hob') {
       surface(0, height, dark, true)
       for (const east of [width > depth ? .18 : .14, width - (width > depth ? .18 : .14)]) for (const south of [width > depth ? .14 : .18, depth - (width > depth ? .14 : .18)]) {
@@ -482,6 +502,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       beam(new THREE.Vector3(x + width / 2, elevation + height * .68, facingSouth(z + depth * .58)), new THREE.Vector3(x + width / 2, elevation + height * .68, facingSouth(z + depth)), .018, dark)
       box(x + .08, z + depth * .63, .09, .09, .06, .09, ceramic, true)
       beam(new THREE.Vector3(x + width - .04, elevation + .28, facingSouth(z + .18)), new THREE.Vector3(x + width - .025, elevation + .1, facingSouth(z + .32)), .009, stone)
+    } else if (item.id === 'kitchen-sink' && sinkCut) {
+      group.add(e3KitchenSink(item, elevation, materials))
     } else if (item.id === 'kitchen-sink') {
       surface(height - .18, .18, ceramic, true); box(x + .07, z + .07, width - .14, depth - .14, height, .008, teal, true)
       const tapX = item.angle === Math.PI / 2 ? x + width - .04 : x + .1, tapZ = Math.abs(item.angle ?? 0) === Math.PI / 2 ? z + depth / 2 : z + .08
@@ -824,7 +846,14 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       addBox(rect(.365,2.778,.70,.80), base, .07, stone).name = 'vitocell-isolated-plinth'
       group.add(heatingServiceDetails(materials))
     }
-    if (furnished) for (const item of floor.furniture) addFurniture(item, base)
+    if (furnished) {
+      const sink = includeSite && id === 'EG' && floor.furniture.some(f => f.id === 'bosch-cookit')
+        ? floor.furniture.find(f => f.id === 'kitchen-sink') : undefined
+      const counter = sink && floor.furniture.find(f => f.id === 'kitchen')
+      const drain = sink && sinkBowlOpening(sink)
+      const cut = drain && counter && sinkWorktopParts(counter, drain) ? drain : undefined
+      for (const item of floor.furniture) addFurniture(item, base, cut)
+    }
     if (includeSite && id !== 'DG') {
       const rise = storeyRise(id)
       for (const solid of stairSolids(rise, id)) addStairSolid(solid, base, timber)

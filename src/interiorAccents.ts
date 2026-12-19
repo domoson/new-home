@@ -58,7 +58,47 @@ export function interiorAccents(weave: THREE.Texture, registry: THREE.Material[]
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geometry.setIndex(indices); geometry.computeVertexNormals()
     return geometry
   }
+  const glaze = make('Steinzeug · Hafer seidenmatt', '#ccc0aa', .43)
+  const vaseGlaze = make('Steinzeug · Raucholiv', '#85877b', .47)
+  const bookPages = make('Buchseiten · Naturpapier', '#ddd2ba', .94)
   return {
+    tabletop(item: Furniture, elevation: number) {
+      const root = new THREE.Group()
+      root.name = `table-styling-${item.id}`
+      root.position.set(item.x + item.width / 2, elevation + item.height, item.z + item.depth / 2)
+      const pottery = (profile: [number, number][], m: THREE.Material, x: number, z: number, title: string) => {
+        const part = mesh(new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(...p)), 32), m, title)
+        part.position.set(x, .001, z); root.add(part)
+      }
+      if (item.id === 'dining') {
+        pottery([[0,0],[.072,0],[.079,.009],[.117,.027],[.145,.052],[.149,.068],[.142,.069],[.137,.057],[.109,.033],[.066,.015],[0,.015]],
+          glaze, -.115, .105, 'Essplatz · gedrehte Steinzeugschale')
+        pottery([[0,0],[.053,0],[.079,.032],[.068,.117],[.043,.161],[.031,.190],[.034,.200],[.027,.201],[.023,.190],[.032,.165],[.056,.090],[.046,.020],[0,.017]],
+          vaseGlaze, .126, -.092, 'Essplatz · schmale Keramikvase')
+        // Three slender, matte branch silhouettes as one batch, not extra light sources.
+        const branches = []
+        for (let i = 0; i < 3; i++) {
+          const start = new THREE.Vector3(.126, .177, -.092)
+          const end = new THREE.Vector3(.126 + (i - 1) * .083, .353 + i * .027, -.102 + (i % 2 ? .052 : -.015))
+          const path = new THREE.QuadraticBezierCurve3(start, start.clone().lerp(end, .55).add(new THREE.Vector3(.015, .015, 0)), end)
+          branches.push(new THREE.TubeGeometry(path, 8, .0018, 4))
+        }
+        const combined = mergeGeometries(branches)
+        if (combined) root.add(mesh(combined, twig, 'Essplatz · drei feine Zweige'))
+        branches.forEach(g => g.dispose())
+      } else {
+        const cover = mesh(new RoundedBoxGeometry(.18, .018, .22, 1, .003), rim, 'Couchtisch · Leineneinband')
+        const pages = mesh(new THREE.BoxGeometry(.172, .012, .210), bookPages, 'Couchtisch · Buchblock')
+        cover.rotation.y = pages.rotation.y = -.22
+        cover.position.set(-.084, .009, .021); pages.position.set(-.084, .009, .025)
+        root.add(cover, pages)
+        pottery([[0,0],[.027,0],[.037,.013],[.041,.051],[.038,.052],[.035,.037],[.026,.009],[0,.009]],
+          glaze, .125, -.081, 'Couchtisch · kleine Keramikschale')
+      }
+      // Keep clicks on any small accessory attached to the existing plan item.
+      for (const child of root.children) child.userData.furniture = item.id
+      return root
+    },
     loungeRug() {
       const group = new THREE.Group()
       group.name = 'EG-Wollteppich-Wohnbereich'

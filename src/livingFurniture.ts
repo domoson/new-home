@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Furniture } from './model'
 
-type Finishes = { oak: THREE.Material; legs: THREE.Material; frame: THREE.Material; linen: THREE.Material; moss: THREE.Material; ochre: THREE.Material; metal: THREE.Material }
+type Finishes = { oak: THREE.Material; legs: THREE.Material; frame: THREE.Material; linen: THREE.Material; moss: THREE.Material; ochre: THREE.Material; metal: THREE.Material; throw?: THREE.Material }
 
 // A small repeating weave rather than a photograph stretched over each cushion.
 export function upholsteryWeave() {
@@ -132,6 +132,9 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
       throwPillow.rotation.set(-.21, -.22, -.15)
       if (w > 2.2) cushion(-w / 2 + left + .25, .545, -d / 2 + .355, .44, .29, .17, finish.ochre, loose).rotation.set(-.21, .18, .09)
     }
+    if (item.id === 'sofa-east-wing' && right && finish.throw) {
+      part(foldedSofaThrow(arm, .34), finish.throw, (w - arm) / 2, 0, d * .14, 'Sofa · lose Wolldecke')
+    }
   } else if (item.kind === 'chair') {
     const seat = item.seatHeight ?? .45, stool = item.seatHeight !== undefined
     const footX = w / 2 - .026, footZ = d / 2 - .026, hipX = w * .32, hipZ = d * .31
@@ -186,4 +189,27 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
     }
   }
   return root
+}
+
+// A single curved fabric surface follows the arm rather than looking like a rigid plank.
+function foldedSofaThrow(armWidth: number, depth: number) {
+  const rows = 18, cols = 20, positions: number[] = [], uv: number[] = [], indices: number[] = []
+  for (let row = 0; row <= rows; row++) for (let col = 0; col <= cols; col++) {
+    const a = row / rows, b = col / cols
+    const eased = THREE.MathUtils.smoothstep(a, .64, .98)
+    const x = armWidth * (.48 - a * 1.13) - eased * .074
+    const y = .497 + .100 * THREE.MathUtils.smoothstep(a, 0, .28) - .136 * eased
+      + .006 * Math.sin(b * 35 + a * 2.4) * (.55 + .45 * eased)
+    const z = (b - .5) * depth + Math.sin(a * 2.8 + b * 4) * .012 * a
+    positions.push(x, y, z); uv.push(a, b)
+    if (row < rows && col < cols) {
+      const i = row * (cols + 1) + col
+      indices.push(i, i + 1, i + cols + 1, i + 1, i + cols + 2, i + cols + 1)
+    }
+  }
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  geometry.setIndex(indices); geometry.computeVertexNormals()
+  return geometry
 }

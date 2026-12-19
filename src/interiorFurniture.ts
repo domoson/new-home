@@ -53,7 +53,7 @@ function furnitureKit(item: Furniture, elevation: number, turn: number) {
 
 // A scaled superellipse fills like a real linen cushion rather than a hard box.
 // Low-amplitude broad waves are geometry, not painted shadows.
-function clothGeometry(width: number, height: number, depth: number, folds: number, phase = 0) {
+function clothGeometry(width: number, height: number, depth: number, folds: number, phase = 0, drop = 0) {
   const geometry = new THREE.SphereGeometry(1, 32, 20)
   const position = geometry.getAttribute('position')
   const power = (value: number, exponent: number) => Math.sign(value) * Math.abs(value) ** exponent
@@ -61,7 +61,8 @@ function clothGeometry(width: number, height: number, depth: number, folds: numb
     const x = power(position.getX(i), .28), y = power(position.getY(i), .36), z = power(position.getZ(i), .28)
     const pleat = (Math.sin((x * 4 + z) * Math.PI + phase) + .4 * Math.sin((x + z * 3) * Math.PI)) / 1.4
     const displacement = folds * pleat * Math.max(0, y) * (1 - .35 * Math.abs(z))
-    position.setXYZ(i, x * width / 2, y * (height / 2 - folds) + displacement, z * depth / 2)
+    const drape = drop * THREE.MathUtils.smoothstep(Math.abs(x), .86, 1) * (1 - .34 * Math.abs(z))
+    position.setXYZ(i, x * width / 2, y * (height / 2 - folds) + displacement - drape, z * depth / 2)
   }
   geometry.computeVertexNormals()
   // SphereGeometry duplicates its longitude seam. Weld seam normals without
@@ -106,10 +107,12 @@ export function tailoredBed(item: Furniture, elevation: number, f: InteriorFinis
   const duvetLength = d * .67
   const duvetZ = d / 2 - duvetLength / 2 - .025
   const duvetHeight = h * .12
-  mesh(clothGeometry(mattWidth + .033, duvetHeight, duvetLength, .009, childSouth ? 2 : 0), quilt, 0, mattressTop + duvetHeight * .28, duvetZ, `bed-duvet-${item.id}`)
+  mesh(clothGeometry(mattWidth + .033, duvetHeight, duvetLength, .009, childSouth ? 2 : 0, .034), quilt, 0, mattressTop + duvetHeight * .28, duvetZ, `bed-duvet-${item.id}`)
   const runnerLength = d * .18
   mesh(clothGeometry(mattWidth + .036, Math.min(.027, h * .05), runnerLength, .003, 1.4), runner, 0, mattressTop + duvetHeight * .75, d / 2 - runnerLength * .73, `bed-throw-${item.id}`)
-  box(0, mattressTop + duvetHeight * .55, duvetZ - duvetLength * .42, mattWidth - .015, .01, .047, .004, f.linen, `bed-sheet-fold-${item.id}`)
+  // A soft turned-back sheet edge with low folds, instead of a hard straight bar.
+  mesh(clothGeometry(mattWidth - .021, .023, .11, .004, childSouth ? 1.8 : .7),
+    f.linen, 0, mattressTop + duvetHeight * .64, duvetZ - duvetLength * .435, `bed-sheet-fold-${item.id}`)
   return root
 }
 
@@ -185,5 +188,57 @@ export function studioChair(item: Furniture, elevation: number, f: InteriorFinis
   back.rotation.x = Math.PI / 2 - .12
   const shell = box(0, item.height - backHeight / 2 - .013, -d / 2 + .039, w - .053, backHeight, .025, .011, f.oak, `chair-back-shell-${item.id}`)
   shell.rotation.x = -.12
+  return root
+}
+
+// A small, real work area rather than the same freestanding monitor in every room.
+// Positive turn matches the original desk equipment and keeps the child's work side.
+export function studioDesk(item: Furniture, elevation: number, f: InteriorFinishes) {
+  const { root, mesh, box, post, w, d } = furnitureKit(item, elevation, item.angle ?? 0)
+  const h = item.height, child = item.id.startsWith('child')
+  const accent = item.id.startsWith('child1') ? f.olive : child ? f.haze : f.beige
+  const label = (name: string) => `desk-${name}-${item.id}`
+  box(0, h - .014, 0, w, .028, d, .009, f.oak, label('top'))
+  box(0, h - .056, -d / 2 + .085, w - .20, .06, .037, .004, f.oak, label('rear-rail'))
+  for (const x of [-1, 1]) for (const z of [-1, 1]) {
+    const support = post(x * (w / 2 - .071), (h - .026) / 2, z * (d / 2 - .073), h - .026, .016, .025, f.oak, label('leg'))
+    support.rotation.z = x * .027
+    support.rotation.x = -z * .021
+    support.position.y += .0008
+  }
+  box(w * .29, h - .078, .006, w * .28, .096, d - .12, .005, f.oak, label('drawer'))
+  box(w * .29, h - .072, d / 2 - .057, w * .12, .008, .016, .003, f.shadow, label('drawer-pull'))
+  box(-.07, h + .002, .055, Math.min(.61, w - .15), .004, Math.min(.36, d - .10), .002, accent, label('mat'))
+  if (child) {
+    // Paper, a visibly rounded booklet spine, and a few individual pencils.
+    const notebookX = -.095, notebookZ = .052
+    box(notebookX, h + .007, notebookZ, .31, .006, .215, .003, f.rust, label('notebook-cover'))
+    for (const sign of [-1, 1]) {
+      const page = box(notebookX + sign * .074, h + .013, notebookZ, .147, .007, .204, .003, f.linen, label('notebook-page'))
+      page.rotation.z = sign * -.025
+    }
+    const spine = mesh(new THREE.CylinderGeometry(.004, .004, .202, 8), f.beige, notebookX, h + .017, notebookZ, label('notebook-spine'))
+    spine.rotation.x = Math.PI / 2
+    for (let i = 0; i < 3; i++) {
+      const pencil = mesh(new THREE.CylinderGeometry(.0036, .0036, .133 - i * .013, 6), [f.moss, f.rust, f.mist][i], .14 + i * .018, h + .010, .025 - i * .011, label('pencil'))
+      pencil.rotation.set(Math.PI / 2, 0, -.22 + i * .12)
+    }
+    for (let i = 0; i < 3; i++) {
+      const book = box(w * .32, h + .012 + .021 * i, -d * .24, .20 - i * .012, .019, .145, .003, [f.mist, f.rust, f.olive][i], label('book'))
+      book.rotation.y = .10 - i * .09
+    }
+  } else {
+    const monitorZ = -d / 2 + .154, screenW = Math.min(.56, w - .22)
+    box(0, h + .008, monitorZ, .205, .016, .154, .007, f.pewter, label('monitor-base'))
+    box(0, h + .09, monitorZ, .038, .17, .032, .005, f.pewter, label('monitor-stem'))
+    const screen = box(0, h + .26, monitorZ + .011, screenW, .314, .022, .007, f.foot, label('monitor'))
+    const glazing = new THREE.Mesh(new THREE.PlaneGeometry(screenW - .024, .289), f.shadow)
+    glazing.position.z = .0115; screen.add(glazing)
+    screen.rotation.x = -.07
+    box(-.065, h + .015, .077, .34, .018, .112, .005, f.chalk, label('keyboard'))
+    for (let row = 0; row < 4; row++)
+      box(-.065, h + .026, .041 + row * .020, .317 - row * .010, .004, .012, .001, f.mattress, label('keyboard-row'))
+    box(.212, h + .018, .085, .064, .029, .104, .014, f.chalk, label('mouse'))
+  }
   return root
 }
