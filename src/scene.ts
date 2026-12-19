@@ -1,3 +1,5 @@
+import { buildCleaningNiche } from './cleaningNicheMesh'
+import { cleaningNicheId } from './cleaningNiche'
 import { buildEntryTylko, entryTylkoId } from './tylkoEntryChest'
 import { buildBoschCookit, isBoschCookit } from './boschCookit'
 import { buildCoffeeFurniture, coffeeDetails } from './coffeeStation'
@@ -164,6 +166,13 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   }
   const addFurniture = (item: Furniture, elevation: number, sinkCut?: Rect) => {
     if (includeSite) {
+      if (item.id === cleaningNicheId) {
+        const cabinet = buildCleaningNiche(item, elevation, materials)
+        group.add(cabinet.group)
+        doors.push(...cabinet.doors)
+        colliders.push(...cabinet.colliders)
+        return
+      }
       const equipment = createUtilityMesh(item, elevation, materials, textures) ?? utilityAccessory(item, elevation, materials)
       if (equipment) {
         group.add(equipment)

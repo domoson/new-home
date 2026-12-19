@@ -1,3 +1,4 @@
+import { cleaningNiche as robotNiche, cleaningNicheId, cleaningNicheLabel, cleaningNicheDetails, cleaningDock, cleaningRobot } from './cleaningNiche'
 import { sofaSeating } from './livingSofaLayout'
 import { entryTylkoId, entryTylkoLabel, entryTylkoDetails, entryTylkoColor } from './tylkoEntryChest'
 import { cookitDetails, cookitLabel, isBoschCookit } from './boschCookit'
@@ -55,6 +56,13 @@ function Furnishing({ item }: { item: Furniture }) {
       {!compact && <text x={width / 2} y={depth / 2 + .035} textAnchor="middle" fill="#43594d" fontSize=".13">{tag}</text>}
     </g>
   }
+  if (item.id === cleaningNicheId) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} strokeWidth=".014">
+    <title>{cleaningNicheLabel} · {cleaningNicheDetails}</title>
+    <rect width={width} height={depth} fill="#ece1ce" stroke="#95866c" strokeDasharray=".04 .025" />
+    <rect x={cleaningDock.x} y={cleaningDock.z} width={cleaningDock.width} height={cleaningDock.depth} rx=".035" fill="#f3f5ef" stroke="#74837a" />
+    <circle cx={cleaningRobot.x} cy={cleaningRobot.z} r={cleaningRobot.diameter/2} fill="#f8faf5" stroke="#74837a" />
+    <path d={`M${width/2} ${depth-.04} V${robotNiche.serviceDepth-.04} m-.065 -.07 l.065 .07 .065 -.07`} stroke="#5c866e" strokeDasharray=".045 .028" fill="none" />
+  </g>
   if (item.id === entryTylkoId) return <g data-furniture={item.id} transform={`translate(${x} ${z})`}>
     <title>{entryTylkoLabel} · {entryTylkoDetails}</title>
     <rect width={width} height={depth} rx=".009" fill={entryTylkoColor} stroke="#3b3d40" strokeWidth=".011" />

@@ -15,7 +15,7 @@ it('matches the ordered envelope and eight fronts above the two floor-level bays
   expect(planObjects(floor,true).some(f=>f.label===entryTylkoLabel)).toBe(true)
   const wc = floor.walls.find(w=>w.id==='eg_wc_e')!
   const start = wc.z+wc.openings[0].start
-  expect(start-b.max.z).toBeCloseTo(.277,3)
+  expect(start-b.max.z).toBeCloseTo(.345,3)
   expect(chest.x).toBeGreaterThan(wc.x+wc.width)
   const wardrobe=floor.furniture.find(f=>f.id==='entry-wardrobe')!
   expect(wardrobe.z-b.max.z).toBeCloseTo(1.012, 3)

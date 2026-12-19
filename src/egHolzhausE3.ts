@@ -9,6 +9,7 @@ import { kitchenFurniture } from './kitchenLayout'
 import { utilityEquipment } from './utilityPlan'
 import { tylkoShelf } from './tylkoShelf'
 import { familySofaD } from './livingSofaLayout'
+import { cleaningNiche, cleaningNicheFurniture } from './cleaningNiche'
 import { frenchBalconyHeight } from './windowLayout'
 
 const box = (xmin: number, zmin: number, xmax: number, zmax: number): Rect => ({
@@ -364,11 +365,15 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
     const techInner = 2.399, techOuter = 2.554, recess = .20
     const revealN = 3.665, revealS = 4.795, revealH = 2.30
     const revealOpening: Opening = { id: 'coffee-recess', kind: 'passage', start: revealN - 2.112, width: revealS - revealN, sill: 0, height: revealH }
+    const wcEast = cleaningNiche.x - cleaningNiche.wcWall
+    const nicheEast = cleaningNiche.x + cleaningNiche.width, nicheSouth = cleaningNiche.z + cleaningNiche.depth
+    const nicheCheekEast = nicheEast + cleaningNiche.cheek
     const kitchenWall = wallFromBounds('eg_hall_kitchen', 3.653, 2.367, 6.85, 2.569, 'x')
     walls.push(
-      wallFromBounds('eg_wc_e', 2.399, .347, 2.554, 1.897, 'z', [
-        interiorDoor('wc', .347, 1.032, 1.792, { hinge: 'end', swing: 'reverse' }),
+      wallFromBounds('eg_wc_e', wcEast, .347, cleaningNiche.x, cleaningNiche.wcSouth, 'z', [
+        interiorDoor('wc', .347, ...cleaningNiche.wcDoor, { hinge: 'end', swing: 'reverse' }),
       ]),
+      wallFromBounds('eg_cleaning_cheek', nicheEast, cleaningNiche.z, nicheCheekEast, nicheSouth, 'z'),
       wallFromBounds('eg_wc_s', .348, 1.897, 2.554, 2.112, 'x'),
       wallFromBounds('eg_tech_e', 2.399, 2.112, 2.554, 4.861, 'z', [
         interiorDoor('tech', 2.112, 2.721, 3.606, { hinge: 'end', swing: 'reverse' }),
@@ -386,7 +391,10 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
     )
 
     const entryParts = [
-      box(2.554, .347, 3.653, 2.05),
+      box(nicheCheekEast, .347, 3.653, nicheSouth),
+      box(cleaningNiche.x, .347, nicheEast, nicheSouth),
+      box(cleaningNiche.x, nicheSouth, 3.653, cleaningNiche.wcSouth),
+      box(2.554, cleaningNiche.wcSouth, 3.653, 2.05),
       box(3.653, .347, 6.85, 2.367),
     ]
 
@@ -394,10 +402,10 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       roomSpec(
         'wc',
         'Gäste-WC',
-        [box(.348, .347, 2.399, 1.897)],
-        [1.45, 1.35],
+        [box(.348, .347, wcEast, cleaningNiche.wcSouth)],
+        [1.16, 1.23],
         '#d8e8ea',
-        'Gäste-WC im Nordwesten (3,18 m² laut E3-Plan) mit Nordfenster 62 × 102 cm (BRH 119 cm), WC und Handwaschbecken.',
+        'Gäste-WC Variante B+ (ca. 2,25 m² im Modell) mit unverändertem Nordfenster 62 × 102 cm (BRH 119 cm), kompaktem WC und Handwaschbecken.',
       ),
       roomSpec(
         'tech',
@@ -416,7 +424,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         entryParts,
         [4.5, 1.2],
         '#e8e4d8',
-        'Diele (8,92 m² laut E3-Plan) mit einflügeliger Haustür 112 × 219 cm im Osten und festem Lichtband im Norden. Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC steht die dunkelgraue Tylko-Kommode (86 × 123 × 40 cm).',
+        'Diele Variante B+ mit einflügeliger Haustür 112 × 219 cm im Osten und festem Lichtband im Norden. Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC sitzt der 60 cm breite Putzschrank mit bodentiefer Wischroboter-Ausfahrt; die dunkelgraue Tylko-Kommode (86 × 123 × 40 cm) bleibt.',
         entryParts,
       ),
       roomSpec(
@@ -446,6 +454,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('entry-overhead', 'cabinet', benchX, back - .30, benchEnd, back, height - overhead, { bottom: overhead, front: 'north' }),
       itemFromBounds('entry-mirror', 'mirror', kitchenWall.x + kitchenWall.width - .028, back - .685, kitchenWall.x + kitchenWall.width, back - .065, 1.84, { bottom: .22, front: 'west' }),
       { ...entryTylko },
+      { ...cleaningNicheFurniture },
       // Küchenmaschine am Wandende der Halbinsel unter dem Festfeld, nicht vor dem Drehflügel.
       ...kitchenFurniture(height, 6.84, 2.581, 5.10, kitchenWall).filter(item => item.id !== 'espresso' && item.id !== 'cookit'),
       boschCookit(6.84, 5.10),
@@ -470,8 +479,8 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       // Pflanze Südost-Eck
       itemFromBounds('living-plant', 'plant', 6.05, 9.24, 6.79, 9.98, 1.35),
       // Gäste-WC Ausstattung
-      itemFromBounds('guest-wc', 'wc', .62, .36, .97, 1.02, .43, { concealedFittings: true }),
-      itemFromBounds('guest-sink', 'sink', 1.509, .36, 2.009, .82, .85, { concealedFittings: true }),
+      itemFromBounds('guest-wc', 'wc', .64, .36, 1.02, .93, .43, { concealedFittings: true }),
+      itemFromBounds('guest-sink', 'sink', 1.27, .36, 1.65, .65, .85, { concealedFittings: true }),
       ...utilityEquipment('EG'),
     ]
 

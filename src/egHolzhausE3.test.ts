@@ -89,7 +89,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     expect(canopy.bottom + canopy.height + e3DatumOffset).toBeCloseTo(3, 2)
   })
 
-  it('matches E3 room areas with the EG coffee recess and retains asymmetric stair flights', () => {
+  it('retains E3 room areas outside the intentional B+ and coffee recess changes, and asymmetric stairs', () => {
     let totalFloor = 0
     let totalLiving = 0
     let totalAccessory = 0
@@ -102,7 +102,9 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
         totalFloor += actual.floor
         totalLiving += actual.living
         if (room.id === 'tech') totalAccessory += actual.floor
-        expect(Math.abs(actual.floor - stamps[room.id][0]), `${id}-${room.id} floor`).toBeLessThan(.6)
+        // B+ repartitions WC/Diele; its exact model areas are tested separately.
+        if (id !== 'EG' || !['wc', 'entry'].includes(room.id))
+          expect(Math.abs(actual.floor - stamps[room.id][0]), `${id}-${room.id} floor`).toBeLessThan(.6)
       }
     }
     expect(totalAccessory).toBeCloseTo(12.09, 2)
