@@ -1,3 +1,4 @@
+import { boschCookit } from './boschCookit'
 import { coffeeStationFurniture } from './coffeeStation'
 import { tesoroCenterX, tesoroSize } from './tesoroLowboard'
 import { samsungFrameSize } from './samsungFrame'
@@ -429,7 +430,8 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('entry-mirror', 'mirror', kitchenWall.x + kitchenWall.width - .028, back - .685, kitchenWall.x + kitchenWall.width, back - .065, 1.84, { bottom: .22, front: 'west' }),
       itemFromBounds('entry-chest', 'cabinet', 2.72, .355, 3.52, .635, .79, { front: 'south' }),
       // Küchenmaschine am Wandende der Halbinsel unter dem Festfeld, nicht vor dem Drehflügel.
-      ...kitchenFurniture(height, 6.84, 2.581, 5.10, kitchenWall).filter(item => item.id !== 'espresso'),
+      ...kitchenFurniture(height, 6.84, 2.581, 5.10, kitchenWall).filter(item => item.id !== 'espresso' && item.id !== 'cookit'),
+      boschCookit(6.84, 5.10),
       // Outside the tech room, between the south door jamb and the stair partition.
       ...coffeeStationFurniture(2.554, 3.70),
       // Essplatz 180 x 90 cm längs N/S mit je 3 Stühlen West/Ost (14 cm Stuhlabstand zur Platte)

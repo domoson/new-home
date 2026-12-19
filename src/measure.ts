@@ -1,3 +1,4 @@
+import { cookitDetails, cookitLabel, isBoschCookit } from './boschCookit'
 import { coffeeDetails } from './coffeeStation'
 import { isTesoroLowboard, tesoroDescription, tesoroLabel } from './tesoroLowboard'
 import { isSamsungFrame, samsungFrameDescription, samsungFrameLabel } from './samsungFrame'
@@ -27,6 +28,7 @@ export const furnitureName = (item: Furniture) => equipmentDetails(item.id)?.tit
   'kitchen-tall': 'Hochschrank / Backofen', fridge: 'Einbaukühl-/Gefrierschrank', peninsula: 'Kochhalbinsel', kitchen: 'Spülenzeile', 'coffee-counter': 'Geräte- und Eckarbeitsplatte', 'kitchen-upper': 'Deckenhohe Hängeschränke', 'kitchen-scribe': 'Hochschrank-Abschlussblende', toaster: 'Toaster', sodastream: 'Wassersprudler', cookit: 'Cookit / Küchenmaschine', wardrobe: 'Garderobe', bookshelf: 'Bücherregal', 'tylko-living': 'Tylko-Regal · weißes Multiplex', sideboard: 'Sideboard', 'sofa-chaise': 'Chaiselongue', 'parents-bed': 'Elternbett', 'guest-bed': 'Gästebett', 'kitchen-sink': 'Spüle', 'heat-pump': 'Wärmepumpe', tank: 'Warmwasserspeicher', washer: 'Waschmaschine', dryer: 'Wäschetrockner', 'utility-shelf': 'Technik-/Vorratsregal', 'cellar-shelf': 'Kellerregal', 'hobby-shelf': 'Hobby-/Lagerregal', 'storage-shelf': 'Lagerregal', 'hobby-table': 'Werkbank / Ablagetisch' }[item.id] ?? { bed: 'Bett', sofa: 'Sofa', chaise: 'Chaiselongue', bookcase: 'Regal', table: 'Tisch', chair: 'Stuhl', bench: 'Essbank', cabinet: 'Schrank', 'coat-rack': 'Wandhaken / Garderobe', mirror: 'Ganzkörperspiegel', counter: 'Arbeitsplatte', sink: 'Waschbecken', wc: 'WC', shower: 'Dusche', bath: 'Badewanne', desk: 'Schreibtisch', tv: 'Fernseher', plant: 'Pflanze', machine: 'Haustechnik / Gerät', hob: 'Induktionskochfeld', espresso: 'Siebträgermaschine' }[item.kind])
 export const furnitureMeasure = (item: Furniture): Measurable => {
   const equipment = equipmentDetails(item.id)
+  if (isBoschCookit(item)) return { ...item, label: cookitLabel, details: cookitDetails }
   const coffee = coffeeDetails(item.id)
   if (coffee) return { ...item, ...coffee }
   if (isTesoroLowboard(item)) return { ...item, label: tesoroLabel, details: tesoroDescription }
