@@ -1,3 +1,4 @@
+import { isSamsungFrame, samsungFrameDescription, samsungFrameLabel } from './samsungFrame'
 import { tylkoId, tylkoSize } from './tylkoShelf'
 import { useState } from 'react'
 import type { PointerEvent } from 'react'
@@ -33,6 +34,10 @@ function Furnishing({ item }: { item: Furniture }) {
       {!compact && <text x={width / 2} y={depth / 2 + .035} textAnchor="middle" fill="#43594d" fontSize=".13">{tag}</text>}
     </g>
   }
+  if (isSamsungFrame(item)) return <g data-furniture={item.id} transform={`translate(${x} ${z})`}>
+    <title>{samsungFrameLabel} · {samsungFrameDescription}</title>
+    <rect width={width} height={depth} rx=".003" fill="#343a3b" stroke="#f3f1ec" strokeWidth=".009" />
+  </g>
   if (item.id === tylkoId) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".015">
     <title>Tylko-Regal · {tylkoSize.width * 100} × {tylkoSize.height * 100} × {tylkoSize.depth * 100} cm (B × H × T)</title>
     <rect width={width} height={depth} rx=".01" fill="#f3f0e7" />

@@ -1,3 +1,4 @@
+import { buildSamsungFrame, isSamsungFrame } from './samsungFrame'
 import { buildTylkoShelf, tylkoId } from './tylkoShelf'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -475,6 +476,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       if (item.angle === Math.PI / 2) box(x + width - .02, z + depth / 2 - .12, .025, .24, height + .1, .1, stone)
     } else if (kind === 'wc' || kind === 'sink' || kind === 'bath' || kind === 'shower') {
       group.add(sanitaryFurniture(item, elevation, { ceramic, steel, timber, stone, dark, mirror: mirrors.create }))
+    } else if (isSamsungFrame(item)) {
+      group.add(buildSamsungFrame(item, elevation, materials))
     } else if (kind === 'tv' && item.angle === -Math.PI / 2) {
       box(x, z, width, depth, .88, .73, dark); box(x + .025, z - .003, width - .05, .003, .9, .68, teal)
     } else if (kind === 'tv' && item.angle === Math.PI / 2) {

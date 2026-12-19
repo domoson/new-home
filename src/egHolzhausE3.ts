@@ -1,3 +1,4 @@
+import { samsungFrameSize } from './samsungFrame'
 import type { Floor, FloorId, Furniture, Opening, Rect, Room, Wall } from './model'
 import { standardDoor } from './model'
 import { kitchenFurniture } from './kitchenLayout'
@@ -442,7 +443,8 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('coffee', 'table', 1.65, 7.57, 2.32, 8.24, .38, { shape: 'round' }),
       // TV-Bank bleibt vollständig vor der geschlossenen Südwand, nicht vor dem Festfeld.
       itemFromBounds('tv-lowboard', 'cabinet', .88, 9.819, 2.50, 10.229, .52, { front: 'north' }),
-      itemFromBounds('tv', 'tv', 1.04, 10.12, 2.34, 10.2, 1.42, { angle: -Math.PI / 2 }),
+      { id: 'tv', kind: 'tv', tvModel: 'samsung-frame-55-2025', x: 1.69 - samsungFrameSize.width / 2,
+        z: 10.239 - .004 - samsungFrameSize.depth, ...samsungFrameSize, bottom: .88, front: 'north' },
       // Pflanze Südost-Eck
       itemFromBounds('living-plant', 'plant', 6.05, 9.24, 6.79, 9.98, 1.35),
       // Gäste-WC Ausstattung
