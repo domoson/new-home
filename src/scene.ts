@@ -20,6 +20,7 @@ import { heatingServiceDetails, utilityAccessory } from './utilityAccessories'
 import { techStairEnclosure } from './techStairEnclosure'
 import { createPartyRoom } from './partyRoom'
 import { createRoomLighting } from './lighting'
+import { createFixtureModels } from './fixtureModels'
 import { ceilingPerimeter, clipCeilingRect, createInteriorCeiling, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting } from './indirectLighting'
@@ -542,12 +543,19 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   }
   const drempelMeshes: Record<DrempelSide, THREE.Mesh[]> = { north: [], south: [] }
   const renderedFloors = walk || showRoof ? floorIds : [floorId]
+  const physicalLamps = includeSite ? createFixtureModels(renderedFloors, furnished) : undefined
+  if (physicalLamps) {
+    // Geometry only: no extra light or shadows passes in the ordinary view.
+    physicalLamps.group.traverse(o => { if (o instanceof THREE.Mesh) o.userData.rasterFixture = true })
+    group.add(physicalLamps.group)
+  }
   const interiorCeiling = includeSite && (walk || showRoof) ? createInteriorCeiling(renderedFloors, materials, textures) : undefined
   const plasterCeilings = new THREE.Group()
   plasterCeilings.name = 'east-plaster-ceilings'
   if (interiorCeiling) group.add(interiorCeiling.group, plasterCeilings)
   const setCeilingMeshes = (finish: CeilingFinish) => {
     interiorCeiling?.set(finish)
+    physicalLamps?.setCeiling(finish)
     plasterCeilings.visible = finish === 'plaster'
     plasterCeilings.children.forEach(mesh => plasterCeilings.visible ? mesh.layers.enable(0) : mesh.layers.disable(0))
   }
@@ -1127,7 +1135,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
   }, setGroundOpacity(value) { groundMaterial.opacity = value; groundMaterial.transparent = value < 1; groundMaterial.depthWrite = value === 1 }, dispose() { if (surroundings) { group.remove(surroundings.neighborhood, surroundings.garden); surroundings.dispose() } if (west) { group.remove(west.group); west.dispose() } const geometries = new Set<THREE.BufferGeometry>(); group.traverse(object => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); if (object instanceof THREE.SpotLight || object instanceof THREE.PointLight) object.dispose() }); for (const geometry of geometries) geometry.dispose(); for (const material of materials) material.dispose(); for (const texture of textures) texture.dispose() } }
   const dispose = model.dispose
-  model.dispose = () => { mirrors.dispose(); for (const blind of blinds) blind.dispose(); cladding.dispose(); dispose() }
+  model.dispose = () => { physicalLamps?.dispose(); mirrors.dispose(); for (const blind of blinds) blind.dispose(); cladding.dispose(); dispose() }
   model.setLighting({}, floorId)
   return model
 }

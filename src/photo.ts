@@ -1,3 +1,4 @@
+import { fixtureModelGroupName } from './fixtureModels'
 import type { CeilingFinish } from './interiorCeiling'
 import * as THREE from 'three'
 import { DenoiseMaterial, WebGLPathTracer } from 'three-gpu-pathtracer'
@@ -37,6 +38,9 @@ export function createStudio(
   tracer.filterGlossyFactor = .45
   const rig = photoRig(floor, furnished)
   scene.add(rig.preview)
+  const rasterFixtures = roots.map(root => root.getObjectByName(fixtureModelGroupName)).filter(o => o != null)
+  const priorVisibility = rasterFixtures.map(o => o.visible)
+  rasterFixtures.forEach(o => { o.visible = false })
   const filter = new DenoiseMaterial()
   const quad = new FullScreenQuad(filter)
   const world = new THREE.Matrix4(), projection = new THREE.Matrix4()
@@ -197,6 +201,7 @@ export function createStudio(
       if ('dispose' in worker && typeof worker.dispose === 'function') worker.dispose()
       snapshot?.dispose()
       rig.dispose()
+      rasterFixtures.forEach((o, i) => { o.visible = priorVisibility[i] })
       quad.dispose(); filter.dispose(); tracer.dispose()
     },
   }
