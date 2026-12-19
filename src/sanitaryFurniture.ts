@@ -90,6 +90,35 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
       [.69*w, .55*d, h-.029, 0, nose],
     ], .85, true), finish.ceramic, 0, 0, 0, 'seat')
     for (const x of [-.085, .085]) panel(x, h-.034, wall+.085, .035, .032, .10, finish.steel)
+    if (item.id === 'guest-wc') {
+      // A soft radiused lid above the existing separate seat and a slim shadow line.
+      part(vessel([
+        [.90*w, .75*d, h+.003, 0, nose], [.97*w, .80*d, h+.007, 0, nose],
+        [.975*w, .80*d, h+.014, 0, nose], [.94*w, .77*d, h+.023, 0, nose],
+        [.82*w, .68*d, h+.026, 0, nose],
+      ], .85), finish.ceramic, 0, 0, 0, 'closed-lid')
+      // West wall: bracket, return at the back, roll and visible dark core.
+      const westWall = -.482, py = .67, pz = .158, rollX = westWall + .070
+      disc(westWall+.009, py, pz-.067, .024, .012, finish.steel, 'paper-mount').rotation.z = Math.PI / 2
+      pipe([[westWall+.013,py,pz-.067],[rollX-.012,py,pz-.067],[rollX,py,pz-.056],[rollX,py,pz+.053]], .0055, 'paper-holder')
+      part(new THREE.LatheGeometry([
+        new THREE.Vector2(.023,-.049), new THREE.Vector2(.050,-.049),
+        new THREE.Vector2(.055,-.046), new THREE.Vector2(.055,.046),
+        new THREE.Vector2(.050,.049), new THREE.Vector2(.023,.049),
+        new THREE.Vector2(.022,.047), new THREE.Vector2(.022,-.047),
+        new THREE.Vector2(.023,-.049),
+      ], 48), finish.ceramic, rollX, py, pz, 'paper-roll').rotation.x = Math.PI / 2
+      disc(rollX, py, pz+.045, .021, .002, finish.dark).rotation.x = Math.PI / 2
+      disc(rollX, py, pz+.053, .013, .010, finish.steel).rotation.x = Math.PI / 2
+      panel(rollX+.053, py-.032, pz+.003, .003, .068, .088, finish.ceramic, 'paper-tail')
+      // Opaque ceramic holder tucked tightly into the corner beside the bowl.
+      const bx = -.415, bz = -.115
+      part(new THREE.CylinderGeometry(.042, .037, .162, 32), finish.ceramic, bx, .084, bz, 'brush-pot')
+      disc(bx, .006, bz, .036, .01, finish.dark)
+      disc(bx, .168, bz, .040, .012, finish.steel)
+      disc(bx, .237, bz, .0045, .127, finish.steel, 'brush-shaft')
+      disc(bx, .309, bz, .0075, .057, finish.dark, 'brush-grip')
+    }
     if (item.concealedFittings) {
       panel(0, 1.06, wall+.008, .215, .133, .016, finish.steel, 'flush-plate')
       for (const [x, r] of [[-.038, .034], [.04, .023]]) {

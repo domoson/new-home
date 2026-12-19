@@ -1,3 +1,4 @@
+import { guestWcClearances, guestWcGuidance } from './guestWcPlanning'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpRight, Box, BrickWall, ChevronDown, Footprints, ImageDown, Info, Layers2, Maximize, Minus, Plus, Ruler, Scissors, Sofa, Trees, X } from 'lucide-react'
 import { dgSectionLevels, showDrempelWall, area, atticLivingArea, atticRidgeHeight, basementEnvelope, floorIds, format, houseEnvelope, makeFloor, roomArea, stairOpeningPartsFor } from './model'
@@ -91,6 +92,8 @@ export default function App() {
   }, [mode])
   const floor = makeFloor(floorId, 'east', settings.windows)
   const activeRoom = floor.rooms.find(room => room.id === selected) ?? floor.rooms[0]
+  const wcClearances = activeRoom?.id === 'wc' ? guestWcClearances(floor) : undefined
+  const cm = (metres: number) => Math.round(metres * 100)
   const total = floor.rooms.reduce((sum, room) => sum + roomArea(room, floorId).floor, 0)
   const living = floor.rooms.reduce((sum, room) => sum + roomArea(room, floorId).living, 0)
   const changeFloor = (next: FloorId) => { setExterior(false); setFloorId(next); setSelected(next === 'EG' ? 'living' : next === 'DG' ? 'child-north' : 'bath'); setZoom(1); setSettings(value => ({ ...value, transparentGround: next === 'KG' })) }
@@ -175,6 +178,19 @@ export default function App() {
             {floorId === 'DG' && <div><dt>Höhengewichtung (WoFlV*)</dt><dd>{format(atticLivingArea(activeRoom))} m²</dd></div>}
             {activeRoom.parts.length === 1 && <div><dt>Lichte Abmessungen</dt><dd>{format(activeRoom.parts[0].width)} × {format(activeRoom.parts[0].depth)} m</dd></div>}
           </dl>
+          {wcClearances && <details className="utility-equipment" data-guest-wc-guidance>
+            <summary>Bewegungsflächen im Gäste-WC</summary>
+            <p>In 2D unter „Bemaßung“ gestrichelt markiert. Maße Breite × Tiefe, ab Vorderkante der Keramik; verfügbare Tiefe jeweils bei geschlossener Tür.</p>
+            <dl>
+              <div><dt>Vor WC · {cm(guestWcGuidance.wc.width)} × {cm(guestWcGuidance.wc.depth)} cm empfohlen</dt><dd>{cm(wcClearances.wc.availableDepth)} cm tief</dd></div>
+              <div><dt>Vor Becken · {cm(guestWcGuidance.basin.width)} × {cm(guestWcGuidance.basin.depth)} cm empfohlen</dt><dd>{cm(wcClearances.basin.availableDepth)} cm tief</dd></div>
+              <div><dt>Keramik seitlich · {cm(guestWcGuidance.lateral)} cm empfohlen</dt><dd>WC links {cm(wcClearances.besides.west)} cm · dazwischen {cm(wcClearances.besides.between)} cm · Becken rechts {cm(wcClearances.besides.east)} cm</dd></div>
+            </dl>
+            {wcClearances.basinDoorDepthGap !== undefined && wcClearances.basinDoorDepthGap >= 0 && <p>Der Türschwenk beginnt im Grundriss etwa {cm(wcClearances.basinDoorDepthGap)} cm hinter der markierten Beckenfläche. Er nutzt dort einen Teil der zusätzlichen freien Tiefe.</p>}
+            {wcClearances.basinDoorDepthGap !== undefined && wcClearances.basinDoorDepthGap < 0 && <p>Türschwenk und Beckenfläche reichen in dieselbe Tiefenzone. Vor Ausführung prüfen.</p>}
+            {wcClearances.besides.east + .00001 < guestWcGuidance.lateral && <p>Rechts vom Becken ist der modellierte Abstand kleiner als der Planungsrichtwert.</p>}
+            <p><a href="https://www.baulinks.de/bkd_file/geberit/Geberit_Kompetenzbroschuere_Sanitaerraumplanung_20250526.pdf#page=21" target="_blank" rel="noreferrer">Geberit-Planungsrichtwerte</a> für Wohnungen; aktuelle Richtlinie: <a href="https://www.vdi.de/mitgliedschaft/vdi-richtlinien/details/vdi-6000-blatt-2-sanitaertechnik-sanitaerraeume-wohnungen-und-hotelzimmer" target="_blank" rel="noreferrer">VDI 6000 Blatt 2</a>. Kein Nachweis der Barrierefreiheit oder der Ausführungsmaße.</p>
+          </details>}
           {activeRoom.id === 'tech' && utilityEquipment(floorId).length > 0 && <details className="utility-equipment">
             <summary>Geräte, Maße und Angebotsstatus</summary>
             {utilityEquipment(floorId).map(item => <article key={item.id}>

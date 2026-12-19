@@ -1,3 +1,4 @@
+import { guestWcClearances, guestWcGuidance } from './guestWcPlanning'
 import { cleaningNiche as robotNiche, cleaningNicheId, cleaningNicheLabel, cleaningNicheDetails, cleaningDock, cleaningRobot } from './cleaningNiche'
 import { sofaSeating } from './livingSofaLayout'
 import { entryTylkoId, entryTylkoLabel, entryTylkoDetails, entryTylkoColor } from './tylkoEntryChest'
@@ -163,6 +164,33 @@ function OpeningDimensionChain({ wall }: { wall: Wall }) {
   </g>
 }
 
+function GuestWcClearanceOverlay({ floor }: { floor: Floor }) {
+  const layout = guestWcClearances(floor)
+  if (!layout) return null
+  const roomEast = layout.bounds.x + layout.bounds.width
+  const cm = (metres: number) => Math.round(metres * 100)
+  return <g data-guest-wc-clearances="true" pointerEvents="none">
+    <title>Bewegungsflächen (Breite × Tiefe) und seitliche Abstände (cm). Geberit-Planungsrichtwerte für den Wohnungsbau.</title>
+    {([
+      { id: 'toilet', zone: layout.wc, color: '#356d67', textX: layout.wc.x + .155, textZ: layout.wc.z + .29 },
+      { id: 'basin', zone: layout.basin, color: '#51678a', textX: layout.basin.x + .35, textZ: layout.basin.z + .20 },
+    ] as const).map(({ id, zone, color, textX, textZ }) =>
+      <g key={id} data-wc-clearance={id}>
+        <rect x={zone.x} y={zone.z} width={Math.min(zone.width, roomEast - zone.x)} height={zone.depth}
+          fill={color} fillOpacity=".10" stroke={color} strokeWidth=".016" strokeDasharray=".055 .035" rx=".022" />
+        <text x={textX} y={textZ} textAnchor="middle" fill={color} fontSize=".089" fontWeight="650"
+          stroke="#f9fbf6" strokeWidth=".022" paintOrder="stroke">{cm(zone.width)} × {cm(zone.depth)}</text>
+      </g>)}
+    {layout.lateralEdges.map(({ start, end, z }) => {
+      const color = end - start + .00001 < guestWcGuidance.lateral ? '#986339' : '#526b64'
+      return <g key={start} data-wc-lateral-clearance={cm(end - start)} stroke={color} fill={color}>
+        <path d={`M${start} ${z-.024} v.048 M${end} ${z-.024} v.048 M${start} ${z} H${end}`} strokeWidth=".012" />
+        <text x={(start+end)/2} y={z+.105} textAnchor="middle" stroke="none" fontSize=".080" fontWeight="650">{cm(end-start)}</text>
+      </g>
+    })}
+  </g>
+}
+
 export default function FloorPlan({ floor, selected, onSelect, dimensions, furnished, zoom, onZoom, showCanopy = false }: { floor: Floor; selected: string; onSelect: (id: string) => void; dimensions: boolean; furnished: boolean; zoom: number; onZoom: (zoom: number) => void; showCanopy?: boolean }) {
   const envelope = houseEnvelope(floor.id)
   const cellar = basementEnvelope()
@@ -275,6 +303,7 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
       <g pointerEvents="none" fill="none" stroke="#756f65" strokeWidth=".016">{raffstores(floor).map(blind => <g key={blind.id} data-raffstore={blind.id} data-sunshade-kind={blind.kind}><rect data-raffstore-box="true" x={blind.box.x} y={blind.box.z} width={blind.box.width} height={blind.box.depth} strokeDasharray=".05 .035" /><path d={`M${blind.x} ${blind.z} ${blind.axis === 'x' ? `h${blind.width}` : `v${blind.width}`}`} /></g>)}</g>
     {floor.id === 'EG' && showCanopy && (() => { const canopy = entryCanopy(floor); return <g data-entry-canopy="true" pointerEvents="none" stroke="#8a6b48" strokeWidth=".018"><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.depth} fill="none" strokeDasharray=".08 .04" /><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.sideThickness} fill="#c8a87e" /></g> })()}
     {floor.id === 'DG' && <g data-reserve-bath="true" pointerEvents="none" fill="none" stroke="#6d827c"><rect x={e3ReserveBath.x} y={e3ReserveBath.z} width={e3ReserveBath.width} height={e3ReserveBath.depth} strokeWidth=".02" strokeDasharray=".1 .07" /><path d="M2.75 3.861 V4.72 A.86 .86 0 0 0 3.61 3.861" strokeWidth=".016" strokeDasharray=".07 .05" /><text x={e3ReserveBath.x + e3ReserveBath.width / 2} y={e3ReserveBath.z + .38} textAnchor="middle" fontSize=".135" fill="#526963" stroke="none">mögl. Badezimmer (Reserve)</text></g>}
+    {dimensions && <GuestWcClearanceOverlay floor={floor} />}
     {furnished && <g pointerEvents="none">{floor.furniture.map(item => <Furnishing key={item.id} item={item} />)}</g>}
     {floor.id === 'DG' && <g pointerEvents="none">{[1, 2].flatMap(height => [heightLine(height), house.depth - heightLine(height)].map(south => <g key={`${height}-${south}`}><line x1={house.west} x2={house.east} y1={south} y2={south} stroke="#608c94" strokeDasharray=".09 .06" strokeWidth=".022" /><text x={house.width - .25} y={south + .04} fontSize=".13" fill="#60818c">{height} m</text></g>))}<line x1={house.west} x2={house.east} y1={house.depth / 2} y2={house.depth / 2} stroke="#a4aaa1" strokeWidth=".012" strokeDasharray=".25 .05" /></g>}
     {dimensions && floor.rooms.map(room => {
