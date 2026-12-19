@@ -2,23 +2,23 @@ import { expect, test } from 'vitest'
 import * as THREE from 'three'
 import { photoRig, photoScene } from './photoScene'
 
-test('E3: 43 Leuchten, nur die eigene Etage im Innenraum, kontrollierter Wechsel Tag/Nacht', () => {
+test('E3: 33 Leuchten ohne Einbauspots, nur die eigene Etage im Innenraum, kontrollierter Wechsel Tag/Nacht', () => {
   const rig = photoRig(null, true)
   const camera = new THREE.PerspectiveCamera()
   camera.position.set(4.5, 1.65, 5)
-  expect(new Set(rig.lamps.map(({ light }) => light.name)).size).toBe(43)
+  expect(new Set(rig.lamps.map(({ light }) => light.name)).size).toBe(33)
   const visible = () => rig.lamps.filter(({ light }) => light.visible)
   rig.update(.6, 'auto', camera, 'EG')
   expect(visible()).toHaveLength(0)
   rig.update(-.3, 'auto', camera, 'EG')
-  expect(visible().filter(({ light }) => light.name.startsWith('EG-kitchen'))).toHaveLength(5)
+  expect(visible().filter(({ light }) => light.name.startsWith('EG-kitchen'))).toHaveLength(2)
   expect(visible().every(({ light }) => light.intensity > 0 && Number.isFinite(light.intensity))).toBe(true)
   expect(visible().some(({ spec }) => spec.floor === 'DG')).toBe(false)
   expect(rig.preview.children.filter(child => child instanceof THREE.PointLight && child.intensity > 0)).toHaveLength(4)
   rig.update(-.3, 'off', camera, null)
   expect(visible()).toHaveLength(0)
   rig.update(.6, 'on', camera, null)
-  expect(visible()).toHaveLength(43)
+  expect(visible()).toHaveLength(33)
   rig.dispose()
 })
 

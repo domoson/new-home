@@ -41,3 +41,23 @@ test('normal 3D follows ceiling finishes and does not float furniture lamps in a
   expect(unfurnished.models.find(x => x.spec.id === 'DG-north')?.spec.type).toBe('flush')
   unfurnished.dispose()
 })
+
+test('all storeys use surface, pendant or furniture lighting instead of recessed spots', () => {
+  const visual = createFixtureModels(null, true)
+  const { models } = visual
+  expect(models.map(({ spec }) => spec.floor)).toEqual(expect.arrayContaining(['EG', 'OG', 'DG']))
+  expect(models.every(({ spec }) => ['linear', 'linear-pendant', 'uplight', 'flush', 'sconce', 'pendant', 'strip', 'floor', 'bedside', 'task'].includes(spec.type))).toBe(true)
+  expect(models.filter(({ spec }) => spec.room === 'bath').map(x => x.spec.id)).toEqual(['OG-bath-opal', 'OG-vanity'])
+  const bar = models.find(({ spec }) => spec.id === 'EG-kitchen-peninsula')!
+  const barBounds = new THREE.Box3().setFromObject(bar.fixture)
+  expect(barBounds.min.y).toBeCloseTo(1.98)
+  expect(barBounds.max.y).toBeCloseTo(2.6)
+  expect(barBounds.getSize(new THREE.Vector3()).x).toBeGreaterThan(1.3)
+  const up = models.find(({ spec }) => spec.type === 'uplight')!
+  expect(new THREE.Vector3(0,0,1).applyQuaternion(up.rotation).y).toBeGreaterThan(.9)
+  const kid = models.find(({ spec }) => spec.id === 'DG-north')!
+  const hall = models.find(({ spec }) => spec.id === 'DG-hall')!
+  expect(hall.spec.position[1] - hall.spec.width / 2).toBeGreaterThan(8.7)
+  expect(kid.spec.position[1] - kid.spec.width / 2).toBeGreaterThan(8.1)
+  visual.dispose()
+})

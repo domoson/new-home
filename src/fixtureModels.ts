@@ -10,49 +10,63 @@ export const fixtureModelGroupName = 'house-east-physical-lamps'
 export function createFixtureModels(floors: FloorId[] | null, furnished: boolean, offsetX = 0, offsetZ = 0) {
   const group = new THREE.Group()
   group.name = fixtureModelGroupName
-  const brass = new THREE.MeshStandardMaterial({ color: '#b59a72', metalness: .8, roughness: .28 })
+  const brass = new THREE.MeshStandardMaterial({ color: '#8b7157', metalness: .56, roughness: .38 })
   const cable = new THREE.MeshStandardMaterial({ color: '#38362e' })
   const trim = new THREE.MeshStandardMaterial({ color: '#f2eee5', roughness: .43 })
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 24)
   const sphere = new THREE.SphereGeometry(1, 24, 16)
+  const taskHood = new THREE.CylinderGeometry(.5,.32,1,24)
   const disk = new THREE.CircleGeometry(.5, 28)
   const stripFace = new THREE.PlaneGeometry(1,1)
+  const box = new THREE.BoxGeometry(1, 1, 1)
   const models: { spec: Fixture; fixture: THREE.Group; beamRise: number; diffuser: THREE.MeshStandardMaterial; position: THREE.Vector3; rotation: THREE.Quaternion; color: THREE.Color; globe: boolean; strip: boolean }[] = []
   const beams = { EG: ceilingBeams('EG'), OG: ceilingBeams('OG') }
+  const adjustCables: ((exposed: boolean) => void)[] = []
   let ceilingFinish: CeilingFinish = 'plaster'
   for (const original of fixtures) {
     const id = original.id, south = original.position[2]
     const openDg = id === 'DG-north' || id === 'DG-south' || id === 'DG-hall'
-    const dgPendant = openDg && id !== 'DG-hall' && furnished
+    const dgPendant = openDg && (id === 'DG-hall' || furnished)
+    const drop = id === 'DG-hall' ? .34 : .49
     const roofMount = openDg ? roofInnerElevation(south) : undefined
     const spec: Fixture = roofMount === undefined ? original : {
       ...original, type: dgPendant ? 'pendant' : 'flush',
       beam: dgPendant ? 285 : original.beam,
-      ceilingY: roofMount, position: [original.position[0], roofMount - (dgPendant ? .49 : .11), south],
+      ceilingY: roofMount, position: [original.position[0], roofMount - (dgPendant ? drop : .14), south],
     }
     const { type, position: [localX,y,localZ], width, depth, ceilingY, baseY } = spec
     if (floors && !floors.includes(spec.floor as FloorId)) continue
-    if (!furnished && (baseY != null || type === 'strip' || type === 'pendant')) continue
+    if (!furnished && (baseY != null || type === 'strip' || (type === 'pendant' && !openDg))) continue
     const x = localX + offsetX, z = localZ + offsetZ
+    const linear = type === 'linear' || type === 'linear-pendant'
+    const ceilingMounted = type === 'flush' || type === 'pendant' || linear
+    const groupBeams = spec.floor === 'EG' || spec.floor === 'OG' ? beams[spec.floor] : []
+    const riseAt = (px: number, pz: number, w: number, d: number) =>
+      exposedMountRise(spec.floor as FloorId, groupBeams, px, pz, w, d)
+    const beamRise = ceilingMounted ? riseAt(localX, localZ, width / 2, depth / 2) : 0
+    const cableMounts: { wire: THREE.Mesh; canopy: THREE.Mesh; reach: number }[] = []
     const fixture = new THREE.Group()
     fixture.name = `${id}-physical`
     group.add(fixture)
-    const stem = (bottom: number, top: number, radius: number, material: THREE.Material) => {
+    const stem = (bottom: number, top: number, radius: number, material: THREE.Material, dx = 0, dz = 0) => {
+      if (top <= bottom) return
       const part = new THREE.Mesh(cylinder, material)
       part.scale.set(radius, top - bottom, radius)
-      part.position.set(x, (top + bottom) / 2, z)
+      part.position.set(x + dx, (top + bottom) / 2, z + dz)
       fixture.add(part)
+      return part
     }
     const color = new THREE.Color('#ffbf80').lerp(new THREE.Color('#ffdfbf'), (spec.kelvin - 2600) / 900)
     const globe = spec.beam > 200
-    const strip = type === 'strip' || type === 'sconce'
+    const strip = type === 'strip' || type === 'sconce' || type === 'uplight' || linear
     const aim = new THREE.Object3D()
     aim.position.set(x,y,z)
     const diffuser = new THREE.MeshStandardMaterial({ color: '#f3e7d8', emissive: color, emissiveIntensity: 0 })
     // The analytical light supplies the flux. Place the visible diffuser
     // behind it and don't let opal covers occlude their own sources.
     Object.assign(diffuser, { castShadow: false })
-    const shade = new THREE.Mesh(globe ? sphere : strip ? stripFace : disk, diffuser)
+    const opal = type === 'flush'
+    const shade = new THREE.Mesh(globe || opal ? sphere : strip ? stripFace : disk, diffuser)
     shade.name = id + '-diffuser'
     shade.position.copy(aim.position)
     fixture.add(shade)
@@ -61,34 +75,108 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
       shade.quaternion.copy(aim.quaternion)
       shade.rotateY(Math.PI)
       shade.scale.set(width,depth,1)
-      aim.translateZ(-.002)
-      if (type === 'downlight' || type === 'flush') stem(y + .003, ceilingY ?? y + .02, width * .54, trim)
+      if (opal) {
+        const rise = ceilingY === undefined ? .06 : ceilingY - y
+        const localCeiling = openDg ? Math.min(roofInnerElevation(south - depth / 2), roofInnerElevation(south + depth / 2)) : ceilingY ?? y + rise
+        const lensDepth = .022
+        shade.scale.set(width / 2, depth / 2, lensDepth)
+        shade.position.y += lensDepth * .75
+        stem(y + .022, Math.max(y + .026, localCeiling - .01), width * .495, brass)
+        stem(y + .029, ceilingY ?? y + rise, width * (openDg ? .12 : .33), trim)
+      }
+      const housing = (w: number, h: number, thickness: number, behind: number, material = brass) => {
+        const mesh = new THREE.Mesh(box, material)
+        mesh.position.copy(aim.position).add(new THREE.Vector3(0, 0, -behind).applyQuaternion(aim.quaternion))
+        mesh.quaternion.copy(aim.quaternion)
+        mesh.scale.set(w,h,thickness)
+        fixture.add(mesh)
+      }
+      if (linear) {
+        // A continuous, recessed opal diffuser inside a freestanding bar,
+        // not individual emitters in the room ceiling.
+        housing(width + .025, depth + .018, .043, .0245)
+        if (type === 'linear' && ceilingY) {
+          // Use two clips directly under crossing joists rather than a bar
+          // floating below the recessed ceiling between them.
+          const crossings = groupBeams.map(beam => beam.z + beam.depth / 2)
+            .filter(bz => Math.abs(bz - localZ) < depth / 2 - .075 && Math.abs(riseAt(localX,bz,.033,.025) - beamRise) < 1e-8)
+          for (const clip of crossings.length ? crossings : [localZ - depth / 4, localZ + depth / 4]) {
+            const bracket = new THREE.Mesh(box, brass)
+            bracket.position.set(x, (y + .046 + ceilingY) / 2, clip + offsetZ)
+            bracket.scale.set(.068, Math.max(.003, ceilingY - y - .046), .05)
+            fixture.add(bracket)
+          }
+        }
+      } else if (type === 'task') {
+        const hood = new THREE.Mesh(taskHood, brass)
+        hood.position.copy(aim.position).add(new THREE.Vector3(0,0,-.045).applyQuaternion(aim.quaternion))
+        hood.quaternion.copy(aim.quaternion)
+        hood.rotateX(Math.PI / 2)
+        hood.scale.set(width + .008,.085,depth + .008)
+        fixture.add(hood)
+      } else if (type === 'sconce' || type === 'uplight') {
+        housing(width + .025, depth + .022, .067, .036)
+        if (spec.wallX !== undefined) {
+          const mount = new THREE.Mesh(box, brass)
+          const gap = localX - spec.wallX
+          mount.scale.set(gap, .057, type === 'uplight' ? .35 : .085)
+          mount.position.set(spec.wallX + offsetX + gap / 2, y - .038, z)
+          fixture.add(mount)
+        }
+      }
+      aim.translateZ(.003)
     } else shade.scale.setScalar(width / 2)
     if (type === 'pendant' && ceilingY) {
       stem(y + width * .47, y + width * .6, .031, brass)
-      stem(y + width * .6, ceilingY, .004, cable)
-      stem(ceilingY - .025, ceilingY, .046, cable)
+      const wire = stem(y + width * .6, ceilingY, .004, cable)
+      const canopy = new THREE.Mesh(cylinder, brass)
+      canopy.scale.set(.048,.025,.048)
+      if (openDg) {
+        const slope = (roofInnerElevation(south + .01) - roofInnerElevation(south - .01)) / .02
+        canopy.rotation.x = Math.atan(slope)
+      }
+      canopy.position.set(x, ceilingY - .012, z)
+      fixture.add(canopy)
+      if (wire && !openDg) cableMounts.push({ wire, canopy, reach: riseAt(localX,localZ,.048,.048) - beamRise })
+    }
+    if (type === 'linear-pendant' && ceilingY) {
+      for (const dx of [-width * .34, width * .34]) {
+        const wire = stem(y + .045, ceilingY, .0025, cable, dx)
+        const canopy = stem(ceilingY - .02, ceilingY, .024, brass, dx)
+        if (wire && canopy) cableMounts.push({ wire, canopy, reach: riseAt(localX + dx,localZ,.024,.024) - beamRise })
+      }
     }
     if (baseY != null) {
       stem(baseY, baseY + .018, width * .36, brass)
       stem(baseY, y - (globe ? width * .46 : .02), .009, brass)
     }
-    const ceilingMounted = type === 'flush' || type === 'pendant' || type === 'downlight'
-    const groupBeams = spec.floor === 'EG' || spec.floor === 'OG' ? beams[spec.floor] : []
-    const beamRise = ceilingMounted ? exposedMountRise(spec.floor as FloorId, groupBeams, localX, localZ, width / 2, depth / 2) : 0
+    adjustCables.push((exposed) => {
+      // Only local transforms, no new geometry or lighting resources.
+      for (const { wire, canopy, reach } of cableMounts) {
+        const step = exposed ? reach : -reach
+        wire.position.y += step / 2
+        wire.scale.y += step
+        canopy.position.y += step
+      }
+    })
     models.push({ spec, fixture, diffuser, beamRise, position: aim.position, rotation: aim.quaternion, color, globe, strip })
   }
   return {
     group, models,
     setCeiling(next: CeilingFinish) {
       if (next === ceilingFinish) return false
+      const exposed = isTimberCeiling(next)
+      const changedMount = exposed !== isTimberCeiling(ceilingFinish)
       ceilingFinish = next
-      for (const model of models) model.fixture.position.y = isTimberCeiling(next) ? model.beamRise : 0
+      for (const model of models) {
+        model.fixture.position.y = exposed ? model.beamRise : 0
+      }
+      if (changedMount) adjustCables.forEach(adjust => adjust(exposed))
       return true
     },
     dispose() {
       group.removeFromParent()
-      for (const resource of [cylinder, sphere, disk, stripFace, brass, cable, trim, ...models.map(model => model.diffuser)]) resource.dispose()
+      for (const resource of [cylinder, sphere, taskHood, disk, stripFace, box, brass, cable, trim, ...models.map(model => model.diffuser)]) resource.dispose()
     },
   }
 }
