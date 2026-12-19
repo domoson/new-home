@@ -1,3 +1,4 @@
+import { tesoroCenterX, tesoroSize } from './tesoroLowboard'
 import { samsungFrameSize } from './samsungFrame'
 import type { Floor, FloorId, Furniture, Opening, Rect, Room, Wall } from './model'
 import { standardDoor } from './model'
@@ -442,8 +443,9 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('sofa-east-wing', 'sofa', 2.36, 7.25, 3.222, 8.551, .8, { angle: Math.PI / 2, openArm: 'left' }),
       itemFromBounds('coffee', 'table', 1.65, 7.57, 2.32, 8.24, .38, { shape: 'round' }),
       // TV-Bank bleibt vollständig vor der geschlossenen Südwand, nicht vor dem Festfeld.
-      itemFromBounds('tv-lowboard', 'cabinet', .88, 9.819, 2.50, 10.229, .52, { front: 'north' }),
-      { id: 'tv', kind: 'tv', tvModel: 'samsung-frame-55-2025', x: 1.69 - samsungFrameSize.width / 2,
+      { id: 'tv-lowboard', kind: 'cabinet', cabinetModel: 'tesoro-6-oak', x: tesoroCenterX - tesoroSize.width / 2,
+        z: 10.229 - tesoroSize.depth, ...tesoroSize, front: 'north' },
+      { id: 'tv', kind: 'tv', tvModel: 'samsung-frame-55-2025', x: tesoroCenterX - samsungFrameSize.width / 2,
         z: 10.239 - .004 - samsungFrameSize.depth, ...samsungFrameSize, bottom: .88, front: 'north' },
       // Pflanze Südost-Eck
       itemFromBounds('living-plant', 'plant', 6.05, 9.24, 6.79, 9.98, 1.35),

@@ -1,3 +1,4 @@
+import { isTesoroLowboard, tesoroDescription, tesoroLabel } from './tesoroLowboard'
 import { isSamsungFrame, samsungFrameDescription, samsungFrameLabel } from './samsungFrame'
 import { tylkoId, tylkoSize } from './tylkoShelf'
 import { useState } from 'react'
@@ -34,6 +35,11 @@ function Furnishing({ item }: { item: Furniture }) {
       {!compact && <text x={width / 2} y={depth / 2 + .035} textAnchor="middle" fill="#43594d" fontSize=".13">{tag}</text>}
     </g>
   }
+  if (isTesoroLowboard(item)) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#876948" strokeWidth=".013">
+    <title>{tesoroLabel} · {tesoroDescription}</title>
+    <rect width={width} height={depth} rx=".015" fill="#c6a677" />
+    <path d={`M0 .027 H${width} M${width / 3} 0 V.027 M${width * 2 / 3} 0 V.027`} fill="none" />
+  </g>
   if (isSamsungFrame(item)) return <g data-furniture={item.id} transform={`translate(${x} ${z})`}>
     <title>{samsungFrameLabel} · {samsungFrameDescription}</title>
     <rect width={width} height={depth} rx=".003" fill="#343a3b" stroke="#f3f1ec" strokeWidth=".009" />

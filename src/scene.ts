@@ -1,3 +1,4 @@
+import { buildTesoroLowboard, isTesoroLowboard } from './tesoroLowboard'
 import { buildSamsungFrame, isSamsungFrame } from './samsungFrame'
 import { buildTylkoShelf, tylkoId } from './tylkoShelf'
 import * as THREE from 'three'
@@ -354,6 +355,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       box(x, z, width, depth - .031, upper, height - upper - .03, timber).name = `furniture-body-${item.id}`
       box(x + .004, z + depth - .026, width - .008, .02, upper, height - upper - .03, kitchenWhite).name = `kitchen-front-${item.id}`
       surface(height - .03, .03, kitchenWhite)
+    } else if (isTesoroLowboard(item)) {
+      group.add(buildTesoroLowboard(item, elevation, materials, textures))
     } else if (kind === 'cabinet' && item.front && item.id !== 'bath-mirror-cabinet') {
       group.add(fittedCabinet(item, elevation, interiorFinishes))
     } else if (kind === 'cabinet' && item.front && item.id === 'bath-mirror-cabinet') {
