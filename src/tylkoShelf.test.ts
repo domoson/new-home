@@ -31,10 +31,11 @@ describe('Tylko living-room configuration', () => {
     expect(shelf.z + shelf.depth).toBeLessThan(10.239)
     expect(floor.height - shelf.height).toBeCloseTo(.47)
     const coffee = byId('coffee'), wing = byId('sofa-east-wing'), sofa = byId('sofa')
-    expect(coffee.x - shelf.x - shelf.width).toBeCloseTo(.885)
+    expect(coffee.x - shelf.x - shelf.width).toBeCloseTo(.775)
     expect(coffee.x + coffee.width).toBeLessThan(wing.x)
-    expect(wing.z).toBeCloseTo(sofa.z + sofa.depth)
-    expect(byId('dining-chair-w-0').x - wing.x - wing.width).toBeCloseTo(1.258)
+    expect(wing.z).toBeCloseTo(sofa.z)
+    expect(wing.x).toBeCloseTo(sofa.x + sofa.width)
+    expect(byId('dining-chair-w-0').x - wing.x - wing.width).toBeCloseTo(.98)
     expect(byId('tv-lowboard').x + byId('tv-lowboard').width).toBeLessThan(2.58)
     for (const item of floor.furniture.filter(item => item.id !== tylkoId)) {
       const intersects = shelf.x + shelf.width > item.x && item.x + item.width > shelf.x

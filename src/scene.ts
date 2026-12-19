@@ -116,6 +116,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     return material
   }
   const woolThrow = fabric('#8d9780'); woolThrow.side = THREE.DoubleSide
+  const sofaDCover = fabric('#b8ad9c'), sofaDBase = fabric('#a8a091')
   const furnitureFinishes = { throw: woolThrow, oak: timber, legs: mat('#b48e63', .56), frame: fabric('#a39b89'), linen: fabric('#c9beab'), moss: fabric('#7b8b75'), ochre: fabric('#b78152'), metal: dark }
   frameMaterial.metalness = .35; frameMaterial.roughness = .45
   const roofTrimMaterial = mat(initialAppearance.roofTrim)
@@ -249,7 +250,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     } else if (kind === 'chair' && ['study-chair', 'child1-chair', 'child2-chair'].includes(item.id)) {
       group.add(studioChair(item, elevation, interiorFinishes))
     } else if (kind === 'sofa' || kind === 'chair' || kind === 'table' && item.id !== 'ironing-board') {
-      group.add(livingFurniture(item, elevation, furnitureFinishes, item.color ? mat(item.color) : timber))
+      const finish = item.sofaLayout ? { ...furnitureFinishes, linen: sofaDCover, frame: sofaDBase } : furnitureFinishes
+      group.add(livingFurniture(item, elevation, finish, item.kind === 'table' && item.color ? mat(item.color) : timber))
       if (accents && (item.id === 'dining' || item.id === 'coffee') && kind === 'table') group.add(accents.tabletop(item, elevation))
     } else if (kind === 'chaise') {
       surface(.1, .2, timber, true); surface(.3, .18, linen, true)

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Furniture } from './model'
+import { sofaSeating } from './livingSofaLayout'
 
 type Finishes = { oak: THREE.Material; legs: THREE.Material; frame: THREE.Material; linen: THREE.Material; moss: THREE.Material; ochre: THREE.Material; metal: THREE.Material; throw?: THREE.Material }
 
@@ -103,8 +104,7 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
       mesh.scale.set(width / 2, height / 2, depth / 2)
       return mesh
     }
-    const arm = .13, left = item.openArm === 'left' ? 0 : arm, right = item.openArm === 'right' ? 0 : arm
-    const seats = Math.max(1, Math.round((w - left - right) / .77)), pitch = (w - left - right) / seats
+    const { arm, left, right, seats, pitch } = sofaSeating(item, w)
     // Trace the upper seam along the same superellipse as the seat cushion.
     const seamLevel = .55, rim = (1 - seamLevel ** (2 / .38)) ** (.38 / 2)
     const seamPath = Array.from({ length: 64 }, (_, i) => {
@@ -115,16 +115,18 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       leg(sx * (w / 2 - .09), 0, sz * (d / 2 - .09), sx * (w / 2 - .12), .145, sz * (d / 2 - .12), .026, .035)
     }
-    box(0, .195, 0, w - .015, .18, d - .015, .055, finish.frame)
+    box(0, .195, 0, w - .015, .18, d - (item.openArm === 'both' ? .004 : .015), .055, finish.frame)
     box(0, (item.height + .21) / 2, -d / 2 + .088, w - .012, item.height - .21, .17, .062, finish.frame, `sofa-back-${item.id}`)
     for (const side of [-1, 1]) if (side < 0 ? left : right) {
       box(side * (w - arm) / 2, .4, .005, arm, .35, d - .015, .06, finish.frame)
     }
     for (let i = 0; i < seats; i++) {
       const x = -w / 2 + left + (i + .5) * pitch
-      cushion(x, .355, .083, pitch - .009, .167, d - .18, finish.linen)
+      cushion(x, .355, .083, pitch - .009, .167, d - .18, finish.linen).name = `sofa-seat-${item.id}-${i + 1}`
       part(welt, finish.frame, x, .355 + seamLevel * .167 / 2, .083)
-      cushion(x, .566, -d / 2 + .22, pitch - .018, .415, .18, finish.linen).rotation.x = -.14
+      const back = cushion(x, .566, -d / 2 + .22, pitch - .018, .415, .18, finish.linen)
+      back.name = `sofa-back-cushion-${item.id}-${i + 1}`
+      back.rotation.x = -.14
     }
     if (w > 1.5) {
       const loose = pillowGeometry(true)
@@ -132,8 +134,9 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
       throwPillow.rotation.set(-.21, -.22, -.15)
       if (w > 2.2) cushion(-w / 2 + left + .25, .545, -d / 2 + .355, .44, .29, .17, finish.ochre, loose).rotation.set(-.21, .18, .09)
     }
-    if (item.id === 'sofa-east-wing' && right && finish.throw) {
-      part(foldedSofaThrow(arm, .34), finish.throw, (w - arm) / 2, 0, d * .14, 'Sofa · lose Wolldecke')
+    if (item.openArm === 'both' && item.sofaLayout && finish.throw) {
+      // The armless chaise has a low throw over the cushion, never a fake armrest.
+      part(foldedSofaThrow(.10, .30), finish.throw, w / 2 - .09, -.135, d * .28, 'Sofa · lose Wolldecke')
     }
   } else if (item.kind === 'chair') {
     const seat = item.seatHeight ?? .45, stool = item.seatHeight !== undefined
@@ -170,15 +173,17 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
     }
   } else {
     const coffee = item.height < .5, thickness = coffee ? .029 : .038
-    const topGeometry = item.shape === 'round'
+    const ellipse = item.shape === 'round' || item.shape === 'oval'
+    const topGeometry = ellipse
       ? new THREE.CylinderGeometry(w / 2, w / 2 - .005, thickness, 64)
       : slab(w, d, thickness, Math.min(w, d) * (coffee ? .42 : .12)).rotateX(-Math.PI / 2)
-    if (w > d && item.shape !== 'round') {
+    if (item.shape === 'oval') topGeometry.scale(1, 1, d / w)
+    if (w > d && !ellipse) {
       const uv = topGeometry.attributes.uv
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i))
     }
     part(topGeometry, top, 0, item.height - thickness / 2, 0, `table-top-${item.id}`)
-    const inset = item.shape === 'round' ? .29 : .37, railY = item.height - thickness - .035
+    const inset = ellipse ? .29 : .37, railY = item.height - thickness - .035
     let index = 0
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       leg(sx * w * (inset + .045), .002, sz * d * (inset + .045), sx * w * inset, item.height - thickness, sz * d * inset, coffee ? .019 : .024, coffee ? .032 : .04, finish.legs, `table-leg-${item.id}-${index++}`)

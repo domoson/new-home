@@ -1,3 +1,4 @@
+import { sofaSeating } from './livingSofaLayout'
 import { entryTylkoId, entryTylkoLabel, entryTylkoDetails, entryTylkoColor } from './tylkoEntryChest'
 import { cookitDetails, cookitLabel, isBoschCookit } from './boschCookit'
 import { coffeeDetails } from './coffeeStation'
@@ -22,6 +23,22 @@ import { raffstores } from './raffstore'
 import { openingDimensions, openingLabels } from './openingDimensions'
 import { usePlanGestures } from './planGestures'
 import { equipmentDetails, equipmentStatus } from './utilityPlan'
+
+function SofaSeats({ item }: { item: Furniture }) {
+  const { width, depth } = item
+  const { left, right, seats, pitch } = sofaSeating(item, width)
+  return <>
+    {left > 0 && <rect x=".014" y=".10" width={left - .022} height={depth - .14} rx=".035" fill="#a19889" />}
+    {right > 0 && <rect x={width - right + .008} y=".10" width={right - .022} height={depth - .14} rx=".035" fill="#a19889" />}
+    {Array.from({ length: seats }, (_, index) => {
+      const x = left + index * pitch + .012
+      return <g key={index} data-sofa-seat={index + 1}>
+        <rect x={x} y=".038" width={pitch - .024} height=".17" rx=".043" fill="#a39b8d" />
+        <rect x={x} y=".228" width={pitch - .024} height={depth - .25} rx=".05" fill="#c6bcac" />
+      </g>
+    })}
+  </>
+}
 
 function Furnishing({ item }: { item: Furniture }) {
   const { x, z, width, depth, kind } = item
@@ -90,12 +107,12 @@ function Furnishing({ item }: { item: Furniture }) {
   if (['sink', 'wc', 'shower'].includes(kind) && item.angle === -Math.PI / 2) return <g transform={`translate(${x} ${z + depth}) rotate(-90)`}><Furnishing item={{ ...item, x: 0, z: 0, width: depth, depth: width, angle: 0 }} /></g>
   if (['sink', 'wc', 'shower'].includes(kind) && item.angle === Math.PI) return <g transform={`translate(${x + width} ${z + depth}) rotate(180)`}><Furnishing item={{ ...item, x: 0, z: 0, angle: 0 }} /></g>
   return <g data-furniture={item.id} data-concealed-fittings={item.concealedFittings || undefined} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".018" fill={item.color ?? (kitchenModules(item).length ? '#ebede7' : ['fridge', 'kitchen-tall'].includes(item.id) ? '#cfdcd5' : kind === 'cabinet' || kind === 'counter' ? '#d3bb94' : kind === 'plant' ? '#93a88b' : '#faf9f5')}>
-    {kind === 'wc' ? <path d={`M.04 0 H${width-.04} Q${width} 0 ${width} .05 V${depth-width/2} a${width/2} ${width/2} 0 0 1 ${-width} 0 V.05 Q0 0 .04 0 Z`} /> : (kind === 'table' || kind === 'machine') && item.shape === 'round' ? <circle data-round-table={item.id} cx={width / 2} cy={depth / 2} r={width / 2} /> : <rect width={width} height={depth} rx={['sofa', 'bed', 'bath', 'chair'].includes(kind) ? .08 : .015} />}
+    {kind === 'wc' ? <path d={`M.04 0 H${width-.04} Q${width} 0 ${width} .05 V${depth-width/2} a${width/2} ${width/2} 0 0 1 ${-width} 0 V.05 Q0 0 .04 0 Z`} /> : (kind === 'table' || kind === 'machine') && item.shape === 'round' ? <circle data-round-table={item.id} cx={width / 2} cy={depth / 2} r={width / 2} /> : kind === 'table' && item.shape === 'oval' ? <ellipse cx={width / 2} cy={depth / 2} rx={width / 2} ry={depth / 2} /> : <rect width={width} height={depth} rx={['sofa', 'bed', 'bath', 'chair'].includes(kind) ? .08 : .015} />}
     {kind === 'chair' && (item.seatHeight ? <g data-barstool={item.id}><rect x=".055" y=".055" width={width - .11} height={depth - .11} rx=".06" fill="#c5b08b" /><path d={`M.06 ${depth / 2} H${width - .06}`} /></g> : <rect data-chair-back={item.id} x={item.angle && item.angle !== Math.PI && item.angle > 0 ? width - .065 : 0} y={item.angle === Math.PI ? depth - .065 : 0} width={item.angle && item.angle !== Math.PI ? .065 : width} height={item.angle && item.angle !== Math.PI ? depth : .065} fill="#b09a79" />)}
     {item.baseInset && <rect data-legroom={item.id} x={item.baseInset.west} y="0" width={width - item.baseInset.west} height={depth - item.baseInset.south} fill="none" strokeDasharray=".05 .025" />}
     {item.niche && <rect data-cabinet-niche={item.id} x=".025" y=".025" width={width - .05} height={depth - .025} fill="#edf0e8" strokeDasharray=".04 .025" />}
     {kind === 'bed' && <><path d={`M .04 .5 H ${width - .04}`} /><rect x=".09" y=".1" width={width > 1.3 ? width / 2 - .16 : width - .18} height=".3" rx=".04" />{width > 1.3 && <rect x={width / 2 + .04} y=".1" width={width / 2 - .16} height=".3" rx=".04" />}<rect x=".05" y=".6" width={width - .1} height={depth - .68} fill="#d4dcd2" rx=".03" /></>}
-    {kind === 'sofa' && <><rect x=".09" y=".05" width={width - .18} height=".18" fill="#d0d7c9" /><path d={`M ${width / 3} .25 V ${depth - .08} M ${width * 2 / 3} .25 V ${depth - .08}`} /><rect x=".08" y=".32" width=".35" height=".35" rx=".05" fill="#b9c8b0" /></>}
+    {kind === 'sofa' && (item.sofaLayout ? <SofaSeats item={item} /> : <><rect x=".09" y=".05" width={width - .18} height=".18" fill="#d0d7c9" /><path d={`M ${width / 3} .25 V ${depth - .08} M ${width * 2 / 3} .25 V ${depth - .08}`} /><rect x=".08" y=".32" width=".35" height=".35" rx=".05" fill="#b9c8b0" /></>)}
     {(kind === 'sink' || kind === 'bath') && <><rect x={item.id === 'bath-vanity' ? (width - .72) / 2 : .07} y=".07" width={item.id === 'bath-vanity' ? .72 : width - .14} height={depth - .14} rx=".08" fill="#e0eeee" />{item.id !== 'kitchen-sink' && <circle cx={width * (kind === 'bath' ? .78 : .5)} cy={depth / 2} r=".024" fill="#aebbb8" />}</>}
     {kind === 'wc' && <ellipse cx={width / 2} cy={depth * .6} rx={width * .32} ry={depth * .27} fill="#f1f3ef" />}
     {kind === 'shower' && <rect x={width * .135} y=".08" width={width * .73} height=".04" rx=".012" fill="#b9cccc" />}

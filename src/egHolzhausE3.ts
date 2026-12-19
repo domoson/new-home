@@ -8,6 +8,7 @@ import { standardDoor } from './model'
 import { kitchenFurniture } from './kitchenLayout'
 import { utilityEquipment } from './utilityPlan'
 import { tylkoShelf } from './tylkoShelf'
+import { familySofaD } from './livingSofaLayout'
 import { frenchBalconyHeight } from './windowLayout'
 
 const box = (xmin: number, zmin: number, xmax: number, zmax: number): Rect => ({
@@ -458,11 +459,9 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       ...[7.42, 7.975, 8.53].map((zPos, index) =>
         itemFromBounds(`dining-chair-e-${index}`, 'chair', 6.09, zPos, 6.52, zPos + .43, .8, { angle: Math.PI / 2 }),
       ),
-      // Tylko an der Kommunwand. Der gespiegelte Sofaschenkel hält die Regalfront frei.
+      // Tylko bleibt unverändert. Die offene Recamiere sitzt zur Essplatzseite.
       { ...tylkoShelf },
-      itemFromBounds('sofa', 'sofa', .481, 6.361, 3.222, 7.25, .8),
-      itemFromBounds('sofa-east-wing', 'sofa', 2.36, 7.25, 3.222, 8.551, .8, { angle: Math.PI / 2, openArm: 'left' }),
-      itemFromBounds('coffee', 'table', 1.65, 7.57, 2.32, 8.24, .38, { shape: 'round' }),
+      ...familySofaD.map(item => ({ ...item })),
       // TV-Bank bleibt vollständig vor der geschlossenen Südwand, nicht vor dem Festfeld.
       { id: 'tv-lowboard', kind: 'cabinet', cabinetModel: 'tesoro-6-oak', x: tesoroCenterX - tesoroSize.width / 2,
         z: 10.229 - tesoroSize.depth, ...tesoroSize, front: 'north' },
