@@ -1,3 +1,4 @@
+import { coffeeDetails } from './coffeeStation'
 import { isTesoroLowboard, tesoroDescription, tesoroLabel } from './tesoroLowboard'
 import { isSamsungFrame, samsungFrameDescription, samsungFrameLabel } from './samsungFrame'
 import { tylkoId, tylkoSize } from './tylkoShelf'
@@ -35,6 +36,13 @@ function Furnishing({ item }: { item: Furniture }) {
       {!compact && <text x={width / 2} y={depth / 2 + .035} textAnchor="middle" fill="#43594d" fontSize=".13">{tag}</text>}
     </g>
   }
+  const coffee = coffeeDetails(item.id)
+  if (coffee) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#5d6668" strokeWidth=".011">
+    <title>{coffee.label} · {coffee.details}</title>
+    <rect width={width} height={depth} rx=".009" strokeDasharray={item.id === 'string-pocket-coffee' ? '.036 .022' : undefined} fill={item.id === 'string-pocket-coffee' ? '#526675' : item.kind === 'cabinet' ? '#b6beba' : item.kind === 'espresso' ? '#e2e4e6' : '#30353a'} />
+    {item.kind === 'cabinet' && <path d={`M${width - .027} .02 V${depth - .02} M${width - .027} .42 H${width}`} fill="none" />}
+    {item.kind === 'espresso' && <path d={`M${width - .04} ${depth / 2} h.09`} strokeWidth=".023" />}
+  </g>
   if (isTesoroLowboard(item)) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#876948" strokeWidth=".013">
     <title>{tesoroLabel} · {tesoroDescription}</title>
     <rect width={width} height={depth} rx=".015" fill="#c6a677" />

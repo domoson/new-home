@@ -1,3 +1,4 @@
+import { buildCoffeeFurniture, coffeeDetails } from './coffeeStation'
 import { buildTesoroLowboard, isTesoroLowboard } from './tesoroLowboard'
 import { buildSamsungFrame, isSamsungFrame } from './samsungFrame'
 import { buildTylkoShelf, tylkoId } from './tylkoShelf'
@@ -181,7 +182,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       return mesh
     }
     if (!['plant', 'tv', 'shower'].includes(kind)) for (const part of furnitureVolumes(item)) colliders.push({ position: new THREE.Vector3(part.x + part.width / 2, elevation + part.bottom + part.height / 2, part.z + part.depth / 2), size: new THREE.Vector3(part.width, part.height, part.depth), rotation: new THREE.Quaternion() })
-    if (kind === 'mirror') {
+    if (coffeeDetails(item.id)) {
+      group.add(buildCoffeeFurniture(item, elevation, materials))
+    } else if (kind === 'mirror') {
       const profile = (inset: number) => {
         const radius = depth / 2 - inset, end = (height - depth) / 2
         const shape = new THREE.Shape()
