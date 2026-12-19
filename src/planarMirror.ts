@@ -3,11 +3,18 @@ import * as THREE from 'three'
 // Planar mirrors after three's Reflector, with three changes for interiors:
 // the reflection is rendered only for the mirror's screen rectangle at native
 // resolution (MSAA), mirrors hidden behind walls or closed doors are skipped,
-// and all mirrors of a scene share one render target because each one is drawn
-// immediately after its own reflection pass.
+// and desktop mirrors share a render target. Phones instead reuse small
+// per-mirror textures between staggered render passes.
 
 export type MirrorSet = { create: (geometry: THREE.BufferGeometry) => THREE.Mesh; dispose: () => void }
-type Options = { range?: number; maxSize?: number; samples?: number; tint?: THREE.ColorRepresentation }
+type Options = { range?: number; maxSize?: number; samples?: number; tint?: THREE.ColorRepresentation; mobile?: boolean; now?: () => number }
+export const mobileMirrorQuality = { range: 8, maxSize: 384, samples: 0, scale: .45, refreshMs: 84, passSpacingMs: 34 } as const
+
+const isMobileMirrorDevice = () => typeof window !== 'undefined' && (
+  window.matchMedia?.('(pointer: coarse)').matches ||
+  /Android|iPhone|iPad|iPod/i.test(window.navigator.userAgent) ||
+  (window.navigator.maxTouchPoints > 1 && window.matchMedia?.('(hover: none)').matches)
+)
 
 const vertexShader = /* glsl */`
   uniform mat4 textureMatrix;
@@ -42,8 +49,15 @@ const drawingBuffer = new THREE.Vector2(), raycaster = new THREE.Raycaster(), hi
 
 const shown = (object: THREE.Object3D | null) => { for (; object; object = object.parent) if (!object.visible) return false; return true }
 
-export function createMirrorSet({ range = 12, maxSize = 2048, samples = 4, tint = '#f2f6f3' }: Options = {}): MirrorSet {
-  const target = new THREE.WebGLRenderTarget(1, 1, { samples, type: THREE.HalfFloatType })
+export function createMirrorSet({ mobile = isMobileMirrorDevice(), range = mobile ? mobileMirrorQuality.range : 12, maxSize = mobile ? mobileMirrorQuality.maxSize : 2048, samples = mobile ? mobileMirrorQuality.samples : 4, tint = '#f2f6f3', now = () => performance.now() }: Options = {}): MirrorSet {
+  const targets: THREE.WebGLRenderTarget[] = []
+  const makeTarget = () => {
+    const target = new THREE.WebGLRenderTarget(1, 1, { samples, type: THREE.HalfFloatType })
+    targets.push(target)
+    return target
+  }
+  const desktopTarget = mobile ? undefined : makeTarget()
+  let nextMobilePass = 0
   const camera = new THREE.PerspectiveCamera(), materials: THREE.ShaderMaterial[] = []
   const occluders = new WeakMap<THREE.Object3D, THREE.Mesh[]>()
   const fit = (current: number, needed: number) => needed > current || needed < current * .5 ? Math.min(maxSize, Math.ceil(needed * 1.15 / 64) * 64) : current
@@ -66,6 +80,13 @@ export function createMirrorSet({ range = 12, maxSize = 2048, samples = 4, tint 
     })
     materials.push(material)
     const mesh = new THREE.Mesh(geometry, material), uniforms = material.uniforms
+    let mobileTarget: THREE.WebGLRenderTarget | undefined, cached = false, nextRefresh = 0
+    const useCache = () => {
+      if (cached && mobileTarget) {
+        uniforms.live.value = 1
+        uniforms.tDiffuse.value = mobileTarget.texture
+      }
+    }
     geometry.computeBoundingBox()
     const { min, max } = geometry.boundingBox!
     const corners = [[min.x, min.y], [max.x, min.y], [max.x, max.y], [min.x, max.y]].map(([x, y]) => new THREE.Vector3(x, y, 0))
@@ -77,9 +98,15 @@ export function createMirrorSet({ range = 12, maxSize = 2048, samples = 4, tint 
       mirrorPosition.setFromMatrixPosition(mesh.matrixWorld); cameraPosition.setFromMatrixPosition(active.matrixWorld)
       normal.set(0, 0, 1).transformDirection(mesh.matrixWorld)
       view.subVectors(mirrorPosition, cameraPosition)
-      if (view.dot(normal) > 0 || view.length() > range) return
+      if (view.dot(normal) > 0 || view.lengthSq() > range * range) { cached = false; nextRefresh = 0; return }
+      const time = mobile ? now() : 0
+      if (mobile && (time < nextRefresh || time < nextMobilePass)) { useCache(); return }
       const list = blockers(scene)
-      if (!probes.some(probe => sightline(cameraPosition, point.copy(probe).applyMatrix4(mesh.matrixWorld), list))) return
+      if (!probes.some(probe => sightline(cameraPosition, point.copy(probe).applyMatrix4(mesh.matrixWorld), list))) {
+        cached = false
+        if (mobile) nextRefresh = time + mobileMirrorQuality.passSpacingMs
+        return
+      }
 
       view.reflect(normal).negate().add(mirrorPosition)
       rotation.extractRotation(active.matrixWorld)
@@ -104,8 +131,9 @@ export function createMirrorSet({ range = 12, maxSize = 2048, samples = 4, tint 
       y0 = Math.max(-1, y0 - 4 / drawingBuffer.y); y1 = Math.min(1, y1 + 4 / drawingBuffer.y)
       if (x1 <= x0 || y1 <= y0) return
       let width = (x1 - x0) / 2 * drawingBuffer.x, height = (y1 - y0) / 2 * drawingBuffer.y
-      const scale = Math.min(1, maxSize / Math.max(width, height))
+      const scale = Math.min(mobile ? mobileMirrorQuality.scale : 1, maxSize / Math.max(width, height))
       width = Math.max(1, Math.ceil(width * scale)); height = Math.max(1, Math.ceil(height * scale))
+      const target = desktopTarget ?? (mobileTarget ??= makeTarget())
       const targetWidth = fit(target.width, width), targetHeight = fit(target.height, height)
       if (targetWidth !== target.width || targetHeight !== target.height) target.setSize(targetWidth, targetHeight)
       target.viewport.set(0, 0, width, height); target.scissor.set(0, 0, width, height); target.scissorTest = true
@@ -139,9 +167,14 @@ export function createMirrorSet({ range = 12, maxSize = 2048, samples = 4, tint 
         renderer.xr.enabled = xr; renderer.shadowMap.autoUpdate = shadows
         mesh.visible = true; reflecting = false
       }
+      if (mobile) {
+        cached = true
+        nextRefresh = time + mobileMirrorQuality.refreshMs
+        nextMobilePass = time + mobileMirrorQuality.passSpacingMs
+      }
       uniforms.live.value = 1; uniforms.tDiffuse.value = target.texture
     }
     return mesh
   }
-  return { create, dispose() { target.dispose(); for (const material of materials) material.dispose() } }
+  return { create, dispose() { for (const target of targets) target.dispose(); for (const material of materials) material.dispose() } }
 }
