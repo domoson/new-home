@@ -1,11 +1,32 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Box3, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { initialSettings } from './context'
-import { ceilingBeams, createInteriorCeiling, exposedBeam, exposedMountRise, timberCeilingLevels } from './interiorCeiling'
-import { elevations, floorSlabs, house, slabThickness } from './model'
+import { ceilingBeams, createInteriorCeiling, exposedBeam, exposedMountRise, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
+import { area, elevations, floorSlabs, house, houseEnvelope, slabThickness, stairOpeningPartsFor } from './model'
 import { emptyDesignLibrary, parseDesignLibrary, readSceneSettings, savedSnapshot, startupScene } from './sceneDesigns'
 
 describe('exposed timber ceiling', () => {
+  it('covers the stairwell reveals on the slab side only, including both DG returns', () => {
+    const covers = (parts: ReturnType<typeof stairOpeningPartsFor>, x: number, z: number) =>
+      parts.some(part => x > part.x && x < part.x + part.width && z > part.z && z < part.z + part.depth)
+    for (const [upper, north, south] of [['OG', 2.274, 2.274], ['DG', 2.534, 2.499]] as const) {
+      const returns = stairCeilingReturns(upper), slabs = floorSlabs(upper), opening = stairOpeningPartsFor(upper)
+      const envelope = houseEnvelope(upper)
+      expect(area(slabs) + area(opening)).toBeCloseTo(envelope.width * envelope.depth, 6)
+      for (const [edge, z] of [[north, 4.35], [south, 5.55]]) {
+        expect(covers(returns, edge + .005, z)).toBe(true)
+        expect(covers(returns, edge - .005, z)).toBe(false)
+      }
+      expect(covers(returns, 1.342, 4.97)).toBe(false)
+      expect(covers(returns, 1.352, 4.97)).toBe(true)
+      expect(covers(returns, 3.8, 3.866)).toBe(false)
+      for (const part of returns) {
+        expect(covers(slabs, part.x + part.width / 2, part.z + part.depth / 2)).toBe(true)
+        expect(covers(opening, part.x + part.width / 2, part.z + part.depth / 2)).toBe(false)
+      }
+    }
+  })
+
   it('reveals EG / OG joists above the old ceiling without bridging stair openings', () => {
     expect(ceilingBeams('DG')).toEqual([])
     expect(ceilingBeams('KG')).toEqual([])

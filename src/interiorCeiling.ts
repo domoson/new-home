@@ -39,6 +39,32 @@ export function ceilingPerimeter(slab: Rect) {
   ].flatMap(edge => clipCeilingRect(edge, slab))
 }
 
+// Close the vertical slab reveal at the actual stairwell edge. The upper
+// floor is tiled with rectangular solids, so shared edges must not get a trim.
+// Each return is entirely on the slab side of the opening.
+export function stairCeilingReturns(upper: 'OG' | 'DG'): Rect[] {
+  const slabs = floorSlabs(upper)
+  const snap = (n: number) => Math.round(n * 1e6) / 1e6
+  const cuts = (axis: 'x' | 'z', size: 'width' | 'depth') =>
+    [...new Set(slabs.flatMap(slab => [snap(slab[axis]), snap(slab[axis] + slab[size])]))].sort((a, b) => a - b)
+  const xs = cuts('x', 'width'), zs = cuts('z', 'depth')
+  const inside = (x: number, z: number) => slabs.some(slab =>
+    x > slab.x && x < slab.x + slab.width && z > slab.z && z < slab.z + slab.depth)
+  const thickness = .012, epsilon = .00001
+  const returns: Rect[] = []
+  for (const x of xs.slice(1, -1)) for (let i = 1; i < zs.length; i++) {
+    const start = zs[i - 1], end = zs[i], mid = (start + end) / 2
+    const left = inside(x - epsilon, mid), right = inside(x + epsilon, mid)
+    if (left !== right) returns.push(rect(left ? x - thickness : x, start, thickness, end - start))
+  }
+  for (const z of zs.slice(1, -1)) for (let i = 1; i < xs.length; i++) {
+    const start = xs[i - 1], end = xs[i], mid = (start + end) / 2
+    const north = inside(mid, z - epsilon), south = inside(mid, z + epsilon)
+    if (north !== south) returns.push(rect(start, north ? z - thickness : z, end - start, thickness))
+  }
+  return returns
+}
+
 // Beams occupy the original floor assembly, above the removable lining.
 // Clip every row to the upper floor so nothing crosses the stair opening.
 export function ceilingBeams(floor: FloorId): CeilingBeam[] {

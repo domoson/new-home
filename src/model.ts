@@ -86,11 +86,16 @@ export function furnitureVolumes(item: Furniture): (Rect & { bottom: number; hei
   return [{ ...rect(x, z, width, depth), bottom: 0, height }]
 }
 export const stairRecess = rect(1.347, 4.861, 2.534 - 1.347, 5.076 - 4.861)
-export const stairOpeningParts = [
-  rect(.347, 3.861, 1, 2.214),
-  rect(1.347, 3.861, .927, 1),
-  rect(1.347, 5.076, .927, .999),
-]
+export function stairOpeningPartsFor(id: FloorId): Rect[] {
+  const northEnd = id === 'DG' ? 2.534 : 2.274
+  const southEnd = id === 'DG' ? 2.499 : 2.274
+  return [
+    rect(.347, 3.861, 1, 2.214),
+    rect(1.347, 3.861, northEnd - 1.347, 1),
+    rect(1.347, 5.076, southEnd - 1.347, .999),
+  ]
+}
+export const stairOpeningParts = stairOpeningPartsFor('OG')
 export const basementWindow = { width: 1, height: .75, sill: 1.68 }
 export const lightWellSize = { width: 1.13, depth: .685 }
 export const lightWells: Rect[] = []
@@ -222,8 +227,9 @@ export function floorSlabs(id: FloorId): Rect[] {
   if (id === 'KG') return [basementEnvelope()]
   const envelope = houseEnvelope(id)
   if (id === 'EG') return [envelope]
-  const northCutEnd = id === 'DG' ? 2.534 : 2.274
-  const southCutEnd = id === 'DG' ? 2.499 : 2.274
+  const [, north, south] = stairOpeningPartsFor(id)
+  const northCutEnd = north.x + north.width
+  const southCutEnd = south.x + south.width
   return [
     rect(envelope.x, envelope.z, envelope.width, 3.861 - envelope.z),
     rect(envelope.x, 3.861, .347 - envelope.x, 6.075 - 3.861),

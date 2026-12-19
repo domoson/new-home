@@ -8,7 +8,7 @@ import { useState } from 'react'
 import type { PointerEvent } from 'react'
 import { Ruler, Trash2, X } from 'lucide-react'
 import type { Floor, Furniture, Wall } from './model'
-import { atticLivingArea, basement, basementEnvelope, construction, entryCanopy, house, houseEnvelope, format, heightLine, lightWellBars, lightWells, roofWindows, roomArea, stairFor, stairInnerWall, stairOpeningParts, stairSolids, storeyRise } from './model'
+import { atticLivingArea, basement, basementEnvelope, construction, entryCanopy, house, houseEnvelope, format, heightLine, lightWellBars, lightWells, roofWindows, roomArea, stairFor, stairInnerWall, stairOpeningPartsFor, stairSolids, storeyRise } from './model'
 import { stairWalkingLine } from './winderStair'
 import { contains, distance, metres, planObjects, snapPoint } from './measure'
 import type { Measurable, PlanPoint } from './measure'
@@ -171,8 +171,10 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
   const labels: Record<string, [number, number]> = Object.fromEntries(floor.rooms.map(room => [room.id, room.spawn]))
   const viewWidth = (dimensions ? 12.2 : 10.2) / zoom, viewHeight = (house.depth + (dimensions ? 7.4 : 2.6)) / zoom
   const core = stairFor()
-  const walkingLine = stairWalkingLine(storeyRise(floor.id), floor.id)
-  const beyondPlanCut = (height: number) => floor.id === 'DG' ? height < storeyRise(floor.id) / 2 : height > storeyRise(floor.id) / 2
+  const flight = floor.id === 'DG' ? 'OG' : floor.id
+  const flightRise = storeyRise(flight)
+  const walkingLine = stairWalkingLine(flightRise, flight)
+  const beyondPlanCut = (height: number) => floor.id !== 'DG' && height > flightRise / 2
   const arrowEnd = walkingLine.at(-1)!, arrowBefore = walkingLine.at(-2)!
   const arrowAngle = Math.atan2(arrowEnd[2] - arrowBefore[2], arrowEnd[0] - arrowBefore[0]) * 180 / Math.PI
   return <><div className="measure-tools"><button className={`icon-button ${measuring ? 'on' : ''}`} aria-label="Maßband" title="Maßband: zwei Punkte setzen; Shift für waagerecht/senkrecht" aria-pressed={measuring} onClick={() => { setMeasuring(!measuring); setOrigin(null); setHover(null) }}><Ruler size={19} /></button><button className="icon-button" aria-label="Messungen löschen" title="Messungen löschen" disabled={!lines.length && !origin} onClick={() => { setLines([]); setOrigin(null) }}><Trash2 size={18} /></button>{origin && <button className="icon-button" aria-label="Messung abbrechen" title="Messung abbrechen (Escape)" onClick={() => setOrigin(null)}><X size={18} /></button>}</div><svg xmlns="http://www.w3.org/2000/svg" className="floor-plan" role="img" tabIndex={0} aria-label={`Grundriss ${floor.name}`} viewBox={`${viewCenter.x - viewWidth / 2 - pan.x} ${viewCenter.y - viewHeight / 2 - pan.y} ${viewWidth} ${viewHeight}`} onPointerDown={event => {
@@ -195,12 +197,15 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {floor.id === 'DG' && floor.walls.filter(wall => wall.id.startsWith('knee-')).map(wall => { const start = wall.id === 'knee-north' ? house.north : wall.z + wall.depth; const end = wall.id === 'knee-north' ? wall.z : house.south; return <rect key={wall.id} data-closed-eaves="true" x={wall.x} y={start} width={wall.width} height={end - start} fill="url(#closed-eaves)" pointerEvents="none" /> })}
     {floor.rooms.map(room => <g key={room.id} onClick={() => onSelect(room.id)} style={{ cursor: 'pointer' }}>{room.parts.map((part, index) => part.footprint ? <polygon key={index} points={part.footprint.map(point => point.join(',')).join(' ')} fill={room.color} opacity={selected === room.id ? 1 : .65} /> : <rect key={index} x={part.x} y={part.z} width={part.width} height={part.depth} fill={room.color} opacity={selected === room.id ? 1 : .65} />)}</g>)}
     {floor.rooms.flatMap(room => (room.tileParts ?? []).map((part, index) => <rect key={`${room.id}-${index}`} data-entry-tiles="true" x={part.x} y={part.z} width={part.width} height={part.depth} fill="#e7e4d9" fillOpacity=".65" stroke="#bab8ac" strokeWidth=".012" pointerEvents="none" />))}
-    <g data-stair="half-turn-winder">
-      {stairOpeningParts.map((part, index) => <rect key={index} x={part.x} y={part.z} width={part.width} height={part.depth} fill="#f4f0e8" />)}
-      {stairSolids(storeyRise(floor.id), floor.id).map(solid => { const hidden = beyondPlanCut(solid.bottom + solid.height); return <polygon key={solid.id} data-step={solid.id} data-hidden-step={hidden} points={solid.footprint!.map(point => point.join(',')).join(' ')} fill={hidden ? 'none' : '#e6d1af'} stroke="#aa9473" strokeWidth=".016" strokeDasharray={hidden ? '.09 .06' : undefined} opacity={hidden ? .4 : 1} /> })}
+    <g data-stair="half-turn-winder" data-stair-source={flight}>
+      {stairOpeningPartsFor(floor.id).map((part, index) => <rect key={index} data-stair-opening={index} x={part.x} y={part.z} width={part.width} height={part.depth} fill="#f4f0e8" />)}
+      {stairSolids(flightRise, flight).map(solid => {
+        const hidden = beyondPlanCut(solid.bottom + solid.height)
+        return <polygon key={solid.id} data-step={solid.id} data-hidden-step={hidden} points={solid.footprint!.map(point => point.join(',')).join(' ')} fill={hidden ? 'none' : '#e6d1af'} stroke="#aa9473" strokeWidth=".016" strokeDasharray={hidden ? '.09 .06' : undefined} opacity={hidden ? .4 : 1} />
+      })}
       {walkingLine.slice(1).map((point, index) => { const previous = walkingLine[index], hidden = beyondPlanCut((previous[1] + point[1]) / 2); return <line key={index} data-stair-direction={hidden ? 'hidden' : 'visible'} x1={previous[0]} y1={previous[2]} x2={point[0]} y2={point[2]} stroke="#746e61" strokeWidth=".025" strokeDasharray={hidden ? '.09 .06' : undefined} opacity={hidden ? .45 : 1} /> })}
       <circle data-stair-start="true" cx={walkingLine[0][0]} cy={walkingLine[0][2]} r=".065" fill="none" stroke="#746e61" strokeWidth=".025" />
-      <path d="M-.18 -.1 L0 0 L-.18 .1" transform={`translate(${arrowEnd[0]} ${arrowEnd[2]}) rotate(${arrowAngle})`} fill="none" stroke="#746e61" strokeWidth=".025" opacity=".45" />
+      <path d="M-.18 -.1 L0 0 L-.18 .1" transform={`translate(${arrowEnd[0]} ${arrowEnd[2]}) rotate(${arrowAngle})`} fill="none" stroke="#746e61" strokeWidth=".025" opacity={beyondPlanCut(arrowEnd[1]) ? .45 : 1} />
       {stairInnerWall(storeyRise(floor.id)).map(wall => <rect key={wall.id} data-stair-center-wall="true" x={wall.x} y={wall.z} width={wall.width} height={wall.depth} fill="#647064" />)}
       <text x={core.x + 1.35} y={core.end - .22} textAnchor="middle" fontSize=".12" fill="#655f51">{floor.id === 'DG' ? '↑ von OG' : '↑ ' + (floor.id === 'EG' ? 'OG (16 STG)' : 'DG (16 STG)')}</text>
     </g>
@@ -219,6 +224,12 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
         const reverse = panel.hinge === 'end'
         const hinge = panel.start + (reverse ? panel.width : 0)
         return <g key={panel.column} data-terrace-swing="true" transform={`translate(${hinge} ${wall.depth / 2}) scale(${reverse ? -1 : 1} 1)`} fill="none" stroke="#739d9e"><path d={`M0 0 V${-panel.width}`} strokeWidth=".018" /><path d={`M0 ${-panel.width} A${panel.width} ${panel.width} 0 0 1 ${panel.width} 0`} strokeWidth=".012" strokeDasharray=".04 .025" /></g>
+      })}{dimensions && opening.id !== 'e06-terrace' && !opening.cornerGlazing && ['north', 'south', 'west', 'east'].includes(wall.id) && windowPanels(opening).filter(panel => !panel.fixed && panel.width > .04).map(panel => {
+        const reverse = panel.hinge === 'end'
+        const hinge = panel.start + (reverse ? panel.width : 0)
+        const center = wall.axis === 'z' ? -wall.width / 2 : wall.depth / 2
+        const inward = wall.axis === 'z' ? outwardSign(wall.id) : -outwardSign(wall.id)
+        return <g key={panel.column} data-window-swing={opening.id} transform={`translate(${hinge} ${center}) scale(${reverse ? -1 : 1} ${-inward})`} stroke="#739d9e" fill="none" pointerEvents="none"><path d={`M0 0 V${-panel.width}`} strokeWidth=".015" /><path d={`M0 ${-panel.width} A${panel.width} ${panel.width} 0 0 1 ${panel.width} 0`} strokeWidth=".012" strokeDasharray=".04 .025" /></g>
       })}{!!frenchBalconyTop(opening) && (() => {
         const { offset, profile, profileDepth, inset } = frenchBalconyDetail
         const line = (wall.axis === 'z' ? -wall.width / 2 : wall.depth / 2) + (wall.axis === 'z' ? -1 : 1) * outwardSign(wall.id) * offset

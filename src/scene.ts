@@ -18,7 +18,7 @@ import { createUtilityMesh } from './utilityMeshes'
 import { heatingServiceDetails, utilityAccessory } from './utilityAccessories'
 import { createPartyRoom } from './partyRoom'
 import { createRoomLighting } from './lighting'
-import { ceilingPerimeter, clipCeilingRect, createInteriorCeiling, timberCeilingLevels } from './interiorCeiling'
+import { ceilingPerimeter, clipCeilingRect, createInteriorCeiling, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting } from './indirectLighting'
 import { stairPrism } from './winderStair'
@@ -578,6 +578,14 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             lining.name = `${id}-plaster-infill`; lining.userData.mirrorOccluder = true
           }
         }
+      }
+    }
+    if (interiorCeiling && (id === 'OG' || id === 'DG')) {
+      const levels = timberCeilingLevels(id === 'OG' ? 'EG' : 'OG')!
+      for (const edge of stairCeilingReturns(id)) {
+        const reveal = addBox(edge, levels.beamBottom, levels.bay - levels.beamBottom, plaster, false)
+        reveal.name = `${id}-stair-ceiling-reveal`
+        reveal.userData.mirrorOccluder = true
       }
     }
     if (surfaces && id !== 'KG') {
