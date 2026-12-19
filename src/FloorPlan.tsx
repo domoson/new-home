@@ -1,3 +1,4 @@
+import { tylkoId, tylkoSize } from './tylkoShelf'
 import { useState } from 'react'
 import type { PointerEvent } from 'react'
 import { Ruler, Trash2, X } from 'lucide-react'
@@ -32,6 +33,12 @@ function Furnishing({ item }: { item: Furniture }) {
       {!compact && <text x={width / 2} y={depth / 2 + .035} textAnchor="middle" fill="#43594d" fontSize=".13">{tag}</text>}
     </g>
   }
+  if (item.id === tylkoId) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".015">
+    <title>Tylko-Regal · {tylkoSize.width * 100} × {tylkoSize.height * 100} × {tylkoSize.depth * 100} cm (B × H × T)</title>
+    <rect width={width} height={depth} rx=".01" fill="#f3f0e7" />
+    {[1, 2, 3].map(col => <path key={col} d={`M0 ${depth * col / 4} H${width}`} />)}
+    <path d={`M${width - .025} .025 V${depth - .025}`} stroke="#b09a79" strokeWidth=".023" />
+  </g>
   if (kind === 'mirror') return <g data-furniture={item.id}><title>Ganzkörperspiegel</title><rect x={x} y={z} width={width} height={depth} rx=".008" fill="#c6d9d8" stroke="#766452" strokeWidth=".012" /></g>
   if (item.id === 'entry-shoe-bench') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".015"><rect width={width} height={depth} fill="#d3bb94" /><rect x=".016" y=".012" width={width - .032} height={depth - .052} rx=".035" fill="#cec4b4" /></g>
   if (item.id === 'entry-hook-panel') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#68766e" strokeWidth=".015"><rect y={depth - .03} width={width} height=".03" fill="#d3bb94" />{Array.from({ length: 5 }, (_, i) => <path key={i} d={`M${(i + .5) * width / 5} ${depth - .03} V.01 h.018`} fill="none" />)}</g>

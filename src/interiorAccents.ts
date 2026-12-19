@@ -6,8 +6,7 @@ import type { FloorId, Furniture } from './model'
 
 const prints: Partial<Record<FloorId, { id: string; side: 'east' | 'west'; south: number; height: number; w: number; h: number; warm?: boolean }[]>> = {
   EG: [
-    { id: 'Wohnen-Abendlicht', side: 'west', south: 7.30, height: 1.53, w: .46, h: .60, warm: true },
-    { id: 'Wohnen-Huegel', side: 'west', south: 7.86, height: 1.53, w: .46, h: .60 },
+    { id: 'Wohnen-Abendlicht', side: 'west', south: 6.95, height: 1.53, w: .60, h: .66, warm: true },
   ],
   OG: [{ id: 'Schlafen-Abendlicht', side: 'west', south: 8.18, height: 1.52, w: .92, h: .57, warm: true }],
   DG: [
@@ -63,9 +62,9 @@ export function interiorAccents(weave: THREE.Texture, registry: THREE.Material[]
     loungeRug() {
       const group = new THREE.Group()
       group.name = 'EG-Wollteppich-Wohnbereich'
-      group.position.set(1.735, .0056, 8.00)
-      const binding = mesh(new RoundedBoxGeometry(2.56, .010, 2.38, 2, .0045), border, 'Teppich · eingefasster Rand')
-      const field = mesh(new RoundedBoxGeometry(2.51, .004, 2.33, 2, .0019), rug, 'Teppich · Wollstruktur')
+      group.position.set(2.08, .0056, 8.00)
+      const binding = mesh(new RoundedBoxGeometry(2.46, .010, 2.38, 2, .0045), border, 'Teppich · eingefasster Rand')
+      const field = mesh(new RoundedBoxGeometry(2.41, .004, 2.33, 2, .0019), rug, 'Teppich · Wollstruktur')
       field.position.y = .0052
       group.add(binding, field)
       return group

@@ -1,3 +1,4 @@
+import { buildTylkoShelf, tylkoId } from './tylkoShelf'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { createMirrorSet } from './planarMirror'
@@ -236,6 +237,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       group.add(livingFurniture(item, elevation, furnitureFinishes, item.color ? mat(item.color) : timber))
     } else if (kind === 'chaise') {
       surface(.1, .2, timber, true); surface(.3, .18, linen, true)
+    } else if (item.id === tylkoId) {
+      group.add(buildTylkoShelf(item, elevation, materials))
     } else if (kind === 'bookcase') {
       const white = mat(item.color ?? '#fafafa')
       const alongX = width > depth, length = Math.max(width, depth), shelfDepth = Math.min(width, depth)

@@ -2,6 +2,7 @@ import type { Floor, FloorId, Furniture, Opening, Rect, Room, Wall } from './mod
 import { standardDoor } from './model'
 import { kitchenFurniture } from './kitchenLayout'
 import { utilityEquipment } from './utilityPlan'
+import { tylkoShelf } from './tylkoShelf'
 import { frenchBalconyHeight } from './windowLayout'
 
 const box = (xmin: number, zmin: number, xmax: number, zmax: number): Rect => ({
@@ -434,13 +435,14 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       ...[7.42, 7.975, 8.53].map((zPos, index) =>
         itemFromBounds(`dining-chair-e-${index}`, 'chair', 6.09, zPos, 6.52, zPos + .43, .8, { angle: Math.PI / 2 }),
       ),
-      // L-Sofa als 2 überlappende/anschließende Module (Rücken Nord, Schenkel West, Blick Süd)
-      itemFromBounds('sofa', 'sofa', .418, 6.361, 3.159, 7.25, .8),
-      itemFromBounds('sofa-west-wing', 'sofa', .418, 7.25, 1.28, 8.551, .8, { angle: -Math.PI / 2, openArm: 'right' }),
-      itemFromBounds('coffee', 'table', 1.508, 7.451, 2.508, 7.95, .38),
-      // TV-Bank + TV kompakt an der Kommunwand (ca. 2,23 m ab Innenkante Westwand bis zum Festfeld)
-      itemFromBounds('tv-lowboard', 'cabinet', .42, 9.819, 2.22, 10.229, .52, { front: 'north' }),
-      itemFromBounds('tv', 'tv', .67, 10.12, 1.97, 10.2, 1.42, { angle: -Math.PI / 2 }),
+      // Tylko an der Kommunwand. Der gespiegelte Sofaschenkel hält die Regalfront frei.
+      { ...tylkoShelf },
+      itemFromBounds('sofa', 'sofa', .481, 6.361, 3.222, 7.25, .8),
+      itemFromBounds('sofa-east-wing', 'sofa', 2.36, 7.25, 3.222, 8.551, .8, { angle: Math.PI / 2, openArm: 'left' }),
+      itemFromBounds('coffee', 'table', 1.65, 7.57, 2.32, 8.24, .38, { shape: 'round' }),
+      // TV-Bank bleibt vollständig vor der geschlossenen Südwand, nicht vor dem Festfeld.
+      itemFromBounds('tv-lowboard', 'cabinet', .88, 9.819, 2.50, 10.229, .52, { front: 'north' }),
+      itemFromBounds('tv', 'tv', 1.04, 10.12, 2.34, 10.2, 1.42, { angle: -Math.PI / 2 }),
       // Pflanze Südost-Eck
       itemFromBounds('living-plant', 'plant', 6.05, 9.24, 6.79, 9.98, 1.35),
       // Gäste-WC Ausstattung
