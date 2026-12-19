@@ -30,7 +30,7 @@ test('E3.1: actual named casings, correct orientation and source status', () => 
 test('placement stays inside technical rooms and leaves doors and stairs free', () => {
   for (const id of ['EG','OG'] as const) {
     const floor = makeFloor(id)
-    const tech = floor.rooms.find(room => room.id === 'tech')!.parts[0]
+    const tech = floor.rooms.find(room => room.id === 'tech')!.parts
     const door = floor.walls.find(wall => wall.openings.some(opening => opening.id === 'tech'))!
     const opening = door.openings.find(entry => entry.id === 'tech')!
     const innerFace = door.x
@@ -38,13 +38,16 @@ test('placement stays inside technical rooms and leaves doors and stairs free', 
     const items = utilityEquipment(id)
     for (const actual of items) {
       expect(floor.furniture.some(device => device.id === actual.id)).toBe(true)
-      expect(actual.x).toBeGreaterThanOrEqual(tech.x)
-      expect(actual.z).toBeGreaterThanOrEqual(tech.z)
-      expect(actual.x + actual.width).toBeLessThan(tech.x + tech.width)
-      expect(actual.z + actual.depth).toBeLessThan(tech.z + tech.depth)
+      const covered = tech.reduce((sum, p) => sum + Math.max(0, Math.min(actual.x + actual.width, p.x + p.width) - Math.max(actual.x, p.x))
+        * Math.max(0, Math.min(actual.z + actual.depth, p.z + p.depth) - Math.max(actual.z, p.z)), 0)
+      expect(covered, actual.id).toBeCloseTo(actual.width * actual.depth, 6)
       expect((actual.bottom ?? 0) + actual.height).toBeLessThan(floor.height)
       expect(overlap(actual, conservativeDoorSquare), actual.id).toBe(false)
-      for (const other of items.filter(x => x.id !== actual.id)) expect(overlap(actual, other), actual.id).toBe(false)
+      for (const other of items.filter(x => x.id !== actual.id)) {
+        const a = actual.bottom ?? 0, b = other.bottom ?? 0
+        const shareHeight = Math.min(a + actual.height, b + other.height) > Math.max(a, b)
+        expect(shareHeight && overlap(actual, other), actual.id + '/' + other.id).toBe(false)
+      }
       if (id === 'EG') for (const step of stairSolids(storeyRise(id), id).filter(s => overlap(s, actual))) {
         expect((actual.bottom ?? 0) + actual.height, actual.id).toBeLessThan(step.bottom)
       }

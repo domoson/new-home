@@ -5,7 +5,7 @@ import type { Furniture } from './model'
 // Modeling references: Viessmann DB 6195458 (Vitocal), DB 6191575
 // (Vitocell), Vitoair CT Typ 300S MA and Miele WSA123 / TSC643WP.
 // Positions and connectors are a visual model, not installation drawings.
-const supported = new Set(['vitocal-indoor', 'vitocell-tank', 'kwl-unit', 'washer', 'dryer', 'vitocal-outdoor'])
+const supported = new Set(['vitocal-indoor', 'vitocell-tank', 'kwl-unit', 'washer', 'dryer', 'vitocal-outdoor', 'pv-reserva', 'pv-symo'])
 
 function palette(materials: THREE.Material[]) {
   const make = (name: string, color: string, metalness = 0, roughness = .48) => {
@@ -34,13 +34,15 @@ export function createUtilityMesh(item: Furniture, elevation: number, materials:
   if (!supported.has(item.id) || item.width <= 0 || item.depth <= 0 || item.height <= 0) return
   const p = palettes.get(materials) ?? palette(materials)
   palettes.set(materials, p)
-  const { id, height: h } = item, w = item.depth, d = item.width, f = d / 2
+  const { id, height: h } = item
+  const pv = id === 'pv-reserva' || id === 'pv-symo'
+  const w = pv ? item.width : item.depth, d = pv ? item.depth : item.width, f = d / 2
   const base = item.bottom ?? 0
   const root = new THREE.Group()
   root.name = id
   root.userData.furniture = id
-  root.position.set(item.x + d / 2, elevation + base, item.z + w / 2)
-  root.rotation.y = id === 'washer' || id === 'dryer' ? -Math.PI / 2 : Math.PI / 2
+  root.position.set(item.x + item.width / 2, elevation + base, item.z + item.depth / 2)
+  root.rotation.y = pv ? Math.PI : id === 'washer' || id === 'dryer' ? -Math.PI / 2 : Math.PI / 2
   const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, label: string) => {
     const m = new THREE.Mesh(geo, mat)
     m.position.set(x, y, z); m.name = `${id}-${label}`; m.userData.furniture = id
@@ -62,6 +64,28 @@ export function createUtilityMesh(item: Furniture, elevation: number, materials:
     // Abstract bars remain unobtrusive even close-up; no external logo asset.
     box(left, y, z, .045, .007, .001, color, 'badge')
     box(left + .031, y - .01, z, .024, .003, .001, p.seam, 'rating-line')
+  }
+
+  if (id === 'pv-reserva') {
+    box(0,.026,0,w,.052,d,p.graph,'base',.009)
+    for (let i=0;i<2;i++) {
+      box(0,.052+i*.251+.124,0,w,.248,d,p.enamel,'battery-module',.011)
+      box(0,.052+(i+1)*.251-.001,-.002,w-.014,.004,d-.013,p.seam,'module-seam')
+    }
+    const controller = h - .554
+    box(0,.554+controller/2,0,w,controller,d,p.enamel,'management-top',.013)
+    box(-w*.329,h-.076,f-.0016,.041,.013,.002,p.red,'brand-badge',.001)
+    for (const x of [.281,.295,.309]) box(x,h-.070,f-.0012,.004,.004,.002,p.blue,'status-led',.001)
+    return root
+  }
+  if (id === 'pv-symo') {
+    box(0,h/2,-.019,w,h,d-.038,p.graph,'case',.025)
+    box(0,h*.53,f-.028,w-.012,h*.925,.056,p.enamel,'cover',.020)
+    box(0,.045,f-.016,w-.045,.044,.032,p.graph,'connector-strip',.004)
+    for (let i=0;i<11;i++) box(.20+i*.0043,.30,.003,.0019,.31,.009,p.seam,'side-vent')
+    box(.196,.180,f-.0014,.029,.010,.002,p.red,'badge',.001)
+    box(.117,.091,f-.0014,.004,.005,.002,p.blue,'status-led',.001)
+    return root
   }
 
   if (id === 'washer' || id === 'dryer') {

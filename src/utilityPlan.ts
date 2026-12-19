@@ -1,6 +1,8 @@
 import type { FloorId, Furniture } from './model'
 
 export const utilitySources = {
+  pvBattery: 'https://www.fronius.com/de/solarenergie/solarloesungen/stromspeicher/reserva',
+  pvInverter: 'https://www.fronius.com/de/help-center/solar-energie/products/solarwechselrichter/gen24/symo-gen24-plus/fronius-symo-gen24-6-0-plus',
   vitocal: 'https://www.viessmann.de/content/dam/public-brands/master/products/heat-pump/vitocal-250-a/DB-6195458-vitocal-250-a.pdf',
   vitocell: 'https://www.viessmann.de/content/dam/public-brands/master/products/water-heater/vitocell-100-v-w/DB-6191575-vitocell-100-v.pdf/_jcr_content/renditions/original./DB-6191575-vitocell-100-v.pdf#page=5',
   vitoair: 'https://www.viessmann.de/de/produkte/luft/vitoair-ct.html',
@@ -16,6 +18,7 @@ const statusLabels = {
   quoted: 'Modell im Angebot',
   optional: 'Option im Angebot',
   refIncluded: 'Leistung im Angebot · Gerätegröße als Referenz',
+  pvExample: 'PV-Musterangebot · Modell und Montageort nicht freigegeben',
   example: 'Einrichtungsbeispiel · kein Gerät im Angebot',
 } as const
 
@@ -35,6 +38,12 @@ const equipment = {
       '18,4 cm Einbaulänge · H 35 cm', 'Pos. 23.3.1. Filter und Druckminderer. Einbautiefe im Modell angenähert; Zähler und Bügel sind davon getrennt.', utilitySources.bwt),
     device('expansion-vessel', 'Heizungs-Ausdehnungsgefäß · 35 l', 'MAG', 'refIncluded', [.365, 4.020, .376, .376, .466, 0],
       'Ø 37,6 cm · H 46,6 cm', 'Pos. 21.1.15. Referenz: stehendes Reflex N 35; konkretes Modell und Montageart im Angebot offen.', utilitySources.vessel),
+    // E3.1 shows both symbols under the stair. Positions are illustrative,
+    // not approved clearances; the separate PV sample is not base house scope.
+    device('pv-reserva', 'Fronius Reserva 6.3 · Stromspeicher', 'PV', 'pvExample', [1.108, 4.625, .780, .176, .860, 0],
+      '78 × 17,6 × 86 cm (B × T × H)', 'Zwei Module im PV-Musterangebot. Aufstellung unter der Treppe nur als Platzhalter; Zugänglichkeit, Untergrund, Randabstände und Alternativstandort prüfen.', utilitySources.pvBattery),
+    device('pv-symo', 'Fronius Symo GEN24 6.0 Plus · Wechselrichter', 'WR', 'pvExample', [1.450, 4.662, .529, .180, .595, 1.160],
+      '52,9 × 18 × 59,5 cm (B × T × H)', 'Wandmontage über dem Referenzspeicher nur schematisch; Luft- und Serviceabstände sind nicht nachgewiesen.', utilitySources.pvInverter),
     device('meter-cabinet', 'Zählerschrank · Haushalt, Wärmepumpe, Reserve', 'Z', 'refIncluded', [1.476, 2.114, .800, .205, 1.100, .840],
       '80 × 20,5 × 110 cm', 'Pos. 20.14.2–4. Hager univers Z dient nur als Größenbeispiel; Feldaufteilung und Montagehöhe nicht freigegeben.', utilitySources.cabinet),
   ],

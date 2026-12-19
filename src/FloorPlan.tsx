@@ -33,7 +33,7 @@ function Furnishing({ item }: { item: Furniture }) {
       <title>{equipment.title} · {deviceSize} · {equipmentStatus(equipment)}</title>
       {item.id === 'vitocell-tank' || item.id === 'expansion-vessel'
         ? <ellipse cx={width / 2} cy={depth / 2} rx={width / 2} ry={Math.min(width, depth) / 2} fill="#eef5f1" stroke="#647970" strokeWidth=".018" />
-        : <rect width={width} height={depth} rx={compact ? .012 : .026} fill={status === 'optional' ? '#e5eee8' : '#f6f7f4'} stroke="#647970" strokeWidth=".018" strokeDasharray={suspended ? '.04 .024' : undefined} />}
+        : <rect width={width} height={depth} rx={compact ? .012 : .026} fill={status === 'pvExample' ? '#e3eaf5' : status === 'optional' ? '#e5eee8' : '#f6f7f4'} stroke="#647970" strokeWidth=".018" strokeDasharray={suspended ? '.04 .024' : undefined} />}
       {!compact && <text x={width / 2} y={depth / 2 + .035} textAnchor="middle" fill="#43594d" fontSize=".13">{tag}</text>}
     </g>
   }

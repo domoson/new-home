@@ -357,6 +357,11 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
 
   if (id === 'EG') {
     const height = 2.6
+    // Local planning variant: only the coffee bay is recessed. Preserve the
+    // tech door, upper stair and the original upper wall above the new reveal.
+    const techInner = 2.399, techOuter = 2.554, recess = .20
+    const revealN = 3.665, revealS = 4.795, revealH = 2.30
+    const revealOpening: Opening = { id: 'coffee-recess', kind: 'passage', start: revealN - 2.112, width: revealS - revealN, sill: 0, height: revealH }
     const kitchenWall = wallFromBounds('eg_hall_kitchen', 3.653, 2.367, 6.85, 2.569, 'x')
     walls.push(
       wallFromBounds('eg_wc_e', 2.399, .347, 2.554, 1.897, 'z', [
@@ -365,7 +370,13 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       wallFromBounds('eg_wc_s', .348, 1.897, 2.554, 2.112, 'x'),
       wallFromBounds('eg_tech_e', 2.399, 2.112, 2.554, 4.861, 'z', [
         interiorDoor('tech', 2.112, 2.721, 3.606, { hinge: 'end', swing: 'reverse' }),
+        revealOpening,
       ]),
+      wallFromBounds('eg_coffee_niche_back', techInner - recess, revealN, techOuter - recess, revealS, 'z', [], revealH),
+      wallFromBounds('eg_coffee_niche_n', techInner - recess, 3.606, techInner, revealN, 'x'),
+      wallFromBounds('eg_coffee_niche_s', techInner - recess, revealS, techInner, 4.861, 'x'),
+      wallFromBounds('eg_coffee_niche_head', techOuter - recess, revealN, techInner, revealS, 'z',
+        [{ ...revealOpening, id: 'coffee-recess-head', start: 0 }]),
       wallFromBounds('eg_understair_w', .348, 4.861, 1.347, 5.016, 'x', [], 1.48),
       wallFromBounds('eg_understair_s', 1.347, 4.861, 2.554, 5.076, 'x'),
       kitchenWall,
@@ -389,10 +400,13 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       roomSpec(
         'tech',
         'Technik',
-        [box(.348, 2.112, 2.399, 4.861)],
+        [
+          box(.348, 2.112, techInner, 3.606),
+          box(.348, 3.606, techInner - recess, 4.861),
+        ],
         [1.6, 3.15],
         '#dfe6e5',
-        'EG-Technikraum (5,64 m² Zubehörfläche laut E3-Plan, ohne Keller) mit wandhängender Vitocal-Inneneinheit, 250-l-Trinkwasserspeicher, Hauswasserstation und Zählerplatz. Aufstellung ist ein Vorschlag, keine Werkplanung.',
+        'EG-Technikraum (5,64 m² Zubehörfläche laut E3-Plan, ohne Keller) mit wandhängender Vitocal-Inneneinheit, 250-l-Trinkwasserspeicher, Hauswasserstation und Zählerplatz. Stromspeicher und Wechselrichter aus dem separaten PV-Musterangebot sind als Referenz ergänzt. Der 20-cm-Rücksprung der Kaffeestation und alle Gerätepositionen sind Planungsvarianten, keine Werkplanung.',
       ),
       roomSpec(
         'entry',
@@ -408,6 +422,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         'Wohnen / Essen / Kochen',
         [
           box(2.554, 2.05, 3.653, 6.075),
+          box(techOuter - recess, revealN, techOuter, revealS),
           box(3.653, 2.569, 6.85, 6.075),
           box(3.346, 6.075, 6.85, 6.29),
           box(.348, 6.29, 6.85, 10.239),
@@ -433,7 +448,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       ...kitchenFurniture(height, 6.84, 2.581, 5.10, kitchenWall).filter(item => item.id !== 'espresso' && item.id !== 'cookit'),
       boschCookit(6.84, 5.10),
       // Outside the tech room, between the south door jamb and the stair partition.
-      ...coffeeStationFurniture(2.554, 3.70),
+      ...coffeeStationFurniture(techOuter - recess, 3.70),
       // Essplatz 180 x 90 cm längs N/S mit je 3 Stühlen West/Ost (14 cm Stuhlabstand zur Platte)
       itemFromBounds('dining', 'table', 5.05, 7.29, 5.95, 9.09, .75),
       ...[7.42, 7.975, 8.53].map((zPos, index) =>

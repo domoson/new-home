@@ -89,7 +89,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     expect(canopy.bottom + canopy.height + e3DatumOffset).toBeCloseTo(3, 2)
   })
 
-  it('matches E3 room areas, Zubehörfläche vs. WoFlV Wohnfläche, and asymmetric stair flights', () => {
+  it('matches E3 room areas with the EG coffee recess and retains asymmetric stair flights', () => {
     let totalFloor = 0
     let totalLiving = 0
     let totalAccessory = 0
@@ -105,7 +105,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
         expect(Math.abs(actual.floor - stamps[room.id][0]), `${id}-${room.id} floor`).toBeLessThan(.6)
       }
     }
-    expect(totalAccessory).toBeCloseTo(12.34, 1)
+    expect(totalAccessory).toBeCloseTo(12.09, 2)
     expect(totalLiving).toBeCloseTo(135.2, 0)
     expect(totalFloor).toBeCloseTo(155.3, 0)
 

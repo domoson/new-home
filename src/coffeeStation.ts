@@ -161,16 +161,52 @@ export function buildCoffeeFurniture(item: Furniture, y: number, materials: T.Ma
     cyl('Hebelkappe',black,.207,.18,.375,.006,.014,'z')
     return root
   }
-  const trim = mat('LAGOM · schwarz eloxiert', '#343638', .43, .40)
-  box('P64 Grundplatte', black, 0, 0, 0, .130, .020, .210, .007)
-  box('P64 Säule', black, .021, .018, .008, .088, .270, .084, .008)
-  cyl('P64 Motorkopf', black, .065, .264, .124, .059, .099)
-  cyl('P64 Einstellring', trim, .065, .301, .124, .061, .026)
-  cyl('P64 Trichter', black, .065, .328, .124, .034, .032, 'y', .051)
-  cyl('P64 Deckel', trim, .065, .347, .124, .051, .006)
-  cyl('P64 Auswurf', trim, .065, .198, .151, .015, .035)
-  for (const x of [.037,.093]) rod('P64 Siebträgergabel', trim,[x,.110,.096],[x,.110,.184],.004)
-  cyl('Dosierbecher', trim, .065,.053,.147,.027,.063,'y',.032)
-  cyl('Drehzahlregler', trim,.108,.062,.088,.010,.022,'z')
+  // P64, not P80 / Mini: a single forward-raked cylindrical body, low
+  // oval base, open single-dose funnel and fork below the short front chute.
+  // Reference photos and dimensions: https://www.option-o.com/lagom-p64
+  const body = mat('LAGOM P64 · schwarz eloxiert', '#26282b', .40, .40)
+  const trim = mat('LAGOM P64 · schwarz gedrehte Flächen', '#35373b', .36, .44)
+  const markings = mat('LAGOM P64 · Gravuren', '#8d9195', .6, .18)
+  root.name = 'Option-O-LAGOM-P64-Black'
+  const outline = new T.Shape()
+  outline.moveTo(0,.065);outline.absarc(.065,.065,.065,Math.PI,2*Math.PI,false)
+  outline.lineTo(.130,.145);outline.absarc(.065,.145,.065,0,Math.PI,false);outline.lineTo(0,.065)
+  const base = new T.ExtrudeGeometry(outline,{depth:.014,bevelEnabled:false,curveSegments:22})
+  const baseMesh = add('P64 ovale Fußplatte',base,trim,0,.014,0)
+  baseMesh.rotation.x = Math.PI/2
+  // Rotate a lathed cross section about the same axis from toe to funnel.
+  const leaned = new T.Group(); root.add(leaned); leaned.name = 'P64 geneigtes Mahlwerk'
+  const angle=.215, rimRadius=.040, baseY=.014
+  leaned.position.set(.065,baseY,.065)
+  leaned.rotation.x=angle
+  const top=(lagomSize.height-baseY-rimRadius*Math.sin(angle))/Math.cos(angle)
+  const revolve = (name:string, m:T.Material, profile:[number,number][]) => {
+    const mesh=add(name,new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),64),m,0,0,0)
+    leaned.add(mesh)
+    return mesh
+  }
+  revolve('P64 einteiliges Gehäuse',body,[[0,.003],[.045,.003],[.050,.010],[.053,.022],[.053,top-.090],[.051,top-.086],[0,top-.086]])
+  revolve('P64 Mahlgrad-Einstellring',trim,[[0,top-.087],[.052,top-.087],[.054,top-.085],[.054,top-.060],[.051,top-.057],[0,top-.057]])
+  revolve('P64 offener Einfülltrichter',body,[[0,top-.061],[.038,top-.061],[.040,top-.056],[.040,top-.002],[.040,top],[.035,top],[.031,top-.010],[.018,top-.030],[.011,top-.036],[0,top-.039]])
+  for(let i=0;i<33;i++){
+    const a= -.89+i*1.78/32, len=i%4===0?.007:.0036
+    const tick=box('P64 gravierte Skala',markings,.0535*Math.sin(a)-.00042,top-.066-len/2,.0535*Math.cos(a)-.0005,.00084,len,.001,.0002)
+    tick.rotation.y=a
+    leaned.add(tick)
+  }
+  const chute = add('P64 Auswurfröhrchen',new T.CylinderGeometry(.010,.009,.057,32),trim,.065,.221,.165)
+  chute.rotation.x=-.22
+  const mouth = cyl('P64 Auswurföffnung',black,.065,.193,.171,.007,.0018);mouth.rotation.x=-.22
+  cyl('P64 Drehzahlregler',trim,.013,.046,.069,.015,.017,'x')
+  cyl('P64 gerändelter Drehknopf',body,.006,.046,.069,.013,.009,'x')
+  cyl('P64 Starttaste',black,.112,.060,.071,.008,.005,'x')
+  const fork = new T.Shape()
+  const fc=.065,fz=.181,ro=.052,ri=.043
+  for(let i=0;i<=24;i++){let a=Math.PI+i*Math.PI/24;const p=[fc+ro*Math.cos(a),fz+ro*Math.sin(a)] as const;if(i===0)fork.moveTo(...p);else fork.lineTo(...p)}
+  for(let i=0;i<=24;i++){let a=2*Math.PI-i*Math.PI/24;fork.lineTo(fc+ri*Math.cos(a),fz+ri*Math.sin(a))}
+  fork.closePath()
+  const forkMesh=add('P64 offene Siebträgergabel',new T.ExtrudeGeometry(fork,{depth:.009,bevelEnabled:false}),trim,0,.121,0)
+  forkMesh.rotation.x=Math.PI/2
+  box('P64 Gabelhalter',body,.052,.109,.128,.026,.015,.022,.002)
   return root
 }

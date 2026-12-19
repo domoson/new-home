@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import * as T from 'three'
 import { coffeeDetails, buildCoffeeFurniture } from './coffeeStation'
-import { makeFloor } from './model'
+import { makeFloor, stairSolids, storeyRise, wallSolids } from './model'
 import { planObjects } from './measure'
 
 const floor = makeFloor('EG')
@@ -13,11 +13,26 @@ it('places the full METOD width on the outside of the tech wall, clear of the do
   const door = doorWall.openings.find(o => o.id === 'tech')!
   const stairWall = floor.walls.find(w => w.id === 'eg_understair_s')!
   const peninsula = find('peninsula')
+  const nicheWall = floor.walls.find(w => w.id === 'eg_coffee_niche_back')!
+  const niche = doorWall.openings.find(o => o.id === 'coffee-recess')!
+  expect(door).toMatchObject({ kind: 'door', width: expect.closeTo(.885, 6), start: expect.closeTo(.609, 6) })
+  expect(niche.height).toBeCloseTo(2.30)
+  expect(nicheWall.x+nicheWall.width).toBeCloseTo(doorWall.x+doorWall.width-.20)
+  const overlap = (a: {x:number,z:number,width:number,depth:number}, b: {x:number,z:number,width:number,depth:number}) =>
+    Math.min(a.x+a.width, b.x+b.width)-Math.max(a.x,b.x)>1e-6
+    && Math.min(a.z+a.depth, b.z+b.depth)-Math.max(a.z,b.z)>1e-6
+  for (const w of floor.walls.filter(w => w.id.startsWith('eg_coffee_niche_'))) {
+    for (const solid of wallSolids(w, floor.height)) {
+      for (const step of stairSolids(storeyRise('EG'), 'EG').filter(step => overlap(step, solid))) {
+        expect(solid.bottom+solid.height).toBeLessThan(step.bottom)
+      }
+    }
+  }
   expect(station.depth).toBeCloseTo(1.04)
-  expect(station.x).toBeCloseTo(doorWall.x + doorWall.width + .005)
+  expect(station.x).toBeCloseTo(doorWall.x + doorWall.width - .20 + .005)
   expect(station.z - (doorWall.z + door.start + door.width)).toBeCloseTo(.094)
   expect(stairWall.z - station.z - station.depth).toBeCloseTo(.121)
-  expect(Math.hypot(peninsula.x - (station.x + station.width), peninsula.z - (station.z + station.depth))).toBeCloseTo(1.282, 2)
+  expect(Math.hypot(peninsula.x - (station.x + station.width), peninsula.z - (station.z + station.depth))).toBeCloseTo(1.477, 2)
   expect(find('espresso')).toBeUndefined()
   expect(makeFloor('OG').furniture.some(f => coffeeDetails(f.id))).toBe(false)
 })
@@ -42,5 +57,9 @@ it('models both appliances on the worktop and exposes labels in measurements', (
     expect(device.min.z).toBeGreaterThan(worktop.min.z)
     expect(device.max.z).toBeLessThan(worktop.max.z)
   }
-  expect(appliances[1].getSize(new T.Vector3()).toArray()).toEqual([expect.closeTo(.21, 6),expect.closeTo(.35, 6),expect.closeTo(.13, 6)])
+  const p64 = buildCoffeeFurniture(find('lagom-p64'), .91, [])
+  expect(p64.name).toBe('Option-O-LAGOM-P64-Black')
+  expect(p64.getObjectByName('P64 geneigtes Mahlwerk')!.rotation.x).toBeGreaterThan(.20)
+  expect(p64.getObjectByName('P64 offener Einfülltrichter')).toBeDefined()
+  expect(appliances[1].getSize(new T.Vector3()).toArray()).toEqual([expect.closeTo(.21, 6),expect.closeTo(.35, 5),expect.closeTo(.13, 6)])
 })
