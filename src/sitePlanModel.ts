@@ -44,7 +44,7 @@ export const siteItems: SiteItem[] = [
       rectangle(`access-${side}`, `Tonnenzugang ${house}`, binAccess, '#dfe1d8', point),
       { ...rectangle(`bins-${side}`, `Mülltonnen ${house}`, bins, '#b5c4bd', point), details: side === 'east' ? '4 Tonnen (Blau / Gelb / Schwarz / Braun · 2 große, 2 kleinere) nördlich vor dem Carport' : '3 Tonnen nördlich vor dem Carport' },
       { ...rectangle(`open-${side}`, `Stellplatz ${house}`, open, '#cbd6b5', point), details: '2,50 m × 5,00 m · Rasengitterstein westlich neben der Zufahrt' },
-      { ...rectangle(`carport-${side}`, `Carport ${house}`, carport, '#e2e5e2', point), details: side === 'east' ? '3,00 m × 6,00 m · heller Flachdachkörper mit geschlossenen Seiten und schmaler grauer Attika (Entwurf E3)' : '3,00 m × 6,00 m · Carport Nachbar West' },
+      { ...rectangle(`carport-${side}`, `Carport ${house}`, carport, side === 'east' ? '#e5d6bd' : '#e2e5e2', point), details: side === 'east' ? '3,00 m × 6,00 m · Holzcarport mit dunkler Dachkante und teils offenen, vertikalen Lamellen · Holzton wie Fassade' : '3,00 m × 6,00 m · Carport Nachbar West' },
     ]
   }),
 ]

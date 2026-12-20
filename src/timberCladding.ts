@@ -248,7 +248,7 @@ export function timberGeometry(piece: TimberPiece) {
   return geometry
 }
 
-function grainTexture(strength = 1, knotCount = 5) {
+export function grainTexture(strength = 1, knotCount = 5) {
   const canvas = document.createElement('canvas')
   canvas.width = 256; canvas.height = 1024
   const context = canvas.getContext('2d')!

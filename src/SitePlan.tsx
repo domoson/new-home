@@ -8,7 +8,7 @@ import type { GardenDisplay } from './GardenAreaView'
 import { usePlanGestures } from './planGestures'
 import { distance, metres } from './measure'
 import type { PlanPoint } from './measure'
-import { parkingEntrance, rectCorners, siteParking } from './parking'
+import { eastCarportTimber, parkingEntrance, rectCorners, siteParking } from './parking'
 import { neighborItems, siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { neighborhoodParcels, neighborhoodRoads } from './neighborhoodLayout'
@@ -121,7 +121,8 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
       </g>)}
       {siteParking.map(({ side, carport, covered, bins, gardenEdge, point, streetZ, open }) => <g key={side}>
         {[covered, open].filter((_, index) => side === 'west' || index === 1).flatMap((rectangle, index) => [rectangle.width / 2 - .95, rectangle.width / 2 + .5].map(offset => <polygon key={`${index}-${offset}`} points={[[rectangle.x + offset, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, streetZ(rectangle.x + offset + .45)], [rectangle.x + offset, streetZ(rectangle.x + offset)]].map(([x, z]) => point(x, z).join(',')).join(' ')} fill="#d8dfcd" stroke="#b1bba6" strokeWidth=".02" pointerEvents="none" />))}
-        <path d={`M${point(carport.x, carport.z)} L${point(carport.x + carport.width, carport.z)}`} stroke="#55624b" strokeWidth=".12" />
+        {side === 'west' ? <path d={`M${point(carport.x, carport.z)} L${point(carport.x + carport.width, carport.z)}`} stroke="#55624b" strokeWidth=".12" /> :
+          eastCarportTimber.screens.map(line => <path key={line.id} data-carport-screen={line.id} d={`M${point(line.x,line.z)} L${point(line.x+(line.axis==='x' ? line.span : 0),line.z+(line.axis==='z' ? line.span : 0))}`} stroke="#8c704e" strokeWidth=".115" strokeDasharray=".055 .035" pointerEvents="none" />)}
         {side === 'west' && <path d={`M${point(gardenEdge, carport.z + .16)} L${point(gardenEdge, carport.z + carport.depth - .16)}`} stroke="#55624b" strokeWidth=".06" strokeDasharray=".06 .04" pointerEvents="none" />}
         {(side === 'east'
           ? [

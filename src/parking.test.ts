@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { boundaryDistance } from './context'
-import { parkingEntrance, rectCorners, siteParking } from './parking'
+import { eastCarportTimber, parkingEntrance, rectCorners, siteParking } from './parking'
 
 test('Je Haushälfte zwei Mindeststellplätze, Carport mit 3 m Südabstand und freier Fahrradpassage', () => {
   expect(siteParking).toHaveLength(2)
@@ -34,4 +34,19 @@ test('Je Haushälfte zwei Mindeststellplätze, Carport mit 3 m Südabstand und f
     expect(boundaryDistance(point(outerX, 6), edge)).toBeCloseTo(.18)
   }
   expect(parkingEntrance(0)).toBe(false)
+})
+
+test('wooden east carport leaves insertion, door zone and both parking outlines intact', () => {
+  const east = siteParking.find(p => p.side === 'east')!
+  const { carport, covered } = east
+  const {post, headroom, roofTop, roofEdge, screens, screen} = eastCarportTimber
+  const garden = screens.find(line => line.id === 'garden')!
+  const rear = screens.find(line => line.id === 'back')!
+  expect(headroom).toBeGreaterThan(2.2)
+  expect(carport.width - 2 * (.085 + post)).toBeGreaterThan(covered.width)
+  expect(carport.depth - garden.z - garden.span).toBeGreaterThan(3.3)
+  expect(garden.x + screen.depth + .028).toBeLessThan(covered.x)
+  expect(rear.z + screen.depth + .028).toBeLessThan(covered.z)
+  expect(screen.width / screen.pitch).toBeLessThan(.5)
+  expect(roofTop - roofEdge).toBeGreaterThan(headroom)
 })

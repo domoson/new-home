@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { boundaryX, boundaryZ, initialAppearance, partnerEnvelope, siteBoundary, siteHouseEnvelope, siteHouseRect, woodTones } from './context'
 import { construction } from './model'
 import { flatGeometry } from './geometry'
-import { carportRoof, carportScreen, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
+import { carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
+import { grainTexture } from './timberCladding'
 import { terracePlantBed } from './terrace'
 import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
 import { addDirectNeighbors } from './directNeighbors'
@@ -69,6 +70,11 @@ export function createSurroundings() {
   const lawnTexture = createSummerLawnTexture(); textures.push(lawnTexture)
   const paving = material('#c0c3bd'), walls = material('#dddeda'), roof = material('#838984'), glass = material('#a7b8ba'), fence = material('#64766c'), trunk = material('#6d604b')
   const carportWood = { east: material(woodTones[initialAppearance.woodTone].color), west: material(woodTones[initialAppearance.woodTone].color) }
+  const carportGrain = grainTexture(.72, 2); textures.push(carportGrain)
+  carportWood.east.map = carportGrain
+  const eastWoodCrossgrain = carportGrain.clone()
+  eastWoodCrossgrain.center.set(.5,.5); eastWoodCrossgrain.rotation = Math.PI/2; textures.push(eastWoodCrossgrain)
+  const eastBeam = material(woodTones[initialAppearance.woodTone].color, eastWoodCrossgrain)
   const roofEdge = material('#535c58'), roofMetal = material('#69716f'), grassPaving = material('#e1dfc4', lawnTexture)
   const foliage = ['#546333', '#74833d', '#3f5737'].map(color => material(color))
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128
@@ -301,7 +307,7 @@ export function createSurroundings() {
   paverTexture.wrapS = paverTexture.wrapT = THREE.RepeatWrapping
   paverTexture.repeat.set(1.2, 1.2); paverTexture.colorSpace = THREE.SRGBColorSpace; paverTexture.anisotropy = 8; textures.push(paverTexture)
   const herringbonePaving = material('#ffffff', paverTexture)
-  const carportWhite = material('#f2efe8'), carportAttic = material('#7a7e7d')
+  const eastCarportMetal = material('#504f46'), eastCarportMembrane = material('#74746a')
 
   // E3 Zufahrt & Eingangsweg im Fischgrätenverband + Pflanzband West neben Terrasse
   band(garden, e3DrivewayPolygon, construction.terrain + .012, herringbonePaving, 'e3-driveway')
@@ -322,13 +328,42 @@ export function createSurroundings() {
       return mesh
     }
     if (side === 'east') {
-      // E3 Carport: heller, schlichter Flachdachkörper mit geschlossenen Seiten (N/O/W) und dünner grauer Attika, Südseite offen
-      const wallH = 2.45, wallT = .12
-      solid(carport.x, groundY, carport.z, carport.width, wallH, wallT, carportWhite, 'carport-back-wall')
-      solid(carport.x, groundY, carport.z + wallT, wallT, wallH, carport.depth - wallT, carportWhite, 'carport-west-wall')
-      solid(carport.x + carport.width - wallT, groundY, carport.z + wallT, wallT, wallH, carport.depth - wallT, carportWhite, 'carport-east-wall')
-      solid(carport.x, groundY + wallH, carport.z, carport.width, .14, carport.depth, carportWhite, 'carport-roof')
-      box(structure, carport.x - .015, groundY + wallH + .08, carport.z - .015, carport.width + .03, .085, carport.depth + .03, carportAttic).name = 'carport-attika'
+      const design = eastCarportTimber, wood = carportWood.east, g = groundY
+      const { post, headroom, roofTop, roofEdge: fascia } = design
+      const x0 = .085, x1 = carport.width - x0 - post
+      const postSet = [[x0,.105],[x1,.105],[x0,2.60],[x0,5.755],[x1,5.755]]
+      for (const [x,z] of postSet) {
+        solid(x,g+.065,z,post,headroom-.065,post,wood,'carport-timber-post')
+        box(structure,x+.015,g+.003,z+.015,post-.03,.073,post-.03,eastCarportMetal).name = 'carport-metal-shoe'
+      }
+      const beamH = .19
+      for (const x of [x0,x1]) solid(x,g+headroom,x0,post,beamH,carport.depth-2*x0,eastBeam,'carport-timber-side-beam')
+      for (const z of [.095,carport.depth-.215]) solid(x0+post,g+headroom,z,x1-x0-post,beamH,.12,eastBeam,'carport-timber-header')
+      for(let z=.40;z<carport.depth-.25;z+=.42) box(structure,x0+post,g+headroom+.102,z,x1-x0-post,.085,.043,eastBeam).name='carport-exposed-joist'
+      solid(.031,g+roofTop-.101,.031,carport.width-.062,.062,carport.depth-.062,eastBeam,'carport-timber-deck')
+      box(structure,.012,g+roofTop-.036,.012,carport.width-.024,.024,carport.depth-.024,eastCarportMembrane).name='carport-membrane'
+      for (const x of [0,carport.width-.028]) box(structure,x,g+roofTop-fascia,0,.028,fascia,carport.depth,eastCarportMetal).name='carport-metal-edge'
+      for (const z of [0,carport.depth-.028]) box(structure,.028,g+roofTop-fascia,z,carport.width-.056,fascia,.028,eastCarportMetal).name='carport-metal-edge'
+      box(structure,.18,g+roofTop-.097,.037,carport.width-.36,.048,.045,eastCarportMetal).name='carport-concealed-gutter'
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,headroom+fascia,16),eastCarportMetal)
+      pipe.position.set(x1+.031,g+(headroom+fascia)/2,.083); pipe.name='carport-downpipe'; pipe.castShadow=true; structure.add(pipe)
+      const slat = design.screen
+      const matrix = new THREE.Matrix4(), rotation=new THREE.Quaternion()
+      for (const line of design.screens) {
+        const alongX = line.axis === 'x', extentX = alongX ? line.span : slat.depth, extentZ = alongX ? slat.depth : line.span
+        const count = Math.floor((line.span-slat.width)/slat.pitch)+1
+        const offset = (line.span-((count-1)*slat.pitch+slat.width))/2+slat.width/2
+        const height = slat.top-slat.bottom
+        const screen = new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),wood,count)
+        for(let i=0;i<count;i++){
+          const step=offset+i*slat.pitch
+          screen.setMatrixAt(i,matrix.compose(new THREE.Vector3(line.x+(alongX ? step : slat.depth/2),g+slat.bottom+height/2,line.z+(alongX ? slat.depth/2 : step)),rotation,new THREE.Vector3(alongX ? slat.width : slat.depth,height,alongX ? slat.depth : slat.width)))
+        }
+        screen.name='carport-lamellen-'+line.id; screen.castShadow=true; screen.receiveShadow=true; structure.add(screen)
+        for(const y of [.23,2.11]) box(structure,line.x+(alongX ? 0 : slat.depth),g+y,line.z+(alongX ? slat.depth : 0),alongX ? line.span : .028,.039,alongX ? .028 : line.span,eastBeam).name='carport-lamellen-rail'
+        const centre=point(line.x+extentX/2,line.z+extentZ/2)
+        colliders.push({position:new THREE.Vector3(centre[0],g+slat.top/2,centre[1]),size:new THREE.Vector3(extentX,slat.top,extentZ),rotation:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-angle)})
+      }
       band(parking, rectCorners(carport), groundY + .014, herringbonePaving, 'carport-floor')
       // 4 Mülltonnen nördlich vor dem Carport: Blau, Gelb, Schwarz, Braun (2 größere, 2 kleinere)
       const binSpecs = [
@@ -427,5 +462,5 @@ export function createSurroundings() {
   }
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fence, fenceMatrices.length)
   fenceMatrices.forEach((matrix, index) => posts.setMatrixAt(index, matrix)); posts.castShadow = true; posts.receiveShadow = true; posts.name = 'boundary-fence'; garden.add(posts)
-  return { neighborhood, garden, colliders, activateVehicle(object: THREE.Object3D) { return carParking?.activate(object) ?? false }, updateVehicle(delta: number, reducedMotion: boolean) { return carParking?.update(delta, reducedMotion) ?? false }, setWoodTone(side: 'east' | 'west', tone: number) { carportWood[side].color.set(woodTones[tone].color) }, dispose() { for (const group of [neighborhood, garden]) group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); if (object instanceof THREE.InstancedMesh) object.dispose() } }); materials.forEach(material => material.dispose()); textures.forEach(texture => texture.dispose()) } }
+  return { neighborhood, garden, colliders, activateVehicle(object: THREE.Object3D) { return carParking?.activate(object) ?? false }, updateVehicle(delta: number, reducedMotion: boolean) { return carParking?.update(delta, reducedMotion) ?? false }, setWoodTone(side: 'east' | 'west', tone: number) { const color = (woodTones[tone] ?? woodTones[0]).color; carportWood[side].color.set(color); if (side === 'east') eastBeam.color.set(color) }, dispose() { for (const group of [neighborhood, garden]) group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); if (object instanceof THREE.InstancedMesh) object.dispose() } }); materials.forEach(material => material.dispose()); textures.forEach(texture => texture.dispose()) } }
 }

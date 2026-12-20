@@ -5,6 +5,16 @@ export type SiteRect = { x: number; z: number; width: number; depth: number }
 export const carportRoof = { pitch: 0, lowEdge: 2.55, thickness: .14 }
 export const carportScreen = { depth: .06, width: .06, pitch: .1, base: -.04 }
 
+// Visual design only, not a dimensioning or approval of timber sections.
+export const eastCarportTimber = {
+  headroom: 2.27, post: .12, roofTop: 2.56, roofEdge: .105,
+  screens: [
+    { id: 'back', axis: 'x', x: .175, z: .20, span: 2.65 },
+    { id: 'garden', axis: 'z', x: .14, z: .26, span: 2.40 },
+  ],
+  screen: { width: .044, depth: .044, pitch: .089, bottom: .17, top: 2.27 },
+} as const
+
 export const e3DrivewayPolygon: [number, number][] = [
   [9.681, boundaryZ(9.681, 2)],
   [siteBoundary[2][0], siteBoundary[2][1]],
