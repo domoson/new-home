@@ -1,3 +1,4 @@
+import { architectStudy } from './architectStair'
 import { house, roofEnvelope, roofWindows } from './model'
 
 // IBC Module Transparent 460 LS-TZ1, article no. 2006300046. Dimensions are measured in the roof plane.
@@ -34,9 +35,13 @@ function layout(side: SolarSide, portrait: boolean, columns: number, rows: numbe
 }
 
 // South gets the denser array; both existing E3.1 skylights stay fixed and clear.
-export const solarPanels = [
+const proposed = [
   ...layout('south', false, 3, 5, .70, .62, (row,col) => col === 1 && row > 0 && row < 4),
   ...layout('north', true, 5, 3, .70, .50, (row,col) => row > 0 && (col === 2 || col === 3)),
 ]
+// The study has four roof windows. Suppress conflicting modules in its optional overlay.
+export const solarPanels = architectStudy
+  ? proposed.filter(panel => solarRoofWindows.every(w => w.side !== panel.side || roofAreaGap(panel,w) >= .15))
+  : proposed
 export const solarCount = (side: SolarSide) => solarPanels.filter(p=>p.side===side).length
 export const solarKw = solarPanels.length * solarModule.power / 1000

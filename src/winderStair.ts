@@ -1,7 +1,8 @@
+import { architectStudy, longCore, longRows, longWalk } from './architectStair'
 import * as THREE from 'three'
 
 export type StairPoint = [number, number]
-export const winderCore = { x: .347, z: 3.861, width: 2.187, depth: 2.214, end: 6.075, tread: .26, risers: 16, runWidth: 1, walkingOuterOffset: .5, turnSize: 1, arrivalDepth: 1 }
+export const winderCore = architectStudy ? longCore : { x: .347, z: 3.861, width: 2.187, depth: 2.214, end: 6.075, tread: .26, risers: 16, runWidth: 1, walkingOuterOffset: .5, turnSize: 1, arrivalDepth: 1 }
 export type WinderStep = { id: string; footprint: StairPoint[]; inner: [StairPoint, StairPoint]; outer: [StairPoint, StairPoint]; height: number }
 
 type E3RiserRow = {
@@ -62,7 +63,7 @@ export function stairPrism(footprint: StairPoint[], bottom: number, height: numb
 
 export function winderSteps(rise: number, floorId?: string): WinderStep[] {
   const isUpper = floorId === 'OG' || (floorId === undefined && Math.abs(rise - 3) < .015)
-  const rows = isUpper ? ogToDgRows : egToOgRows
+  const rows = architectStudy ? longRows : isUpper ? ogToDgRows : egToOgRows
   const result: WinderStep[] = []
   for (let index = 0; index < rows.length - 1; index++) {
     const current = rows[index], next = rows[index + 1]
@@ -87,6 +88,7 @@ export function winderSteps(rise: number, floorId?: string): WinderStep[] {
 
 export function stairWalkingLine(rise: number, floorId?: string): [number, number, number][] {
   const isUpper = floorId === 'OG' || (floorId === undefined && Math.abs(rise - 3) < .015)
+  if (architectStudy) return longWalk(rise)
   const startX = isUpper ? 2.274 : 2.534
   const endX = isUpper ? 2.534 : 2.274
   const points: [number, number, number][] = [

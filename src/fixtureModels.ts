@@ -1,3 +1,4 @@
+import { architectStudy } from './architectStair'
 import * as THREE from 'three'
 import fixtures from './photoFixtures.json'
 import { roofInnerElevation } from './model'
@@ -6,6 +7,26 @@ import { ceilingBeams, exposedMountRise, isTimberCeiling } from './interiorCeili
 import type { CeilingFinish } from './interiorCeiling'
 
 type Fixture = Omit<typeof fixtures[number], 'ceilingY'> & { ceilingY?: number }
+// Existing fixture types, photometry and mounting heights on the revised plan.
+// Omit the old niche, wall lights and bedside lamps where their support moved.
+const studyMounts: Record<string, [number,number,string]> = {
+  'EG-kitchen-worktop':[6.18,4.26,'living'], 'EG-kitchen-peninsula':[6.07,5.82,'living'],
+  'EG-pendant-1':[4.85,8.0,'living'], 'EG-pendant-2':[4.85,8.81,'living'],
+  'EG-hall-west':[1.91,8.58,'living'], 'EG-hall-east':[5.32,1.51,'entry'],
+  'EG-passage':[2.61,4.57,'pantry'], 'EG-wc':[3.05,1.54,'wc'], 'EG-utility':[1.35,1.61,'tech'],
+  'EG-stair':[.402,4.88,'stairs'], 'OG-stair':[.402,4.88,'stairs'],
+  'OG-bath-opal':[2.07,1.56,'bath'], 'OG-store':[5.36,2.50,'guest'],
+  'OG-bedroom':[5.63,7.61,'bedroom'], 'OG-office':[2.29,8.50,'office'],
+  'OG-hall-0':[2.61,3.54,'hall'], 'OG-hall-1':[2.61,5.89,'hall'],
+  'DG-north':[5.05,4.6,'child-north'], 'DG-south':[3.76,7.05,'child-south'], 'DG-hall':[2.65,4.1,'hall'],
+}
+const lamps = architectStudy ? fixtures.flatMap(light => {
+  const mount = studyMounts[light.id]
+  if (!mount) return []
+  const [x,z,room] = mount
+  return [{...light, room, position:[x,light.position[1],z], target:[x+light.target[0]-light.position[0],light.target[1],z+light.target[2]-light.position[2]]}]
+}) : fixtures
+
 export const fixtureModelGroupName = 'house-east-physical-lamps'
 export function createFixtureModels(floors: FloorId[] | null, furnished: boolean, offsetX = 0, offsetZ = 0) {
   const group = new THREE.Group()
@@ -23,7 +44,7 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
   const beams = { EG: ceilingBeams('EG'), OG: ceilingBeams('OG') }
   const adjustCables: ((exposed: boolean) => void)[] = []
   let ceilingFinish: CeilingFinish = 'plaster'
-  for (const original of fixtures) {
+  for (const original of lamps) {
     const id = original.id, south = original.position[2]
     const openDg = id === 'DG-north' || id === 'DG-south' || id === 'DG-hall'
     const dgPendant = openDg && (id === 'DG-hall' || furnished)

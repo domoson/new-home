@@ -1,5 +1,7 @@
+import { architectFloor, architectSkylights } from './architectFloor'
+import { architectStudy, longOpening } from './architectStair'
 import {doubleStudy} from './doubleStudy'
-import {cornerStudy} from './suedostStudy'
+import {cornerStudy, subtract} from './suedostStudy'
 import {doubleSiteFloor} from './islandStudy'
 import { winderCore, winderSteps } from './winderStair'
 import type { StairPoint } from './winderStair'
@@ -67,6 +69,7 @@ export const slabThickness = (id: FloorId) => id === 'KG' ? construction.foundat
 export const storeyRise = (id: FloorId) => id === 'KG' ? elevations.EG - elevations.KG : id === 'EG' ? elevations.OG - elevations.EG : elevations.DG - elevations.OG
 export const rect = (x: number, z: number, width: number, depth: number): Rect => ({ x, z, width, depth })
 export function entryCanopy(_floor: Floor) {
+  if (architectStudy && _floor.walls.some(w => w.id === 'hall-kitchen')) return { ...rect(house.width,.84,1,1.93), bottom: 2.51, height: .27, sideThickness: .12 }
   if(doubleStudy && _floor.walls.some(w=>w.id==='study-hall-screen')) return {...rect(house.width,8.65,1.30,1.70),bottom:2.51,height:.26,sideThickness:.12}
   return { ...rect(house.width, .06, 1, 2.21), bottom: 2.51, height: .33, sideThickness: .23 }
 }
@@ -91,6 +94,7 @@ export function furnitureVolumes(item: Furniture): (Rect & { bottom: number; hei
 }
 export const stairRecess = rect(1.347, 4.861, 2.534 - 1.347, 5.076 - 4.861)
 export function stairOpeningPartsFor(id: FloorId): Rect[] {
+  if (architectStudy) return longOpening(id)
   const northEnd = id === 'DG' ? 2.534 : 2.274
   const southEnd = id === 'DG' ? 2.499 : 2.274
   return [
@@ -110,7 +114,7 @@ export function lightWellBars(well: Rect): Rect[] {
     ? rect(well.x, well.z + .08 + index * .12, well.width, .012)
     : rect(well.x + .08 + index * .12, well.z, .012, well.depth))
 }
-export const roofWindows: (Rect & { id: string; name: string; length: number })[] = [
+export const roofWindows: (Rect & { id: string; name: string; length: number })[] = architectStudy ? architectSkylights : [
   { ...rect(4.15, 1.615, .94, 1.147), id: 'DG-north-skylight', name: 'Dachfenster Nord (D03)', length: 1.4 },
   { ...rect(2.7, 7.828, .94, 1.147), id: 'DG-south-skylight', name: 'Dachfenster S\u00fcd (D04)', length: 1.4 },
 ]
@@ -184,6 +188,7 @@ export function roomArea(room: Room, floor: FloorId) {
   return { floor: gross, living: atticLivingArea(room) }
 }
 export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', windows: WindowEdits = {}): Floor {
+  if (architectStudy && houseSide === 'east' && id !== 'KG') return applyWindowEdits(architectFloor(id), windows)
   if(doubleStudy && id==='EG' && houseSide==='east') return doubleSiteFloor(cornerStudy(buildEgHolzhausE3Floor(id,houseSide),'B'))
   return applyWindowEdits(id === 'KG' ? buildProviderFloor(id, houseSide) : buildEgHolzhausE3Floor(id, houseSide), windows)
 }
@@ -232,6 +237,7 @@ export function floorSlabs(id: FloorId): Rect[] {
   if (id === 'KG') return [basementEnvelope()]
   const envelope = houseEnvelope(id)
   if (id === 'EG') return [envelope]
+  if (architectStudy) return subtract(envelope, longOpening(id))
   const [, north, south] = stairOpeningPartsFor(id)
   const northCutEnd = north.x + north.width
   const southCutEnd = south.x + south.width
@@ -255,7 +261,7 @@ export function stairHandrails(rise: number, floorId?: FloorId): { from: [number
   const point = ([east, south]: StairPoint, height: number): [number, number, number] => [
     east + (east < .42 ? .05 : 0),
     height + .95,
-    south + (south < 3.94 ? .05 : south > 5.98 ? -.05 : 0),
+    south + (architectStudy ? (south === 2.8 ? .05 : south === 6.84 ? -.05 : 0) : south < 3.94 ? .05 : south > 5.98 ? -.05 : 0),
   ]
   return winderSteps(rise, floorId).map(step => ({
     from: point(step.outer[0], step.height - rise / stair.risers),

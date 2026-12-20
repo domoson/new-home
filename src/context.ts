@@ -1,3 +1,4 @@
+import { architectStudy } from './architectStair'
 import * as SunCalc from 'suncalc'
 import { basementEnvelope, defaultDrempel, houseEnvelope, housePlacement } from './model'
 import type { DrempelVisibility, Rect, WindowEdits } from './model'
@@ -76,7 +77,13 @@ export const exteriorStyles: { id: string; name: string; appearance: ExteriorApp
 export function exteriorStyleId(appearance: HouseAppearance) {
   return exteriorStyles.find(style => (Object.keys(style.appearance) as (keyof ExteriorAppearance)[]).every(key => key === 'timber' ? (appearance.timber?.surface ?? 'fresh') === (style.appearance.timber?.surface ?? 'fresh') && (appearance.timber?.windows ?? 'none') === (style.appearance.timber?.windows ?? 'none') : appearance[key] === style.appearance[key]))?.id ?? 'custom'
 }
-export const initialSettings: SceneSettings = { ...initialAppearance, showSolar: true, dgDrempel: defaultDrempel, interiorCeiling: 'plaster', people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...initialAppearance }, westHouseView: 'shell', hour: 13.5, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lightingMode: 'global', raffstoreExtension: 0, raffstoreTilt: 30 }
+export const initialSettings: SceneSettings = { ...initialAppearance, showSolar: !architectStudy,
+  ...(architectStudy ? {
+    composition: 'timber', woodProfile: 'boards', woodTone: 0, entryCanopy: false,
+    frame: finishes.frame[1].color, frameInside: finishes.frame[1].color,
+    roofTrim: finishes.roofTrim[3].color, entryDoor: finishes.entryDoor[0].color,
+    timber: { surface: 'fresh', windows: 'none' },
+  } as Partial<HouseAppearance> : {}), dgDrempel: defaultDrempel, interiorCeiling: 'plaster', people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...initialAppearance }, westHouseView: 'shell', hour: 13.5, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lightingMode: 'global', raffstoreExtension: 0, raffstoreTilt: 30 }
 export function sunPosition(hour: number, season: SceneSettings['season']) {
   const [month, day, offset] = { summer: [5, 21, 2], spring: [2, 20, 1], winter: [11, 21, 1] }[season]
   const date = new Date(Date.UTC(2026, month, day, 0, Math.round((hour - offset) * 60)))

@@ -1,3 +1,4 @@
+import { architectStudy } from './architectStair'
 import {doubleStudy} from './doubleStudy'
 import { guestWcClearances, guestWcGuidance, guestWcLedge } from './guestWcPlanning'
 import { cleaningNiche as robotNiche, cleaningNicheId, cleaningNicheLabel, cleaningNicheDetails, cleaningDock, cleaningRobot } from './cleaningNiche'
@@ -214,7 +215,7 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
   const [cursor, setCursor] = useState<PlanPoint | null>(null)
   const [lines, setLines] = useState<{ start: PlanPoint; end: PlanPoint }[]>([])
   const [hover, setHover] = useState<{ object: Measurable; left: number; top: number } | null>(null)
-  const viewCenter = { x: house.width / 2 + (dimensions ? .65 : 0), y: house.depth / 2 + (dimensions ? .8 : 0) }
+  const viewCenter = { x: house.width / 2 + (dimensions ? .65 : 0), y: house.depth / 2 + (dimensions ? .8 : architectStudy ? .15 : 0) }
   const gestures = usePlanGestures(zoom, onZoom, viewCenter, pan, setPan, !measuring)
   const objects = planObjects(floor, furnished)
   const location = (event: PointerEvent<SVGSVGElement>) => {
@@ -229,11 +230,14 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     setHover(!measuring && object ? { object, left: Math.max(8, Math.min(event.clientX + 16, window.innerWidth - 276)), top: Math.max(8, Math.min(event.clientY + 18, window.innerHeight - 126)) } : null)
   }
   const labels: Record<string, [number, number]> = Object.fromEntries(floor.rooms.map(room => [room.id, room.spawn]))
-  const viewWidth = (dimensions ? 12.2 : 10.2) / zoom, viewHeight = (house.depth + (dimensions ? 7.4 : 2.6)) / zoom
+  const viewWidth = (dimensions ? 12.2 : architectStudy ? 8.5 : 10.2) / zoom
+  const viewHeight = (house.depth + (dimensions ? architectStudy ? 8.5 : 7.4 : 2.6)) / zoom
   const core = stairFor()
   const flight = floor.id === 'DG' ? 'OG' : floor.id
   const flightRise = storeyRise(flight)
-  const walkingLine = stairWalkingLine(flightRise, flight)
+  const atticCut = architectStudy && floor.id === 'DG'
+  const path = stairWalkingLine(flightRise, flight)
+  const walkingLine = atticCut ? path.slice(5) : path
   const beyondPlanCut = (height: number) => floor.id !== 'DG' && height > flightRise / 2
   const arrowEnd = walkingLine.at(-1)!, arrowBefore = walkingLine.at(-2)!
   const arrowAngle = Math.atan2(arrowEnd[2] - arrowBefore[2], arrowEnd[0] - arrowBefore[0]) * 180 / Math.PI
@@ -257,8 +261,12 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {floor.id === 'DG' && floor.walls.filter(wall => wall.id.startsWith('knee-')).map(wall => { const start = wall.id === 'knee-north' ? house.north : wall.z + wall.depth; const end = wall.id === 'knee-north' ? wall.z : house.south; return <rect key={wall.id} data-closed-eaves="true" x={wall.x} y={start} width={wall.width} height={end - start} fill="url(#closed-eaves)" pointerEvents="none" /> })}
     {floor.rooms.map(room => <g key={room.id} onClick={() => onSelect(room.id)} style={{ cursor: 'pointer' }}>{room.parts.map((part, index) => part.footprint ? <polygon key={index} points={part.footprint.map(point => point.join(',')).join(' ')} fill={room.color} opacity={selected === room.id ? 1 : .65} /> : <rect key={index} x={part.x} y={part.z} width={part.width} height={part.depth} fill={room.color} opacity={selected === room.id ? 1 : .65} />)}</g>)}
     {floor.rooms.flatMap(room => (room.tileParts ?? []).map((part, index) => <rect key={`${room.id}-${index}`} data-entry-tiles="true" x={part.x} y={part.z} width={part.width} height={part.depth} fill="#e7e4d9" fillOpacity=".65" stroke="#bab8ac" strokeWidth=".012" pointerEvents="none" />))}
-    <g data-stair="half-turn-winder" data-stair-source={flight}>
-      {stairOpeningPartsFor(floor.id).map((part, index) => <rect key={index} data-stair-opening={index} x={part.x} y={part.z} width={part.width} height={part.depth} fill="#f4f0e8" />)}
+    <g data-stair="half-turn-winder" data-stair-source={flight} clipPath={atticCut ? 'url(#visible-stair)' : undefined}>
+      {atticCut && <defs><clipPath id="visible-stair">{stairOpeningPartsFor('DG').map((part,i) =>
+        <rect key={i} x={part.x} y={part.z} width={part.width} height={part.depth}/>)}
+        <rect x="1.928" y="2.8" width=".43" height="1" />
+      </clipPath></defs>}
+      {stairOpeningPartsFor(floor.id).map((part, index) => <rect key={index} data-stair-opening={index} x={part.x} y={part.z} width={part.width} height={part.depth} fill={architectStudy && floor.id === 'EG' && index !== 2 ? 'none' : '#f4f0e8'} />)}
       {stairSolids(flightRise, flight).map(solid => {
         const hidden = beyondPlanCut(solid.bottom + solid.height)
         return <polygon key={solid.id} data-step={solid.id} data-hidden-step={hidden} points={solid.footprint!.map(point => point.join(',')).join(' ')} fill={hidden ? 'none' : '#e6d1af'} stroke="#aa9473" strokeWidth=".016" strokeDasharray={hidden ? '.09 .06' : undefined} opacity={hidden ? .4 : 1} />
@@ -267,7 +275,7 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
       <circle data-stair-start="true" cx={walkingLine[0][0]} cy={walkingLine[0][2]} r=".065" fill="none" stroke="#746e61" strokeWidth=".025" />
       <path d="M-.18 -.1 L0 0 L-.18 .1" transform={`translate(${arrowEnd[0]} ${arrowEnd[2]}) rotate(${arrowAngle})`} fill="none" stroke="#746e61" strokeWidth=".025" opacity={beyondPlanCut(arrowEnd[1]) ? .45 : 1} />
       {stairInnerWall(storeyRise(floor.id)).map(wall => <rect key={wall.id} data-stair-center-wall="true" x={wall.x} y={wall.z} width={wall.width} height={wall.depth} fill="#647064" />)}
-      <text x={core.x + 1.35} y={core.end - .22} textAnchor="middle" fontSize=".12" fill="#655f51">{floor.id === 'DG' ? '↑ von OG' : '↑ ' + (floor.id === 'EG' ? 'OG (16 STG)' : 'DG (16 STG)')}</text>
+      <text x={core.x + (atticCut ? .53 : architectStudy ? .90 : 1.35)} y={core.end - (architectStudy ? .17 : .22)} textAnchor="middle" fontSize=".12" fill="#655f51">{floor.id === 'DG' ? '↑ von OG' : `↑ ${floor.id === 'EG' ? 'OG' : 'DG'} (${core.risers} STG)`}</text>
     </g>
     {floor.walls.map(wall => <g key={wall.id}>{wall.footprint ? <polygon data-angled-wall={wall.id} points={wall.footprint.map(point => point.join(',')).join(' ')} fill={wall.openings.length ? '#f7f8f4' : '#647064'} stroke="#647064" strokeWidth=".012" /> : <rect x={wall.x} y={wall.z} width={wall.width} height={wall.depth} fill={['west', 'east', 'north', 'south'].includes(wall.id) ? '#424a43' : '#647064'} />}{(wall.footprint ? [] : wall.openings).map(opening => {
       const east = wall.x + (wall.axis === 'x' ? opening.start : 0), south = wall.z + (wall.axis === 'z' ? opening.start : 0)
@@ -309,11 +317,14 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     }))}
       <g pointerEvents="none" fill="none" stroke="#756f65" strokeWidth=".016">{raffstores(floor).map(blind => <g key={blind.id} data-raffstore={blind.id} data-sunshade-kind={blind.kind}><rect data-raffstore-box="true" x={blind.box.x} y={blind.box.z} width={blind.box.width} height={blind.box.depth} strokeDasharray=".05 .035" /><path d={`M${blind.x} ${blind.z} ${blind.axis === 'x' ? `h${blind.width}` : `v${blind.width}`}`} /></g>)}</g>
     {floor.id === 'EG' && showCanopy && (() => { const canopy = entryCanopy(floor); return <g data-entry-canopy="true" pointerEvents="none" stroke="#8a6b48" strokeWidth=".018"><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.depth} fill="none" strokeDasharray=".08 .04" /><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.sideThickness} fill="#c8a87e" /></g> })()}
-    {floor.id === 'DG' && <g data-reserve-bath="true" pointerEvents="none" fill="none" stroke="#6d827c"><rect x={e3ReserveBath.x} y={e3ReserveBath.z} width={e3ReserveBath.width} height={e3ReserveBath.depth} strokeWidth=".02" strokeDasharray=".1 .07" /><path d="M2.75 3.861 V4.72 A.86 .86 0 0 0 3.61 3.861" strokeWidth=".016" strokeDasharray=".07 .05" /><text x={e3ReserveBath.x + e3ReserveBath.width / 2} y={e3ReserveBath.z + .38} textAnchor="middle" fontSize=".135" fill="#526963" stroke="none">mögl. Badezimmer (Reserve)</text></g>}
+    {!architectStudy && floor.id === 'DG' && <g data-reserve-bath="true" pointerEvents="none" fill="none" stroke="#6d827c"><rect x={e3ReserveBath.x} y={e3ReserveBath.z} width={e3ReserveBath.width} height={e3ReserveBath.depth} strokeWidth=".02" strokeDasharray=".1 .07" /><path d="M2.75 3.861 V4.72 A.86 .86 0 0 0 3.61 3.861" strokeWidth=".016" strokeDasharray=".07 .05" /><text x={e3ReserveBath.x + e3ReserveBath.width / 2} y={e3ReserveBath.z + .38} textAnchor="middle" fontSize=".135" fill="#526963" stroke="none">mögl. Badezimmer (Reserve)</text></g>}
     {dimensions && <GuestWcClearanceOverlay floor={floor} />}
     {furnished && <g pointerEvents="none">{floor.furniture.map(item => <Furnishing key={item.id} item={item} />)}</g>}
+    {architectStudy && floor.id === 'EG' && <g pointerEvents="none" textAnchor="middle" fill="#534d41" fontSize=".15" fontWeight="500">
+      <text x="5.31" y="4.65">Küche</text><text x="2.01" y="7.8">Wohnen</text><text x="4.92" y="7.24">Essen</text>
+    </g>}
     {floor.id === 'DG' && <g pointerEvents="none">{[1, 2].flatMap(height => [heightLine(height), house.depth - heightLine(height)].map(south => <g key={`${height}-${south}`}><line x1={house.west} x2={house.east} y1={south} y2={south} stroke="#608c94" strokeDasharray=".09 .06" strokeWidth=".022" /><text x={house.width - .25} y={south + .04} fontSize=".13" fill="#60818c">{height} m</text></g>))}<line x1={house.west} x2={house.east} y1={house.depth / 2} y2={house.depth / 2} stroke="#a4aaa1" strokeWidth=".012" strokeDasharray=".25 .05" /></g>}
-    {dimensions && floor.rooms.map(room => {
+    {(dimensions || architectStudy) && floor.rooms.map(room => {
       if (floor.id === 'EG' && room.id === 'wc' && guestWcClearances(floor)) {
         const part = room.parts[0], x = part.x+part.width-.30, z = part.z+part.depth-.27
         return <g key={room.id} data-room-label={room.id} onClick={() => onSelect(room.id)} style={{ cursor: 'pointer' }}>
@@ -322,15 +333,16 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
           <text x={x} y={z+.057} textAnchor="middle" fontSize=".104" fontWeight="650" fill="#294c40">{format(roomArea(room, floor.id).floor)} m²</text>
         </g>
       }
-      const point = labels[room.id] ?? room.spawn
+      const adjusted: Record<string, [number, number]> = { wc:[3.15,1.80], living:[2.68,7.035], pantry:[2.625,4.52], 'child-north':[4.92,4.60] }
+      const point = (architectStudy && adjusted[room.id]) || labels[room.id] || room.spawn
       const compact = ['wc', 'entry', 'hall', 'pantry'].includes(room.id)
       const showsWoflv = floor.id === 'KG' || floor.id === 'DG'
       const areas = roomArea(room, floor.id)
       const woflvArea = floor.id === 'KG' ? areas.living : atticLivingArea(room)
-      const labelWidth = compact ? showsWoflv ? 1.4 : .82 : 1.9
+      const labelWidth = architectStudy ? Math.min(2.05, Math.max(.80, room.name.length * .103 + .13, showsWoflv ? 1.22 : 0)) : compact ? showsWoflv ? 1.4 : .82 : 1.9
       return <g key={room.id} data-room-label={room.id} onClick={() => onSelect(room.id)} style={{ cursor: 'pointer' }}>
         <rect x={point[0] - labelWidth / 2} y={point[1] - (showsWoflv ? .36 : .25)} width={labelWidth} height={showsWoflv ? '.84' : '.56'} rx=".04" fill="#f9fbf6" opacity=".91" />
-        <text x={point[0]} y={point[1] - (showsWoflv ? .17 : .04)} textAnchor="middle" fontSize={compact ? '.105' : '.145'} fontWeight="500" fill="#334b41">{room.name}</text>
+        <text x={point[0]} y={point[1] - (showsWoflv ? .17 : .04)} textAnchor="middle" fontSize={architectStudy ? room.id === 'living' ? .149 : compact ? .13 : .16 : compact ? '.105' : '.145'} fontWeight="500" fill="#334b41">{room.name}</text>
         <text x={point[0]} y={point[1] + (showsWoflv ? .02 : .18)} textAnchor="middle" fontSize={showsWoflv ? '.14' : '.155'} fontWeight="600" fill="#294c40">{format(areas.floor)} m²</text>
         {showsWoflv && <text x={point[0]} y={point[1] + .27} textAnchor="middle" fontSize=".12" fontWeight="500" fill="#526963">WoFlV* {format(woflvArea)} m²</text>}
       </g>
@@ -349,13 +361,16 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {floor.id === 'DG' && roofWindows.map(window => <rect key={window.id} data-roof-window={window.id} x={window.x} y={window.z} width={window.width} height={window.depth} fill="#d6edee" fillOpacity=".35" stroke="#42858c" strokeDasharray=".06 .04" strokeWidth=".025" pointerEvents="none" />)}
     {dimensions && <g data-opening-labels="true" pointerEvents="none">{openingLabels(floor).map(label => {
       const east = label.side === 'east'
-      const x = east ? envelope.x + envelope.width + 1.3 : label.x
-      const z = east ? Math.max(.35, label.z) : label.side === 'north' ? (floor.id === 'EG' ? -3.15 : -1.65) : house.depth + 1.35
+      const x = east ? envelope.x + envelope.width + 1.3 : label.id === 'service' ? -.24 : label.x
+      const z = architectStudy
+        ? east ? label.id === 'entrance-fixed' ? .60 : label.z
+          : label.side === 'north' ? -2.02 : house.depth + (floor.id === 'EG' ? 3.32 : 1.35)
+        : east ? Math.max(.35, label.z) : label.side === 'north' ? (floor.id === 'EG' ? -3.15 : -1.65) : house.depth + 1.35
       const endZ = east ? z + .16 : label.side === 'north' ? z + .45 : z - .14
       return <g key={label.id} data-opening-label={label.id}>
         <path data-opening-leader={label.id} d={`M${label.x} ${label.z} L${east ? x - .12 : x} ${endZ}`} stroke="#42858c" strokeWidth=".014" fill="none" />
         <circle cx={label.x} cy={label.z} r=".04" fill="#42858c" />
-        <text data-opening-label-text={label.id} x={x} y={z} textAnchor={east ? 'start' : 'middle'} fontSize=".19" fill="#294c40" stroke="#f9fbf6" strokeWidth=".055" paintOrder="stroke"><tspan x={x} fontWeight="600">{label.title}</tspan><tspan x={x} dy=".26">{label.size}</tspan>{label.execution.map((line, index) => <tspan key={index} data-opening-execution={label.id} x={x} dy=".25" fontSize=".155">{line}</tspan>)}{label.detail && <tspan x={x} dy=".25" fontSize=".155">{label.detail}</tspan>}</text>
+        <text data-opening-label-text={label.id} x={x} y={z} textAnchor={east ? 'start' : 'middle'} fontSize={architectStudy ? .168 : .19} fill="#294c40" stroke="#f9fbf6" strokeWidth=".055" paintOrder="stroke"><tspan x={x} fontWeight="600">{label.title}</tspan><tspan x={x} dy=".26">{label.size}</tspan>{label.execution.map((line, index) => <tspan key={index} data-opening-execution={label.id} x={x} dy=".25" fontSize={architectStudy ? .135 : .155}>{line}</tspan>)}{label.detail && <tspan x={x} dy=".25" fontSize={architectStudy ? .135 : .155}>{label.detail}</tspan>}</text>
       </g>
     })}</g>}
     {hover && <g pointerEvents="none" stroke="#227d80" strokeWidth=".025" fill="none"><rect x={hover.object.x} y={hover.object.z} width={hover.object.width} height={hover.object.depth} /><path d={`M${hover.object.x} ${hover.object.z - .12} h${hover.object.width} M${hover.object.x - .12} ${hover.object.z} v${hover.object.depth}`} /><text x={hover.object.x + hover.object.width / 2} y={hover.object.z - .19} fill="#195c60" stroke="#fff" strokeWidth=".055" paintOrder="stroke" textAnchor="middle" fontSize=".16">{metres(hover.object.width)}</text><text x={hover.object.x - .2} y={hover.object.z + hover.object.depth / 2} fill="#195c60" stroke="#fff" strokeWidth=".055" paintOrder="stroke" textAnchor="end" fontSize=".16">{metres(hover.object.depth)}</text></g>}

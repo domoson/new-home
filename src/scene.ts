@@ -1,3 +1,4 @@
+import { architectStudy } from './architectStair'
 import {doubleStudy,doubleEntry} from './doubleStudy'
 import { guestWcLedge } from './guestWcPlanning'
 import { buildCleaningNiche } from './cleaningNicheMesh'
@@ -337,7 +338,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         back.name = 'dining-bench-back'
         for (const east of [x + .12, x + width - .18]) box(east, z + .06, .06, depth - .12, .02, .37, timber)
       } else {
-        box(x + width - .07, z, .07, depth, .45, height - .45, timber, true)
+        box(item.front === 'east' ? x : x + width - .07, z, .07, depth, .45, height - .45, timber, true)
         for (const south of [z + .12, z + depth - .18]) box(x + .06, south, width - .12, .06, .02, .37, timber)
       }
     } else if (item.id === 'toaster') {
@@ -394,6 +395,11 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       group.add(buildTesoroLowboard(item, elevation, materials, textures))
     } else if (kind === 'cabinet' && item.front && item.id !== 'bath-mirror-cabinet') {
       group.add(fittedCabinet(item, elevation, interiorFinishes))
+      if (item.id === 'ofen') {
+        box(x+width-.006,z+.015,.018,depth-.03,.85,.60,dark).name = 'kitchen-oven'
+        box(x+width+.012,z+.07,.004,depth-.14,.93,.32,teal)
+        box(x+width+.014,z+.055,.038,depth-.11,1.34,.026,steel)
+      }
     } else if (kind === 'cabinet' && item.front && item.id === 'bath-mirror-cabinet') {
       const front = moduleFront({ ...item, front: item.front, use: 'cupboard' })
       box(x + .022, z, width - .022, depth, .005, height - .01, timber).name = `furniture-body-${item.id}`
@@ -799,7 +805,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           }
           if (jamb && !opening.glazed) {
             const frameBox = (start: number, bottom: number, width: number, height: number) => {
-              const exteriorDoor = opening.id.startsWith('garden-door') || opening.id === 'entrance'
+              const exteriorDoor = opening.id.startsWith('garden-door') || opening.id === 'entrance' || opening.id === 'service'
               const thickness = exteriorDoor ? .08 : (wall.axis === 'x' ? wall.depth : wall.width) + .02
               const bounds = wall.axis === 'x' ? rect(east + start, south - thickness / 2, width, thickness) : rect(east - thickness / 2, south + start, thickness, width)
               addBox(bounds, base + bottom, height, exteriorDoor ? frameFaces(wall.axis === 'z' ? 1 : wall.id === 'north' ? 4 : 5) : doorMaterial).name = `${id}-${opening.id}-frame`
@@ -828,7 +834,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             addBox(rect(leafWidth - .16, .035, .12, .016), 1.02, .025, steel, false, false, pivot)
             addBox(rect(east - .09, south, .18, opening.width), base, .014, frameMaterial, false)
           } else {
-            mesh = addBox(rect(0, -leafThickness / 2, leafWidth, leafThickness), leafBottom, leafHeight, glazed ? glass : opening.id === 'entrance' ? entryDoorMaterial : doorMaterial, false, false, pivot)
+            mesh = addBox(rect(0, -leafThickness / 2, leafWidth, leafThickness), leafBottom, leafHeight, glazed ? glass : opening.id === 'service' ? frameMaterial : opening.id === 'entrance' ? entryDoorMaterial : doorMaterial, false, false, pivot)
             mesh.name = `${id}-${opening.id}-leaf`
             if (!glazed) mesh.userData.mirrorOccluder = true
             if (!glazed) for (const side of [-.04, .025]) addBox(rect(leafWidth - .16, side, .12, .015), Math.min(1.02, leafHeight - .25), .025, steel, false, false, pivot)
@@ -850,29 +856,44 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           const position = pivot.position.clone()
           pivot.rotation.y = closedAngle + (sliding ? 0 : direction * amount * Math.PI / 2)
           if (sliding) { pivot.position.x += amount * opening.width; pivot.position.z -= Math.min(1, amount * 10) * .07; pivot.position.y += Math.min(1, amount * 10) * .012 }
-          const names: Record<string, string> = { entrance: 'Haustür (E01)', terrace: 'Terrasse', 'garden-door-west': 'Terrassentür (E06)', 'garden-door-east': 'Terrasse / Ost', shower: 'Dusche', wc: 'Gäste-WC', tech: 'Technik / HWR', bath: 'Familienbad', 'child-north': 'Kind 1 (Nord)', 'child-south': 'Kind 2 (Süd)', store: 'Abstellraum', pantry: 'Speisekammer', bedroom: 'Schlafen', office: 'Büro / Gast', 'attic-office': 'Büro / Gäste', 'attic-parents': 'Eltern', 'low-storage': 'Dachstauraum' }
+          const names: Record<string, string> = { service: 'Technik · Außentür', entrance: 'Haustür (E01)', terrace: 'Terrasse', 'garden-door-west': 'Terrassentür (E06)', 'garden-door-east': 'Terrasse / Ost', shower: 'Dusche', wc: 'Gäste-WC', tech: 'Technik / HWR', bath: 'Familienbad', 'child-north': 'Kind 1 (Nord)', 'child-south': 'Kind 2 (Süd)', store: 'Abstellraum', pantry: 'Speisekammer', bedroom: 'Schlafen', office: 'Büro / Gast', 'attic-office': 'Büro / Gäste', 'attic-parents': 'Eltern', 'low-storage': 'Dachstauraum' }
           const roomName = floor.rooms.find(room => room.id === opening.id)?.name ?? ({ 'attic-parents-south': 'Eltern / Ankleide', 'stair-lower': 'Treppe nach oben', 'stair-upper': 'Treppe nach unten' }[opening.id])
           doors.push({ id: `${id}-${opening.id}`, label: `${id} · ${sliding ? 'Hebeschiebetür' : glazed ? 'Glastür' : 'Tür'} ${roomName ?? (opening.id === 'basement-stair' ? 'Kellertreppe' : names[opening.id]) ?? opening.id}`, kind: 'door', pivot, closedAngle, direction, amount, open, size: new THREE.Vector3(leafWidth, leafHeight, leafThickness), center: new THREE.Vector3(leafWidth / 2, leafHeight / 2, 0), position, object: mesh, sliding })
         }
       }
     }
-    if (accents) {
+    if (architectStudy && includeSite && id === 'EG' && furnished) {
+      // Timber strips on the lounge face of the media wall, clear of the screen.
+      for (let i=0; i<15; i++) {
+        const slat = addBox(rect(3.609,7.45+i*.042,.03,.027),.46,(cut ? 1.05 : 2.59)-.46,timber,false)
+        slat.name = 'media-oak-slat'
+      }
+    }
+    if (accents && !architectStudy) {
       if (id === 'EG') group.add(accents.loungeRug())
       for (const print of accents.gallery(id)) group.add(print)
     }
-    if (includeSite && id === 'EG' && !cut) {
+    if (architectStudy && includeSite && id === 'EG' && !cut) {
+      // Stepped soffit below the upper turn. Keep the higher side clear of the service door.
+      addBox(rect(.348,2.80,1,1),base+1.80,.02,plaster).name = 'storage-soffit'
+      addBox(rect(.348,2.78,1,.02),base+1.82,.78,plaster).name = 'storage-fascia'
+      addBox(rect(1.328,2.645,.02,1.155),base+1.82,.32,plaster).name = 'soffit-return'
+      addBox(rect(1.348,2.80,.58,1),base+2.12,.02,plaster).name = 'passage-soffit'
+      addBox(rect(1.908,2.80,.02,1),base+2.14,.46,plaster).name = 'passage-fascia'
+    }
+    if (!architectStudy && includeSite && id === 'EG' && !cut) {
       for (const solid of techStairEnclosure()) {
         const mesh = addBox(solid, base + solid.bottom, solid.height, plaster)
         mesh.name = solid.id
         mesh.userData.mirrorOccluder = true
       }
     }
-    if (furnished && includeSite && id === 'EG') {
+    if (!architectStudy && furnished && includeSite && id === 'EG') {
       addBox(rect(.365,2.778,.70,.80), base, .07, stone).name = 'vitocell-isolated-plinth'
       group.add(heatingServiceDetails(materials))
     }
     if (furnished) {
-      const sink = includeSite && id === 'EG' && floor.furniture.some(f => f.id === 'bosch-cookit')
+      const sink = includeSite && id === 'EG' && (architectStudy || floor.furniture.some(f => f.id === 'bosch-cookit'))
         ? floor.furniture.find(f => f.id === 'kitchen-sink') : undefined
       const counter = sink && floor.furniture.find(f => f.id === 'kitchen')
       const drain = sink && sinkBowlOpening(sink)
@@ -1013,11 +1034,16 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     if(doubleStudy && includeSite){
       addBox(doubleEntry,construction.terrain,.31,stone).name='double-study-door-landing'
       addBox(rect(7.69,10.22,.95,.30),construction.terrain,.155,stone).name='double-study-door-step'
-    }else if(!doubleStudy){
+    } else if (architectStudy && includeSite) {
+      addBox(rect(house.width,1.02,.64,1.60),construction.terrain,.155,stone).name = 'entry-step-lower'
+      addBox(rect(house.width,1.02,.32,1.60),-.155,.155,stone).name = 'entry-step'
+      addBox(rect(.56,-.63,1.16,.63),construction.terrain,.155,stone).name = 'service-step-lower'
+      addBox(rect(.56,-.32,1.16,.32),-.155,.155,stone).name = 'service-step'
+    } else if(!doubleStudy){
     addBox(rect(envelope.x + envelope.width, .29, .607, 1.599), construction.terrain, .155, stone).name = 'entry-step-lower'
     addBox(rect(envelope.x + envelope.width, .29, .32, 1.599), construction.terrain + .155, -.155 - construction.terrain, stone).name = 'entry-step'
     }
-    if (includeSite && !doubleStudy) {
+    if (includeSite && !doubleStudy && !architectStudy) {
       addBox(rect(envelope.x + envelope.width + .04, 1.93, .54, .44), construction.terrain + .015, .32, stone, false).name = 'entry-planter'
       const bush = new THREE.Mesh(new THREE.SphereGeometry(.23, 12, 10), sage)
       bush.scale.set(1.1, .75, .95)

@@ -1,3 +1,5 @@
+import { solarCount, solarKw } from './solarRoof'
+import { architectStudy } from './architectStair'
 import {doubleStudy,doubleBikes} from './doubleStudy'
 import { lazy, Suspense, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import type { RefObject } from 'react'
@@ -228,9 +230,17 @@ function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
   )
 }
 
+// Standing points are on the clear side of the furniture, in house coordinates.
+const livingViews = {
+  Wohnen: [1.71, 9.79, -.22, -.16],
+  Küche: [4.93, 3.19, -2.94, -.16],
+  Essplatz: [5.96, 9.78, .36, -.17],
+} as const
+type LivingView = keyof typeof livingViews
+
 export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, captureImage, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; captureImage: RefObject<(() => Promise<Blob>) | null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
-  const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
+  const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; livingView: (name: LivingView) => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
   const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
   const latestReflections = useRef(mirrorReflections)
   const changeReflections = (enabled: boolean) => {
@@ -416,6 +426,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           const distance = radius / Math.sin(Math.min(vertical, 2 * Math.atan(Math.tan(vertical / 2) * aspect)) / 2)
           controls.target.copy(center); camera.position.copy(center).addScaledVector(new THREE.Vector3(1, 1.1, 1.25).normalize(), distance)
         }
+        if (architectStudy && preset !== 'site') {
+          const aspect = host.clientWidth / Math.max(1, host.clientHeight)
+          const direction = camera.position.clone().sub(controls.target).normalize()
+          controls.target.set(3.6,4.55,5.295)
+          if (preset === 'ne') direction.y = .21
+          camera.position.copy(controls.target).addScaledVector(direction.normalize(), Math.max(16.3, 10.5/aspect))
+        }
         const damping = controls.enableDamping
         controls.enableDamping = false
         controls.update()
@@ -423,15 +440,25 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         renderer.shadowMap.needsUpdate = true
         if (renderer.getSize(new THREE.Vector2()).x > 10) renderer.render(scene, camera)
       }
+      const livingView = (name: LivingView) => {
+        if (!walker) return
+        const [x,z,yaw,pitch] = livingViews[name]
+        walker.teleport(new THREE.Vector3(x+housePlacement.x,0,z+housePlacement.z))
+        camera.rotation.set(pitch,yaw,0,'YXZ')
+        renderRequested = true
+      }
       const home = () => {
-        if (walker) { walker.teleport(spawn); camera.rotation.set(0, Math.PI, 0, 'YXZ') }
+        if (walker && architectStudy && floorId === 'EG' && selected === 'living') livingView('Wohnen')
+        else if (walker) { walker.teleport(spawn); camera.rotation.set(0, Math.PI, 0, 'YXZ') }
         else {
           if (roof) {
-            presetView('se')
+            presetView(architectStudy ? 'ne' : 'se')
           } else {
             const centerHeight = elevations[floorId] + .5; controls.target.set(3.6, centerHeight, 5.3); camera.position.set(17, centerHeight + 16, 21)
             const aspect = host.clientWidth / Math.max(1, host.clientHeight)
-            if (aspect < .75) { const distance = 11 / Math.sin(Math.atan(Math.tan(67 * Math.PI / 360) * aspect)); camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(1, 1.15, 1.1).normalize(), distance) }
+            if (architectStudy) {
+              camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(.32,1,.48).normalize(),Math.max(14.8,9/aspect))
+            } else if (aspect < .75) { const distance = 11 / Math.sin(Math.atan(Math.tan(67 * Math.PI / 360) * aspect)); camera.position.copy(controls.target).addScaledVector(new THREE.Vector3(1, 1.15, 1.1).normalize(), distance) }
             controls.update()
           }
         }
@@ -684,7 +711,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const distance = Math.max(5, (opening.width + 2) / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect))
         camera.position.copy(controls.target).addScaledVector(direction, distance); controls.update(); renderRequested = true
       }
-      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; if (!studio?.display()) renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, home, facade: facadeView, presetView, settings: applySettings, reflections(enabled) { model.setMirrorReflections(enabled); renderRequested = true }, park(id) { if (model.activateVehicleId(id)) { if(mode==='orbit')presetView('site'); renderRequested = true } }, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
+      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; if (!studio?.display()) renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, home, livingView, facade: facadeView, presetView, settings: applySettings, reflections(enabled) { model.setMirrorReflections(enabled); renderRequested = true }, park(id) { if (model.activateVehicleId(id)) { if(mode==='orbit')presetView('site'); renderRequested = true } }, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
       showFrame(frameRef.current)
       let last = performance.now(), accumulator = 0, lastFloor = floorId as string
       renderer.setAnimationLoop(() => {
@@ -856,6 +883,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }} onView={view => compareCommands.current?.view(view)} />}
     {photo.enabled && !loading && !error && <button className="photo-status" title="Fotomodus beenden" onClick={() => setPhoto({ ...photo, enabled: false })}>Foto · {photoStatus} <X size={13} /></button>}
     {!comparison && mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); const menu = container.current?.parentElement?.querySelector<HTMLDetailsElement>('.scene-settings'); if (menu) menu.open = false }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
+    {architectStudy && mode === 'walk' && currentFloor === 'EG' && !loading && !error && !photo.enabled &&
+      <div className="e3-view-presets" style={{left:12}} role="group" aria-label="Blick im Erdgeschoss">
+        {(Object.keys(livingViews) as LivingView[]).map(name => <button key={name} onClick={() => commands.current?.livingView(name)}>{name}</button>)}
+      </div>}
     {!comparison && mode === 'orbit' && roof && !loading && !error && <div className="e3-view-presets" role="group" aria-label="E3 Perspektiven"><button onClick={() => commands.current?.presetView('se')} title="Südost-Perspektive (Garten & Terrasse)">Südost</button><button onClick={() => commands.current?.presetView('ne')} title="Nordost-Perspektive (Eingang & Wärmepumpe)">Nordost</button><button onClick={() => commands.current?.presetView('east')} title="Ostansicht (Giebel)">Ostansicht</button><button onClick={() => commands.current?.presetView('site')} title="Grundstück & Nachbarschaft">Gesamt</button></div>}
     {!comparison && !loading && !error && <details className="scene-settings" onToggle={event => { if (!event.currentTarget.open) setFacadeTarget(previous => previous?.overlay ? previous : null) }}><summary title="Sonne, Materialien und Öffnungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary><div className="settings-body">
       <div className="photo-panel">
@@ -876,7 +907,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </div>
       <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
       {mode === 'orbit' && roof && settings.landscaping && <fieldset className="finish-settings"><legend>Parken · Haus Ost</legend><div className="lighting-mode"><button onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');commands.current?.park('carport')}}>{doubleStudy?'Pkw 1 · Ost':'Blau · Carport'}</button>{!doubleBikes && <button onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');commands.current?.park('parallel')}}>{doubleStudy?'Pkw 2 · West':'Rot · Querplatz'}</button>}</div><output>{doubleStudy?'Modell-Rangierdemo, kein Nachweis der Zufahrt.':'Autos antippen oder hier ein- und ausparken. Die gemeinsame Zufahrt wird nacheinander benutzt.'}</output></fieldset>}
-      <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>10,58 kWp · 12 Module Süd, 11 Nord · Entwurf nach EG-Musterangebot, Dachfenster unverändert.</output></fieldset>
+      <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>{architectStudy ? `${solarKw.toLocaleString('de-DE')} kWp · ${solarCount('south')} Module Süd, ${solarCount('north')} Nord · E3-Raster mit Aussparungen für vier Dachfenster.` : '10,58 kWp · 12 Module Süd, 11 Nord · Entwurf nach EG-Musterangebot, Dachfenster unverändert.'}</output></fieldset>
       <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
       <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
       <div className="settings-heading"><Sun size={16} /><strong>Sonnenstand</strong><output>{clock}</output></div>
