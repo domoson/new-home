@@ -1,4 +1,5 @@
-import { eastParallelBay, siteParking, streetPoint, streetTangent, toStreet } from './parking'
+import {doubleStudy} from './doubleStudy'
+import { doubleStalls, doublePoint, eastParallelBay, siteParking, streetPoint, streetTangent, toStreet } from './parking'
 import { seatLeonDimensions as car } from './seatLeon'
 
 export type ParkingId = 'carport' | 'parallel'
@@ -40,7 +41,19 @@ function carportRoute(): ParkingPose[] {
   ]
   return inbound.reverse()
 }
-export const parkingPaths: Record<ParkingId,ParkingPose[]> = {parallel:parallelRoute(),carport:carportRoute()}
+// Two forward entries from opposite directions; the maneuver reverses on exit.
+function doubleRoute(west:boolean):ParkingPose[] {
+ const bay=doubleStalls[west?0:1], [s,n]=toStreet(doublePoint(bay.x+bay.width/2,2.75))
+ const radius=4.2, roadN=-4.5, sign=west?1:-1, begin=s-sign*radius
+ const turnN=roadN+radius, rear=n-rearOffset
+ const steering=(west?1:-1)*Math.atan(car.wheelbase/radius)
+ return [
+   ...poses(24,t=>({s:mix(begin-sign*3,begin,t),n:roadN,heading:west?0:Math.PI,steering:0})),
+   ...poses(90,t=>({s:begin+sign*radius*Math.sin(t*Math.PI/2),n:roadN+radius*(1-Math.cos(t*Math.PI/2)),heading:west?t*Math.PI/2:Math.PI-t*Math.PI/2,steering})),
+   ...poses(45,t=>({s,n:mix(turnN,rear,t),heading:Math.PI/2,steering:0})),
+ ].reverse()
+}
+export const parkingPaths: Record<ParkingId,ParkingPose[]> = {parallel:doubleStudy?doubleRoute(true):parallelRoute(),carport:doubleStudy?doubleRoute(false):carportRoute()}
 export function mapParkingPose(p:ParkingPose) {
   const c=Math.cos(p.heading), s=Math.sin(p.heading)
   const [x,z]=streetPoint(p.s+rearOffset*c,p.n+rearOffset*s)

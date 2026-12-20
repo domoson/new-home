@@ -1,3 +1,4 @@
+import {doubleStudy,doubleEntry} from './doubleStudy'
 import { guestWcLedge } from './guestWcPlanning'
 import { buildCleaningNiche } from './cleaningNicheMesh'
 import { cleaningNicheId } from './cleaningNiche'
@@ -575,7 +576,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     plasterCeilings.visible = finish === 'plaster'
     plasterCeilings.children.forEach(mesh => plasterCeilings.visible ? mesh.layers.enable(0) : mesh.layers.disable(0))
   }
-  const canopy = Boolean(entryCanopies.east) && (walk || showRoof || floorId === 'EG') ? entryCanopy(makeFloor('EG', includeSite ? 'east' : 'west')) : undefined
+  const canopy = (doubleStudy&&includeSite || Boolean(entryCanopies.east)) && (walk || showRoof || floorId === 'EG') ? entryCanopy(makeFloor('EG', includeSite ? 'east' : 'west')) : undefined
   const cladding = createTimberCladding(renderedFloors, cutWalls && !walk && !showRoof, includeSite ? 'east' : 'west', canopy, windowEdits.east)
   group.add(cladding.group)
   cladding.set(initialAppearance.composition, initialAppearance.woodTone, initialAppearance.woodProfile)
@@ -990,9 +991,11 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       mesh.name = 'terrace-board'; mesh.castShadow = false
     }
     if (includeSite) {
+      if(!doubleStudy){
       // Kleiner östlicher Holztritt an der Terrasse [7.20, 12.385, 7.54, 13.59]
       addBox(terraceStep, construction.terrain, .13, dark).name = 'terrace-step-base'
       addBox(terraceStep, construction.terrain + .13, .04, deckMaterial).name = 'terrace-step'
+      }
       // Außengerät Wärmepumpe nördlich des Hauses nahe Westseite auf grauem Aufstellpodest
       addBox(outdoorHeatPump.pad, construction.terrain, .1, stone).name = 'heatpump-pad'
       for (const footZ of [outdoorHeatPump.unit.z + .12, outdoorHeatPump.unit.z + outdoorHeatPump.unit.depth - .2]) {
@@ -1007,9 +1010,14 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
 
     }
     // Kurze breite 2-stufige Eingangstreppe an der Osttür vom Pflaster (-0.31) auf EG-Niveau + Pflanzkübel Südseite
+    if(doubleStudy && includeSite){
+      addBox(doubleEntry,construction.terrain,.31,stone).name='double-study-door-landing'
+      addBox(rect(7.69,10.22,.95,.30),construction.terrain,.155,stone).name='double-study-door-step'
+    }else if(!doubleStudy){
     addBox(rect(envelope.x + envelope.width, .29, .607, 1.599), construction.terrain, .155, stone).name = 'entry-step-lower'
     addBox(rect(envelope.x + envelope.width, .29, .32, 1.599), construction.terrain + .155, -.155 - construction.terrain, stone).name = 'entry-step'
-    if (includeSite) {
+    }
+    if (includeSite && !doubleStudy) {
       addBox(rect(envelope.x + envelope.width + .04, 1.93, .54, .44), construction.terrain + .015, .32, stone, false).name = 'entry-planter'
       const bush = new THREE.Mesh(new THREE.SphereGeometry(.23, 12, 10), sage)
       bush.scale.set(1.1, .75, .95)

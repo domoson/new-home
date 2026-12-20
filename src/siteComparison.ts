@@ -1,9 +1,10 @@
+import {doubleStudy} from './doubleStudy'
 import { partnerEnvelope, siteHouseEnvelope, siteHouseRect } from './context'
 import type { WestHouseView } from './context'
 import { existingPlants } from './existingSiteData'
 import type { ExistingPlant, SitePoint } from './existingSiteData'
 import { houseEnvelope } from './model'
-import { e3DrivewayPolygon, rectCorners, siteParking } from './parking'
+import { doubleHousePath, e3DrivewayPolygon, rectCorners, siteParking } from './parking'
 import { outdoorHeatPump, terraceMain, terraceStep } from './terrace'
 
 export type ComparisonMode = 'existing' | 'field' | 'planned'
@@ -28,7 +29,7 @@ export function workZones(west: WestHouseView, westParking = false): WorkZone[] 
   const zones: WorkZone[] = [
     { label: 'Haus Ost', points: rectCorners(siteHouseEnvelope()), building: true },
     { label: 'Terrasse', points: rectCorners(siteHouseRect(terraceMain)) },
-    { label: 'Terrassenstufe', points: rectCorners(siteHouseRect(terraceStep)) },
+    ...(doubleStudy ? [{label:'Hausweg Ost',points:doubleHousePath}] : [{ label: 'Terrassenstufe', points: rectCorners(siteHouseRect(terraceStep)) }]),
     { label: 'Wärmepumpe', points: rectCorners(siteHouseRect(outdoorHeatPump.pad)) },
     { label: 'Zufahrt / Weg Ost', points: e3DrivewayPolygon },
   ]
@@ -45,7 +46,7 @@ export function workZones(west: WestHouseView, westParking = false): WorkZone[] 
     for (const [label, rect] of [['Carport', roof], ['Tonnen', bins], ['Zugang Tonnen', binAccess]] as const) {
       zones.push({ label: label + ' ' + name, points: rectCorners(rect).map(([x, z]) => point(x, z)) })
     }
-    zones.push({ label: 'Stellplatz ' + name, points: rectCorners(open).map(([x,z])=>openPoint(x,z)) })
+    if(!doubleStudy || side==='west')zones.push({ label: 'Stellplatz ' + name, points: rectCorners(open).map(([x,z])=>openPoint(x,z)) })
     if (openApron) zones.push({ label: 'Anschluss Querstellplatz Ost', points: rectCorners(openApron).map(([x,z])=>openPoint(x,z)) })
     if (bikeAccess) zones.push({ label: 'Radzugang Ost', points: rectCorners(bikeAccess).map(([x, z]) => point(x, z)) })
     if (side === 'west') zones.push({ label: 'Weg West', points: approach }, { label: 'Seitenweg West', points: passagePoints.map(([x, z]) => point(x, z)) })

@@ -1,3 +1,6 @@
+import {doubleStudy} from './doubleStudy'
+import {cornerStudy} from './suedostStudy'
+import {doubleSiteFloor} from './islandStudy'
 import { winderCore, winderSteps } from './winderStair'
 import type { StairPoint } from './winderStair'
 import { buildProviderFloor } from './providerPlan'
@@ -64,6 +67,7 @@ export const slabThickness = (id: FloorId) => id === 'KG' ? construction.foundat
 export const storeyRise = (id: FloorId) => id === 'KG' ? elevations.EG - elevations.KG : id === 'EG' ? elevations.OG - elevations.EG : elevations.DG - elevations.OG
 export const rect = (x: number, z: number, width: number, depth: number): Rect => ({ x, z, width, depth })
 export function entryCanopy(_floor: Floor) {
+  if(doubleStudy && _floor.walls.some(w=>w.id==='study-hall-screen')) return {...rect(house.width,8.65,1.30,1.70),bottom:2.51,height:.26,sideThickness:.12}
   return { ...rect(house.width, .06, 1, 2.21), bottom: 2.51, height: .33, sideThickness: .23 }
 }
 export function furnitureVolumes(item: Furniture): (Rect & { bottom: number; height: number })[] {
@@ -180,6 +184,7 @@ export function roomArea(room: Room, floor: FloorId) {
   return { floor: gross, living: atticLivingArea(room) }
 }
 export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', windows: WindowEdits = {}): Floor {
+  if(doubleStudy && id==='EG' && houseSide==='east') return doubleSiteFloor(cornerStudy(buildEgHolzhausE3Floor(id,houseSide),'B'))
   return applyWindowEdits(id === 'KG' ? buildProviderFloor(id, houseSide) : buildEgHolzhausE3Floor(id, houseSide), windows)
 }
 export type Solid = Rect & { bottom: number; height: number; kind: 'wall' | 'stair' | 'floor' | 'rail'; id: string; footprint?: StairPoint[] }

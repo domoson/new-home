@@ -1,5 +1,7 @@
+import {doubleStudy} from './doubleStudy'
+import { entryCanopy, makeFloor } from './model'
 import { polygonArea, siteHouseEnvelope, siteHouseRect, siteParcels } from './context'
-import { e3DrivewayPolygon, rectCorners, siteParking } from './parking'
+import { doubleHousePath, e3DrivewayPolygon, rectCorners, siteParking } from './parking'
 import { siteEntrySteps, siteLightWells, splashStripParts } from './splashStrip'
 import { outdoorHeatPump, terraceParts, terraceStep } from './terrace'
 
@@ -97,10 +99,11 @@ export function remainingGardenArea(zone: Polygon, obstacles: Polygon[]) {
 const eastParking = siteParking.find(p => p.side === 'east')!
 export const gardenObstacles: Polygon[] = [
   e3DrivewayPolygon,
+  ...(doubleStudy ? [doubleHousePath] : []),
   ...[eastParking.roof, eastParking.binAccess, eastParking.bins, ...(eastParking.bikeAccess ? [eastParking.bikeAccess] : [])]
     .map(rect => rectCorners(rect).map(([x, z]) => eastParking.point(x, z))),
   ...[eastParking.open, ...(eastParking.openApron ? [eastParking.openApron] : [])].map(rect=>rectCorners(rect).map(([x,z])=>eastParking.openPoint(x,z))),
-  ...[...terraceParts, terraceStep, outdoorHeatPump.pad].map(rect => rectCorners(siteHouseRect(rect))),
+  ...[...terraceParts, terraceStep, outdoorHeatPump.pad].filter(rect=>rect.width>0&&rect.depth>0).map(rect => rectCorners(siteHouseRect(rect))),
   ...[...siteEntrySteps, ...siteLightWells, ...splashStripParts].map(rectCorners),
 ]
 
@@ -120,3 +123,11 @@ export const gardenAreaTotal = gardenAreas.reduce((area, zone) => ({
   gross: area.gross + zone.gross, net: area.net + zone.net,
 }), { gross: 0, net: 0 })
 export const squareMetres = (value: number) => `${value.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m²`
+
+export function doubleStudyBalance(){
+  const lot=siteParcels.east, total=polygonArea(lot)
+  const primary=[siteHouseEnvelope(),...terraceParts.map(r=>siteHouseRect(r)),siteHouseRect(entryCanopy(makeFloor('EG')))].map(rectCorners)
+  const main=total-remainingGardenArea(lot,primary)
+  const full=total-remainingGardenArea(lot,[...primary,...gardenObstacles])
+  return {main,full,ratio:full/305,margin:137.25-full}
+}

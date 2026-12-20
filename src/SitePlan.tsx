@@ -1,3 +1,4 @@
+import {doubleStudy,doubleBikes} from './doubleStudy'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { MapPinned, Ruler, Sprout, Trash2 } from 'lucide-react'
@@ -8,7 +9,7 @@ import type { GardenDisplay } from './GardenAreaView'
 import { usePlanGestures } from './planGestures'
 import { distance, metres } from './measure'
 import type { PlanPoint } from './measure'
-import { eastBikeRacks, eastBinContents, eastCarportTimber, eastDrivewayEntrance, parkingEntrance, rectCorners, siteParking } from './parking'
+import { doubleAisle, doublePoint, doubleGapEast, eastBikeRacks, eastBinContents, eastCarportTimber, eastDrivewayEntrance, parkingEntrance, rectCorners, siteParking } from './parking'
 import { neighborItems, siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { neighborhoodParcels, neighborhoodRoads } from './neighborhoodLayout'
@@ -21,7 +22,7 @@ const fenceSegments: { start: Point; end: Point; side: number }[] = []
 for (let side = 0; side < siteBoundary.length; side++) {
   const start = siteBoundary[side], end = siteBoundary[(side + 1) % siteBoundary.length]
   if (side !== 2) { fenceSegments.push({ start, end, side }); continue }
-  const edges = [start[0], end[0], eastDrivewayEntrance[0], ...siteParking.flatMap(({ side, carport, open, point, streetZ }) => {
+  const edges = [start[0], end[0], ...(doubleStudy?[doublePoint(0,6)[0],doublePoint(6.4,6)[0]]:[eastDrivewayEntrance[0]]), ...siteParking.flatMap(({ side, carport, open, point, streetZ }) => {
     if (side === 'east') return []
     const xs = [carport.x, carport.x + carport.width, open.x, open.x + open.width].map(x => point(x, streetZ(x))[0])
     return [Math.min(...xs) - .1, Math.max(...xs) + .1]
@@ -122,12 +123,19 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
       </g>)}
       {siteParking.map(({ side, carport, covered, bins, gardenEdge, point, streetZ, open }) => <g key={side}>
         {(side === 'west' ? [covered, open] : []).flatMap((rectangle, index) => [rectangle.width / 2 - .95, rectangle.width / 2 + .5].map(offset => <polygon key={`${index}-${offset}`} points={[[rectangle.x + offset, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, streetZ(rectangle.x + offset + .45)], [rectangle.x + offset, streetZ(rectangle.x + offset)]].map(([x, z]) => point(x, z).join(',')).join(' ')} fill="#d8dfcd" stroke="#b1bba6" strokeWidth=".02" pointerEvents="none" />))}
+        {side==='east' && doubleStudy && <>
+          {[covered,open,doubleAisle].map((r,i)=><polygon key={i} data-double-bay={i} points={rectCorners(r).map(([x,z])=>point(x,z).join(',')).join(' ')} fill={i===2?'#a1beaf':'none'} fillOpacity=".70" stroke="#698478" strokeWidth=".028" strokeDasharray={i===2?undefined:'.13 .10'} pointerEvents="none"/>)}
+          <text x={point(3.2,4.59)[0]} y={point(3.2,4.59)[1]} textAnchor="middle" fill="#284c3b" fontSize=".19">1,00 m frei</text>
+          <text x={point(1.45,3.8)[0]} y={point(1.45,3.8)[1]} textAnchor="middle" fill="#284c3b" fontSize=".23">{doubleBikes?'Rad / Pkw 2':'Pkw 2'}</text>
+          <text x={point(4.95,3.8)[0]} y={point(4.95,3.8)[1]} textAnchor="middle" fill="#284c3b" fontSize=".23">Pkw 1</text>
+          {dimensions && <text x={point(5.96,.14)[0]} y={point(5.96,.14)[1]-.30} textAnchor="end" fill="#284c3b" fontSize=".21">{(doubleGapEast*100).toFixed(0)} cm Ost</text>}
+        </>}
         {side === 'west' ? <path d={`M${point(carport.x, carport.z)} L${point(carport.x + carport.width, carport.z)}`} stroke="#55624b" strokeWidth=".12" /> :
-          eastCarportTimber.screens.map(line => <path key={line.id} data-carport-screen={line.id} d={`M${point(line.x,line.z)} L${point(line.x+(line.axis==='x' ? line.span : 0),line.z+(line.axis==='z' ? line.span : 0))}`} stroke="#8c704e" strokeWidth=".115" strokeDasharray=".055 .035" pointerEvents="none" />)}
+          (doubleStudy ? [] : eastCarportTimber.screens).map(line => <path key={line.id} data-carport-screen={line.id} d={`M${point(line.x,line.z)} L${point(line.x+(line.axis==='x' ? line.span : 0),line.z+(line.axis==='z' ? line.span : 0))}`} stroke="#8c704e" strokeWidth=".115" strokeDasharray=".055 .035" pointerEvents="none" />)}
         {side === 'west' && <path d={`M${point(gardenEdge, carport.z + .16)} L${point(gardenEdge, carport.z + carport.depth - .16)}`} stroke="#55624b" strokeWidth=".06" strokeDasharray=".06 .04" pointerEvents="none" />}
         {side === 'east' ? <>
           {eastBinContents.map(bin => <polygon key={bin.id} data-bin-volume={bin.vol} points={rectCorners({ x: bin.x, z: bin.z, width: bin.d, depth: bin.w }).map(([x,z]) => point(x,z).join(',')).join(' ')} fill={bin.color} opacity=".86" pointerEvents="none" />)}
-          {eastBikeRacks.map((bike,index) => <g key={index} data-bike-plan="true" pointerEvents="none">
+          {(!doubleStudy || doubleBikes ? eastBikeRacks : []).map((bike,index) => <g key={index} data-bike-plan="true" pointerEvents="none">
             <path d={`M${point(bike.x,bike.z-.24)} L${point(bike.x,bike.z+bike.wheelbase+.24)} M${point(bike.x-.20,bike.z+.88)} L${point(bike.x+.20,bike.z+.88)}`} fill="none" stroke={bike.color} strokeWidth=".065" strokeLinecap="round" />
           </g>)}
         </> : [0,1,2].map(index => <polygon key={index} points={rectCorners({ x: bins.x+.075+index*.75, z: bins.z+.04, width: .6, depth: .75 }).map(([x,z]) => point(x,z).join(',')).join(' ')} fill={['#71805d','#565c59','#4f7586'][index]} opacity=".82" pointerEvents="none" />)}

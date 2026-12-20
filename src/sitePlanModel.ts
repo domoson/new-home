@@ -1,6 +1,7 @@
+import {doubleStudy} from './doubleStudy'
 import { partner, partnerEnvelope, siteHouseEnvelope, siteHouseRect } from './context'
 import { distance, metres } from './measure'
-import { e3DrivewayPolygon, rectCorners, siteParking } from './parking'
+import { doubleHousePath, e3DrivewayPolygon, rectCorners, siteParking } from './parking'
 import type { SiteRect } from './parking'
 import { outdoorHeatPump, terraceArea, terraceMain, terraceOutline } from './terrace'
 import { contextAnnexes, contextBuildings, footprintPlacement, placementPoint } from './neighborhoodLayout'
@@ -30,10 +31,11 @@ export const siteItems: SiteItem[] = [
   { ...rectangle('house-west', 'Nachbar-DHH West', partnerEnvelope(), '#f3f4f1'), details: `${metres(partnerEnvelope().width)} × ${metres(partnerEnvelope().depth)} · schematische Hülle an der Kommunwand, ${metres(partner.z)} nach Süden versetzt (Abstandsfläche der Nordtraufe zur Nordgrenze)` },
   ...(['east'] as const).filter(() => terraceArea > 0).map(side => {
     const point = (east: number, south: number): [number, number] => { const { x, z } = siteHouseRect({ x: east, z: south, width: 0, depth: 0 }, side); return [x, z] }
-    return { ...rectangle(`terrace-${side}`, 'Terrasse Ost', terraceMain, '#d7c5a6', point), points: terraceOutline.map(([east, south]) => point(east, south)), dimensionPoints: rectCorners(terraceMain).map(([east, south]) => point(east, south)), details: `5,00 m × 3,00 m Holzdeck (Bretter West–Ost) + kleiner Osttritt 0,34 m × 1,21 m · ${terraceArea.toLocaleString('de-DE', { maximumFractionDigits: 2 })} m²` }
+    return { ...rectangle(`terrace-${side}`, 'Terrasse Ost', terraceMain, '#d7c5a6', point), points: terraceOutline.map(([east, south]) => point(east, south)), dimensionPoints: rectCorners(terraceMain).map(([east, south]) => point(east, south)), details: doubleStudy ? '5,00 × 2,26 m · Holzdeck · 11,30 m²' : `5,00 m × 3,00 m Holzdeck (Bretter West–Ost) + kleiner Osttritt 0,34 m × 1,21 m · ${terraceArea.toLocaleString('de-DE', { maximumFractionDigits: 2 })} m²` }
   }),
   { ...rectangle('heatpump-east', 'Außengerät WP', siteHouseRect(outdoorHeatPump.pad), '#cfd6d4'), details: `${metres(outdoorHeatPump.unit.width)} × ${metres(outdoorHeatPump.unit.depth)} m Gerät auf ${metres(outdoorHeatPump.pad.width)} × ${metres(outdoorHeatPump.pad.depth)} m Aufstellpodest nördlich des Hauses` },
-  { id: 'approach-east', name: 'Zufahrt & Fußweg Ost', points: e3DrivewayPolygon, color: '#dfe1d8', details: 'Helles Rechteckpflaster im Fischgrätenverband von Haustür/Vordach bis zur Straße An der Röth' },
+  ...(doubleStudy ? [{id:'path-double-east',name:'Hausweg vom Carport',points:doubleHousePath,color:'#b9d1c5',details:'0,95 m breiter Hausweg ab hinterer Dachkante zur Südosttür'}] : []),
+  { id: 'approach-east', name: doubleStudy ? 'Vorfeld Doppelcarport' : 'Zufahrt & Fußweg Ost', points: e3DrivewayPolygon, color: '#dfe1d8', details: doubleStudy ? '0,50 m Abstand zur Verkehrsgrenze, 3,20 m² Vorfeld' : 'Helles Rechteckpflaster im Fischgrätenverband von Haustür/Vordach bis zur Straße An der Röth' },
   ...siteParking.flatMap(({ side, roof, open, openPoint, openApron, bins, binAccess, bikeBay, bikeAccess, point, passagePoints, approach }) => {
     const house = side === 'east' ? 'Ost' : 'West'
     return [
@@ -43,10 +45,10 @@ export const siteItems: SiteItem[] = [
       ] : []),
       ...(bikeAccess ? [rectangle('access-bikes-east', 'Radzugang Ost', bikeAccess, '#dfe1d8', point)] : []),
       rectangle(`access-${side}`, `Tonnenzugang ${house}`, binAccess, '#dfe1d8', point),
-      { ...rectangle(`bins-${side}`, side === 'east' ? 'Tonnenbox' : `Mülltonnen ${house}`, bins, '#b5c4bd', point), details: side === 'east' ? 'Am Ostzaun · 2,00 m × 0,90 m · 80 l Rest, 120 l Bio, 240 l Papier · separates Stauraumfach' : '3 Tonnen nördlich vor dem Carport' },
+      { ...rectangle(`bins-${side}`, side === 'east' ? 'Tonnenbox' : `Mülltonnen ${house}`, bins, '#b5c4bd', point), details: side === 'east' ? (doubleStudy?'Hinter dem Doppelcarport · ':'Am Ostzaun · ')+'2,00 m × 0,90 m · 80 l Rest, 120 l Bio, 240 l Papier · separates Stauraumfach' : '3 Tonnen nördlich vor dem Carport' },
       ...(openApron ? [rectangle('access-open-east','Anschluss an gemeinsame Einfahrt',openApron,'#dfe1d8',openPoint)] : []),
-      { ...rectangle(`open-${side}`, side === 'east' ? 'Querstellplatz Ost' : `Stellplatz ${house}`, open, '#cbd6b5', openPoint), details: side === 'east' ? '5,30 m × 2,50 m parallel zur Straße · Rangieren über die gemeinsame Einfahrt; Vorentwurf ohne Nachweis der Gehwegüberfahrt' : '2,50 m × 5,00 m · Rasengitterstein neben der Zufahrt' },
-      { ...rectangle(`carport-${side}`, `Carport ${house}`, roof, side === 'east' ? '#e5d6bd' : '#e2e5e2', point), details: side === 'east' ? '3,00 m × 7,95 m · zusammenhängendes Holzdach für Pkw und vier Räder · Holzton wie Fassade' : '3,00 m × 6,00 m · Carport Nachbar West' },
+      ...((side==='east' && doubleStudy) ? [] : [{ ...rectangle(`open-${side}`, side === 'east' ? 'Querstellplatz Ost' : `Stellplatz ${house}`, open, '#cbd6b5', openPoint), details: side === 'east' ? '5,30 m × 2,50 m parallel zur Straße · Rangieren über die gemeinsame Einfahrt; Vorentwurf ohne Nachweis der Gehwegüberfahrt' : '2,50 m × 5,00 m · Rasengitterstein neben der Zufahrt' }]),
+      { ...rectangle(`carport-${side}`, side==='east' && doubleStudy ? 'Doppelcarport' : `Carport ${house}`, roof, side === 'east' ? (doubleStudy?'#dce4ca':'#e5d6bd') : '#e2e5e2', point), details: side === 'east' ? (doubleStudy ? '6,40 × 5,50 m · Gründach · zwei Plätze 2,50 × 5,00 m · Mitte 1,00 m frei · 0,05 m Ostabstand im Modell' : '3,00 m × 7,95 m · zusammenhängendes Holzdach für Pkw und vier Räder · Holzton wie Fassade') : '3,00 m × 6,00 m · Carport Nachbar West' },
       ...(bikeBay ? [{ ...rectangle('bikes-east', 'Radbereich', bikeBay, '#ebdfcc', point), details: '3,00 m × 1,95 m unter dem Carportdach · vier Räder mit versetztem Lenker · Zugang von Norden' }] : []),
     ]
   }),
