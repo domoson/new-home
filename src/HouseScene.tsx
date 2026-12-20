@@ -237,6 +237,13 @@ const livingViews = {
   Essplatz: [5.96, 9.78, .36, -.17],
 } as const
 type LivingView = keyof typeof livingViews
+// In portrait the HWR door would otherwise fill the frame. Look diagonally
+// across the lounge so the reading bench and the turn of the stair stay visible.
+const portraitViews: Record<LivingView, [number, number, number, number]> = {
+  Wohnen: [2.91, 9.84, .45, -.18],
+  Küche: [4.93, 3.19, -2.86, -.20],
+  Essplatz: [5.96, 9.78, .22, -.23],
+}
 
 export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, captureImage, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; captureImage: RefObject<(() => Promise<Blob>) | null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
@@ -442,7 +449,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       const livingView = (name: LivingView) => {
         if (!walker) return
-        const [x,z,yaw,pitch] = livingViews[name]
+        const [x,z,yaw,pitch] = host.clientWidth < host.clientHeight ? portraitViews[name] : livingViews[name]
         walker.teleport(new THREE.Vector3(x+housePlacement.x,0,z+housePlacement.z))
         camera.rotation.set(pitch,yaw,0,'YXZ')
         renderRequested = true
@@ -474,7 +481,15 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       let viewInset = insetRef.current
       const applyView = () => { if (viewInset > 0 && mode === 'orbit') camera.setViewOffset(host.clientWidth, host.clientHeight, 0, viewInset / 2, host.clientWidth, host.clientHeight); else camera.clearViewOffset() }
-      const resize = () => { renderRequested = true; renderer.setSize(host.clientWidth, host.clientHeight); camera.aspect = host.clientWidth / Math.max(1, host.clientHeight); camera.updateProjectionMatrix(); if (mode === 'orbit' && camera.aspect < .75) { camera.fov = 67; camera.updateProjectionMatrix() } applyView() }
+      const resize = () => {
+        renderRequested = true
+        renderer.setSize(host.clientWidth, host.clientHeight)
+        camera.aspect = host.clientWidth / Math.max(1, host.clientHeight)
+        if (mode === 'orbit' && camera.aspect < .75) camera.fov = 67
+        if (architectStudy && mode === 'walk') camera.fov = THREE.MathUtils.clamp(2 * Math.atan(.50 / camera.aspect) * 180 / Math.PI, 55, 80)
+        camera.updateProjectionMatrix()
+        applyView()
+      }
       const observer = new ResizeObserver(resize); observer.observe(host); resize()
       if (comparisonRef.current) compareSite(comparisonRef.current)
       compareCommands.current = { apply: compareSite, view(view) {
