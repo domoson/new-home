@@ -15,6 +15,7 @@ import { elevations, floorIds, houseEnvelope, housePlacement, makeFloor } from '
 import type { FloorId, WindowEdit } from './model'
 import type { PhotoOptions, PhotoStudio } from './photo'
 import { buildScene } from './scene'
+import { readMirrorPreference, saveMirrorPreference } from './planarMirror'
 import { createScalePeople, familySizes } from './scalePeople'
 import { daylightLevels, lightingCircuits } from './lighting'
 import { createOutdoorLighting } from './outdoorLighting'
@@ -226,7 +227,15 @@ function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
 
 export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, captureImage, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; captureImage: RefObject<(() => Promise<Blob>) | null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
-  const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
+  const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
+  const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
+  const latestReflections = useRef(mirrorReflections)
+  const changeReflections = (enabled: boolean) => {
+    latestReflections.current = enabled
+    setMirrorReflections(enabled)
+    saveMirrorPreference(enabled)
+    commands.current?.reflections(enabled)
+  }
   const [comparison,setComparison] = useState<SiteComparison | null>(null)
   const [aerialStatus, setAerialStatus] = useState<AerialStatus>('idle')
   const comparisonRef = useRef<SiteComparison | null>(null)
@@ -275,6 +284,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       sky.castShadow = true; sky.shadow.mapSize.set(2048, 2048); sky.shadow.camera.left = -18; sky.shadow.camera.right = 18; sky.shadow.camera.top = 18; sky.shadow.camera.bottom = -18; sky.shadow.camera.far = 70; sky.shadow.normalBias = .015; sky.shadow.bias = -.0001; scene.add(sky, sky.target)
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
       const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, latestSettings.current.westHouseView); scene.add(model.group)
+      model.setMirrorReflections(latestReflections.current)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
         if (cancelled) return
         setFamilyStatus(state)
@@ -669,7 +679,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const distance = Math.max(5, (opening.width + 2) / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect))
         camera.position.copy(controls.target).addScaledVector(direction, distance); controls.update(); renderRequested = true
       }
-      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; if (!studio?.display()) renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, home, facade: facadeView, presetView, settings: applySettings, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
+      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; if (!studio?.display()) renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, home, facade: facadeView, presetView, settings: applySettings, reflections(enabled) { model.setMirrorReflections(enabled); renderRequested = true }, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
       showFrame(frameRef.current)
       let last = performance.now(), accumulator = 0, lastFloor = floorId as string
       renderer.setAnimationLoop(() => {
@@ -859,6 +869,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           <label className="check-setting"><input type="checkbox" checked={photo.high} onChange={event => setPhoto({ ...photo, high: event.target.checked })} />Fein · höhere Auflösung</label>
         </>}
       </div>
+      <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
       <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
       <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
       <div className="settings-heading"><Sun size={16} /><strong>Sonnenstand</strong><output>{clock}</output></div>

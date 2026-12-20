@@ -6,15 +6,29 @@ import * as THREE from 'three'
 // and desktop mirrors share a render target. Phones instead reuse small
 // per-mirror textures between staggered render passes.
 
-export type MirrorSet = { create: (geometry: THREE.BufferGeometry) => THREE.Mesh; dispose: () => void }
-type Options = { range?: number; maxSize?: number; samples?: number; tint?: THREE.ColorRepresentation; mobile?: boolean; now?: () => number }
+export type MirrorSet = { create: (geometry: THREE.BufferGeometry) => THREE.Mesh; setEnabled: (enabled: boolean) => void; dispose: () => void }
+type Options = { range?: number; maxSize?: number; samples?: number; tint?: THREE.ColorRepresentation; mobile?: boolean; enabled?: boolean; now?: () => number }
 export const mobileMirrorQuality = { range: 8, maxSize: 384, samples: 0, scale: .45, refreshMs: 84, passSpacingMs: 34 } as const
 
-const isMobileMirrorDevice = () => typeof window !== 'undefined' && (
+export const isMobileMirrorDevice = () => typeof window !== 'undefined' && (
   window.matchMedia?.('(pointer: coarse)').matches ||
   /Android|iPhone|iPad|iPod/i.test(window.navigator.userAgent) ||
   (window.navigator.maxTouchPoints > 1 && window.matchMedia?.('(hover: none)').matches)
 )
+
+const preferenceKey = 'new-home.realtime-mirrors'
+
+export function readMirrorPreference() {
+  try {
+    const saved = window.localStorage.getItem(preferenceKey)
+    if (saved === 'on' || saved === 'off') return saved === 'on'
+  } catch { /* private browsing or no browser */ }
+  return !isMobileMirrorDevice()
+}
+
+export function saveMirrorPreference(enabled: boolean) {
+  try { window.localStorage.setItem(preferenceKey, enabled ? 'on' : 'off') } catch { /* still active for this view */ }
+}
 
 const vertexShader = /* glsl */`
   uniform mat4 textureMatrix;
@@ -49,14 +63,21 @@ const drawingBuffer = new THREE.Vector2(), raycaster = new THREE.Raycaster(), hi
 
 const shown = (object: THREE.Object3D | null) => { for (; object; object = object.parent) if (!object.visible) return false; return true }
 
-export function createMirrorSet({ mobile = isMobileMirrorDevice(), range = mobile ? mobileMirrorQuality.range : 12, maxSize = mobile ? mobileMirrorQuality.maxSize : 2048, samples = mobile ? mobileMirrorQuality.samples : 4, tint = '#f2f6f3', now = () => performance.now() }: Options = {}): MirrorSet {
+export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mobile, range = mobile ? mobileMirrorQuality.range : 12, maxSize = mobile ? mobileMirrorQuality.maxSize : 2048, samples = mobile ? mobileMirrorQuality.samples : 4, tint = '#f2f6f3', now = () => performance.now() }: Options = {}): MirrorSet {
   const targets: THREE.WebGLRenderTarget[] = []
   const makeTarget = () => {
     const target = new THREE.WebGLRenderTarget(1, 1, { samples, type: THREE.HalfFloatType })
     targets.push(target)
     return target
   }
-  const desktopTarget = mobile ? undefined : makeTarget()
+  let desktopTarget: THREE.WebGLRenderTarget | undefined
+  const configure: ((enabled: boolean) => void)[] = []
+  // Keep the photo renderer's physical glass material mapping, without running a planar pass.
+  const staticGlass = new THREE.MeshBasicMaterial({ name: 'PlanarMirror', color: '#9eaeae' })
+  const releaseTargets = () => {
+    for (const target of targets.splice(0)) target.dispose()
+    desktopTarget = undefined
+  }
   let nextMobilePass = 0
   const camera = new THREE.PerspectiveCamera(), materials: THREE.ShaderMaterial[] = []
   const occluders = new WeakMap<THREE.Object3D, THREE.Mesh[]>()
@@ -79,7 +100,7 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), range = mobil
       uniforms: { tDiffuse: { value: null }, textureMatrix: { value: new THREE.Matrix4() }, tint: { value: new THREE.Color(tint) }, fallback: { value: new THREE.Color('#9eaeae') }, live: { value: 0 } },
     })
     materials.push(material)
-    const mesh = new THREE.Mesh(geometry, material), uniforms = material.uniforms
+    const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(geometry, material), uniforms = material.uniforms
     let mobileTarget: THREE.WebGLRenderTarget | undefined, cached = false, nextRefresh = 0
     const useCache = () => {
       if (cached && mobileTarget) {
@@ -92,7 +113,7 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), range = mobil
     const corners = [[min.x, min.y], [max.x, min.y], [max.x, max.y], [min.x, max.y]].map(([x, y]) => new THREE.Vector3(x, y, 0))
     const probes = [.15, .5, .85].flatMap(u => [.15, .5, .85].map(v => new THREE.Vector3(THREE.MathUtils.lerp(min.x, max.x, u), THREE.MathUtils.lerp(min.y, max.y, v), 0)))
 
-    mesh.onBeforeRender = (renderer, scene, active) => {
+    const reflect: THREE.Mesh['onBeforeRender'] = (renderer, scene, active) => {
       uniforms.live.value = 0; uniforms.tDiffuse.value = null
       if (reflecting || !(active instanceof THREE.PerspectiveCamera)) return
       mirrorPosition.setFromMatrixPosition(mesh.matrixWorld); cameraPosition.setFromMatrixPosition(active.matrixWorld)
@@ -133,7 +154,7 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), range = mobil
       let width = (x1 - x0) / 2 * drawingBuffer.x, height = (y1 - y0) / 2 * drawingBuffer.y
       const scale = Math.min(mobile ? mobileMirrorQuality.scale : 1, maxSize / Math.max(width, height))
       width = Math.max(1, Math.ceil(width * scale)); height = Math.max(1, Math.ceil(height * scale))
-      const target = desktopTarget ?? (mobileTarget ??= makeTarget())
+      const target = mobile ? (mobileTarget ??= makeTarget()) : (desktopTarget ??= makeTarget())
       const targetWidth = fit(target.width, width), targetHeight = fit(target.height, height)
       if (targetWidth !== target.width || targetHeight !== target.height) target.setSize(targetWidth, targetHeight)
       target.viewport.set(0, 0, width, height); target.scissor.set(0, 0, width, height); target.scissorTest = true
@@ -174,7 +195,31 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), range = mobil
       }
       uniforms.live.value = 1; uniforms.tDiffuse.value = target.texture
     }
+    const setMeshMode = (live: boolean) => {
+      mesh.material = live ? material : staticGlass
+      mesh.onBeforeRender = live ? reflect : THREE.Object3D.prototype.onBeforeRender
+      if (!live) {
+        mobileTarget = undefined
+        cached = false; nextRefresh = 0
+        uniforms.live.value = 0; uniforms.tDiffuse.value = null
+      }
+    }
+    configure.push(setMeshMode)
+    setMeshMode(enabled)
     return mesh
   }
-  return { create, dispose() { for (const target of targets) target.dispose(); for (const material of materials) material.dispose() } }
+  return {
+    create,
+    setEnabled(live) {
+      if (live === enabled) return
+      enabled = live
+      for (const setMeshMode of configure) setMeshMode(enabled)
+      if (!enabled) { nextMobilePass = 0; releaseTargets() }
+    },
+    dispose() {
+      releaseTargets()
+      for (const material of materials) material.dispose()
+      staticGlass.dispose()
+    },
+  }
 }
