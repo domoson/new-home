@@ -34,17 +34,19 @@ export const siteItems: SiteItem[] = [
   }),
   { ...rectangle('heatpump-east', 'Außengerät WP', siteHouseRect(outdoorHeatPump.pad), '#cfd6d4'), details: `${metres(outdoorHeatPump.unit.width)} × ${metres(outdoorHeatPump.unit.depth)} m Gerät auf ${metres(outdoorHeatPump.pad.width)} × ${metres(outdoorHeatPump.pad.depth)} m Aufstellpodest nördlich des Hauses` },
   { id: 'approach-east', name: 'Zufahrt & Fußweg Ost', points: e3DrivewayPolygon, color: '#dfe1d8', details: 'Helles Rechteckpflaster im Fischgrätenverband von Haustür/Vordach bis zur Straße An der Röth' },
-  ...siteParking.flatMap(({ side, carport, open, bins, binAccess, point, passagePoints, approach }) => {
+  ...siteParking.flatMap(({ side, roof, open, bins, binAccess, bikeBay, bikeAccess, point, passagePoints, approach }) => {
     const house = side === 'east' ? 'Ost' : 'West'
     return [
       ...(side === 'west' ? [
         { id: `approach-${side}`, name: `Hausweg ${house}`, points: approach, color: '#dfe1d8', details: `0,90 m Anschlussbreite · ${metres(distance({ x: approach[0][0], z: approach[0][1] }, { x: approach[3][0], z: approach[3][1] }))} Länge` },
         { id: `path-${side}`, name: `Seitenweg ${house}`, points: passagePoints.map(([x, z]) => point(x, z)), color: '#dfe1d8', details: `0,90 m breit · ${metres(passagePoints[3][1] - passagePoints[0][1])} äußere Kante` },
       ] : []),
+      ...(bikeAccess ? [rectangle('access-bikes-east', 'Radzugang Ost', bikeAccess, '#dfe1d8', point)] : []),
       rectangle(`access-${side}`, `Tonnenzugang ${house}`, binAccess, '#dfe1d8', point),
-      { ...rectangle(`bins-${side}`, `Mülltonnen ${house}`, bins, '#b5c4bd', point), details: side === 'east' ? '4 Tonnen (Blau / Gelb / Schwarz / Braun · 2 große, 2 kleinere) nördlich vor dem Carport' : '3 Tonnen nördlich vor dem Carport' },
+      { ...rectangle(`bins-${side}`, side === 'east' ? 'Tonnenbox' : `Mülltonnen ${house}`, bins, '#b5c4bd', point), details: side === 'east' ? 'Am Ostzaun · 2,00 m × 0,90 m · 80 l Rest, 120 l Bio, 240 l Papier · separates Stauraumfach' : '3 Tonnen nördlich vor dem Carport' },
       { ...rectangle(`open-${side}`, `Stellplatz ${house}`, open, '#cbd6b5', point), details: '2,50 m × 5,00 m · Rasengitterstein westlich neben der Zufahrt' },
-      { ...rectangle(`carport-${side}`, `Carport ${house}`, carport, side === 'east' ? '#e5d6bd' : '#e2e5e2', point), details: side === 'east' ? '3,00 m × 6,00 m · Holzcarport mit dunkler Dachkante und teils offenen, vertikalen Lamellen · Holzton wie Fassade' : '3,00 m × 6,00 m · Carport Nachbar West' },
+      { ...rectangle(`carport-${side}`, `Carport ${house}`, roof, side === 'east' ? '#e5d6bd' : '#e2e5e2', point), details: side === 'east' ? '3,00 m × 7,95 m · zusammenhängendes Holzdach für Pkw und vier Räder · Holzton wie Fassade' : '3,00 m × 6,00 m · Carport Nachbar West' },
+      ...(bikeBay ? [{ ...rectangle('bikes-east', 'Radbereich', bikeBay, '#ebdfcc', point), details: '3,00 m × 1,95 m unter dem Carportdach · vier Räder mit versetztem Lenker · Zugang von Norden' }] : []),
     ]
   }),
 ]

@@ -9,6 +9,7 @@ import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Po
 import { addDirectNeighbors } from './directNeighbors'
 import { createSeatLeon } from './seatLeon'
 import { createCarParking } from './carParking'
+import { addEastBicycles, addEastBinCabinet } from './carportAccessories'
 import { createContextTree } from './contextTree'
 import { contextVegetation, frontGardenBeds } from './contextVegetation'
 import { splashStripLevel, splashStripParts } from './splashStrip'
@@ -317,7 +318,7 @@ export function createSurroundings() {
     box(garden, plantBed.x + .45 + (idx % 2) * .8, construction.terrain, plantBed.z + .4 + idx * .62, .55, .42 + (idx % 3) * .14, .55, foliage[idx % foliage.length]).name = 'terrace-bed-shrub'
   }
 
-  for (const { side, carport, covered, open, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach } of siteParking) {
+  for (const { side, carport, roof: canopy, bikeBay, bikeAccess, covered, open, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach } of siteParking) {
     const parking = new THREE.Group(); parking.name = `parking-area-${side}`; parking.position.set(origin.x, 0, origin.z); parking.rotation.y = -angle; garden.add(parking)
     const structure = new THREE.Group(); structure.name = `carport-${side}`; parking.add(structure)
     const groundY = construction.terrain
@@ -331,22 +332,22 @@ export function createSurroundings() {
       const design = eastCarportTimber, wood = carportWood.east, g = groundY
       const { post, headroom, roofTop, roofEdge: fascia } = design
       const x0 = .085, x1 = carport.width - x0 - post
-      const postSet = [[x0,.105],[x1,.105],[x0,2.60],[x0,5.755],[x1,5.755]]
+      const postSet = [[x0,canopy.z+.105],[x1,canopy.z+.105],[x0,.105],[x1,.105],[x0,2.60],[x0,5.755],[x1,5.755]]
       for (const [x,z] of postSet) {
         solid(x,g+.065,z,post,headroom-.065,post,wood,'carport-timber-post')
         box(structure,x+.015,g+.003,z+.015,post-.03,.073,post-.03,eastCarportMetal).name = 'carport-metal-shoe'
       }
-      const beamH = .19
-      for (const x of [x0,x1]) solid(x,g+headroom,x0,post,beamH,carport.depth-2*x0,eastBeam,'carport-timber-side-beam')
-      for (const z of [.095,carport.depth-.215]) solid(x0+post,g+headroom,z,x1-x0-post,beamH,.12,eastBeam,'carport-timber-header')
-      for(let z=.40;z<carport.depth-.25;z+=.42) box(structure,x0+post,g+headroom+.102,z,x1-x0-post,.085,.043,eastBeam).name='carport-exposed-joist'
-      solid(.031,g+roofTop-.101,.031,carport.width-.062,.062,carport.depth-.062,eastBeam,'carport-timber-deck')
-      box(structure,.012,g+roofTop-.036,.012,carport.width-.024,.024,carport.depth-.024,eastCarportMembrane).name='carport-membrane'
-      for (const x of [0,carport.width-.028]) box(structure,x,g+roofTop-fascia,0,.028,fascia,carport.depth,eastCarportMetal).name='carport-metal-edge'
-      for (const z of [0,carport.depth-.028]) box(structure,.028,g+roofTop-fascia,z,carport.width-.056,fascia,.028,eastCarportMetal).name='carport-metal-edge'
-      box(structure,.18,g+roofTop-.097,.037,carport.width-.36,.048,.045,eastCarportMetal).name='carport-concealed-gutter'
+      const beamH = .19, north = canopy.z, south = canopy.z + canopy.depth
+      for (const x of [x0,x1]) solid(x,g+headroom,north+x0,post,beamH,canopy.depth-2*x0,eastBeam,'carport-timber-side-beam')
+      for (const z of [north+.095,south-.215]) solid(x0+post,g+headroom,z,x1-x0-post,beamH,.12,eastBeam,'carport-timber-header')
+      for(let z=north+.40;z<south-.25;z+=.42) box(structure,x0+post,g+headroom+.102,z,x1-x0-post,.085,.043,eastBeam).name='carport-exposed-joist'
+      solid(.031,g+roofTop-.101,north+.031,canopy.width-.062,.062,canopy.depth-.062,eastBeam,'carport-timber-deck')
+      box(structure,.012,g+roofTop-.036,north+.012,canopy.width-.024,.024,canopy.depth-.024,eastCarportMembrane).name='carport-membrane'
+      for (const x of [0,canopy.width-.028]) box(structure,x,g+roofTop-fascia,north,.028,fascia,canopy.depth,eastCarportMetal).name='carport-metal-edge'
+      for (const z of [north,south-.028]) box(structure,.028,g+roofTop-fascia,z,canopy.width-.056,fascia,.028,eastCarportMetal).name='carport-metal-edge'
+      box(structure,.18,g+roofTop-.097,north+.037,canopy.width-.36,.048,.045,eastCarportMetal).name='carport-concealed-gutter'
       const pipe = new THREE.Mesh(new THREE.CylinderGeometry(.026,.026,headroom+fascia,16),eastCarportMetal)
-      pipe.position.set(x1+.031,g+(headroom+fascia)/2,.083); pipe.name='carport-downpipe'; pipe.castShadow=true; structure.add(pipe)
+      pipe.position.set(x1+.031,g+(headroom+fascia)/2,north+.083); pipe.name='carport-downpipe'; pipe.castShadow=true; structure.add(pipe)
       const slat = design.screen
       const matrix = new THREE.Matrix4(), rotation=new THREE.Quaternion()
       for (const line of design.screens) {
@@ -364,21 +365,18 @@ export function createSurroundings() {
         const centre=point(line.x+extentX/2,line.z+extentZ/2)
         colliders.push({position:new THREE.Vector3(centre[0],g+slat.top/2,centre[1]),size:new THREE.Vector3(extentX,slat.top,extentZ),rotation:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-angle)})
       }
-      band(parking, rectCorners(carport), groundY + .014, herringbonePaving, 'carport-floor')
-      // 4 Mülltonnen nördlich vor dem Carport: Blau, Gelb, Schwarz, Braun (2 größere, 2 kleinere)
-      const binSpecs = [
-        { color: '#3b6ea5', body: '#365e8c', w: .62, d: .66, h: 1.06 },
-        { color: '#dcb434', body: '#4a4f4d', w: .62, d: .66, h: 1.06 },
-        { color: '#3a3e3d', body: '#3a3e3d', w: .52, d: .56, h: .96 },
-        { color: '#75533c', body: '#654835', w: .52, d: .56, h: .96 },
-      ]
-      let binX = .12
-      for (const [index, spec] of binSpecs.entries()) {
-        const south = carport.z - spec.d - .18
-        solid(carport.x + binX, groundY + .015, south, spec.w, spec.h - .06, spec.d, material(spec.body), `bin-east-${index}`)
-        box(structure, carport.x + binX - .015, groundY + .015 + spec.h - .06, south - .015, spec.w + .03, .06, spec.d + .03, material(spec.color)).name = 'bin-lid'
-        binX += spec.w + .09
+      band(parking, rectCorners(canopy), g+.014, herringbonePaving, 'carport-floor')
+      if (bikeBay) {
+        const accentTile = material('#c4bcb0', paverTexture)
+        band(parking, rectCorners({ ...bikeBay, depth: .23 }), g+.015, accentTile, 'bike-bay-threshold')
+        addEastBicycles(structure,g+.014,material)
       }
+      if (bikeAccess) band(parking, rectCorners(bikeAccess), g+.015, herringbonePaving, 'bike-apron-east')
+      band(parking, rectCorners(binAccess), g+.016, herringbonePaving, 'bin-access-east')
+      band(parking, rectCorners(bins), g+.014, herringbonePaving, 'bin-pad-east')
+      const binCenter = point(bins.x+bins.width/2,bins.z+bins.depth/2)
+      colliders.push({ position: new THREE.Vector3(binCenter[0],g+.95,binCenter[1]), size: new THREE.Vector3(bins.width,1.9,bins.depth), rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-angle) })
+      addEastBinCabinet(structure,g+.014,bins,wood,eastBeam,eastCarportMetal,material)
       // Offener Stellplatz in Rasengitterstein westlich der Zufahrt
       const openStall = new THREE.Group(); openStall.name = 'parking-east-open'; parking.add(openStall)
       band(openStall, rectCorners({ ...open, depth: streetZ(open.x + open.width / 2) - open.z }), groundY + .01, grassPaving, 'grass-parking')

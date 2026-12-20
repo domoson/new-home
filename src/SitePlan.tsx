@@ -8,7 +8,7 @@ import type { GardenDisplay } from './GardenAreaView'
 import { usePlanGestures } from './planGestures'
 import { distance, metres } from './measure'
 import type { PlanPoint } from './measure'
-import { eastCarportTimber, parkingEntrance, rectCorners, siteParking } from './parking'
+import { eastBikeRacks, eastBinContents, eastCarportTimber, parkingEntrance, rectCorners, siteParking } from './parking'
 import { neighborItems, siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { neighborhoodParcels, neighborhoodRoads } from './neighborhoodLayout'
@@ -115,8 +115,8 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
       {siteItems.map(item => <g key={item.id} data-site-object={item.id} role="button" tabIndex={0} aria-label={`${item.name}: ${item.details}`} onClick={() => { if (!measuring) onSelect(item) }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(item) } }}>
         <title>{item.name}: {item.details}</title>
         <polygon points={item.points.map(point => point.join(',')).join(' ')} fill={item.color} stroke={selected === item.id ? '#247d7a' : '#718276'} strokeWidth={selected === item.id ? 2 : .7} vectorEffect="non-scaling-stroke" />
-        {!item.id.startsWith('approach') && !item.id.startsWith('path') && !item.id.startsWith('access') && <text x={item.points.reduce((sum, point) => sum + point[0], 0) / item.points.length} y={item.points.reduce((sum, point) => sum + point[1], 0) / item.points.length} textAnchor="middle" fontSize={item.id.startsWith('bins') ? '.26' : '.38'} fill="#314f42" pointerEvents="none">{item.name}</text>}
-        {dimensions && item.width && item.depth && !item.id.startsWith('access') && <><Dimension start={(item.dimensionPoints ?? item.points)[0]} end={(item.dimensionPoints ?? item.points)[1]} offset={item.id.startsWith('bins') ? -.22 : .55} /><Dimension start={(item.dimensionPoints ?? item.points)[1]} end={(item.dimensionPoints ?? item.points)[2]} offset={.35} /></>}
+        {!item.id.startsWith('approach') && !item.id.startsWith('path') && !item.id.startsWith('access') && <text x={item.points.reduce((sum, point) => sum + point[0], 0) / item.points.length} y={item.points.reduce((sum, point) => sum + point[1], 0) / item.points.length} textAnchor="middle" fontSize={item.id.startsWith('bins') || item.id === 'bikes-east' ? '.26' : '.38'} fill="#314f42" pointerEvents="none">{item.name}</text>}
+        {dimensions && item.width && item.depth && !item.id.startsWith('access') && item.id !== 'bikes-east' && <><Dimension start={(item.dimensionPoints ?? item.points)[0]} end={(item.dimensionPoints ?? item.points)[1]} offset={item.id.startsWith('bins') ? -.22 : .55} /><Dimension start={(item.dimensionPoints ?? item.points)[1]} end={(item.dimensionPoints ?? item.points)[2]} offset={.35} /></>}
         {dimensions && item.id.startsWith('path') && <Dimension start={[(item.points[0][0] + item.points[3][0]) / 2, (item.points[0][1] + item.points[3][1]) / 2]} end={[(item.points[1][0] + item.points[2][0]) / 2, (item.points[1][1] + item.points[2][1]) / 2]} label="0,90 m" />}
       </g>)}
       {siteParking.map(({ side, carport, covered, bins, gardenEdge, point, streetZ, open }) => <g key={side}>
@@ -124,15 +124,12 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
         {side === 'west' ? <path d={`M${point(carport.x, carport.z)} L${point(carport.x + carport.width, carport.z)}`} stroke="#55624b" strokeWidth=".12" /> :
           eastCarportTimber.screens.map(line => <path key={line.id} data-carport-screen={line.id} d={`M${point(line.x,line.z)} L${point(line.x+(line.axis==='x' ? line.span : 0),line.z+(line.axis==='z' ? line.span : 0))}`} stroke="#8c704e" strokeWidth=".115" strokeDasharray=".055 .035" pointerEvents="none" />)}
         {side === 'west' && <path d={`M${point(gardenEdge, carport.z + .16)} L${point(gardenEdge, carport.z + carport.depth - .16)}`} stroke="#55624b" strokeWidth=".06" strokeDasharray=".06 .04" pointerEvents="none" />}
-        {(side === 'east'
-          ? [
-            { x: .12, w: .62, d: .66, color: '#3b6ea5' },
-            { x: .83, w: .62, d: .66, color: '#dcb434' },
-            { x: 1.54, w: .52, d: .56, color: '#3a3e3d' },
-            { x: 2.15, w: .52, d: .56, color: '#75533c' },
-          ]
-          : [0, 1, 2].map(index => ({ x: bins.x + .075 + index * .75, w: .6, d: .75, color: ['#71805d', '#565c59', '#4f7586'][index] }))
-        ).map((bin, index) => <polygon key={index} points={rectCorners({ x: bin.x, z: side === 'east' ? carport.z - bin.d - .18 : bins.z + .04, width: bin.w, depth: bin.d }).map(([x, z]) => point(x, z).join(',')).join(' ')} fill={bin.color} opacity=".82" pointerEvents="none" />)}
+        {side === 'east' ? <>
+          {eastBinContents.map(bin => <polygon key={bin.id} data-bin-volume={bin.vol} points={rectCorners({ x: bin.x, z: bin.z, width: bin.d, depth: bin.w }).map(([x,z]) => point(x,z).join(',')).join(' ')} fill={bin.color} opacity=".86" pointerEvents="none" />)}
+          {eastBikeRacks.map((bike,index) => <g key={index} data-bike-plan="true" pointerEvents="none">
+            <path d={`M${point(bike.x,bike.z-.24)} L${point(bike.x,bike.z+bike.wheelbase+.24)} M${point(bike.x-.20,bike.z+.88)} L${point(bike.x+.20,bike.z+.88)}`} fill="none" stroke={bike.color} strokeWidth=".065" strokeLinecap="round" />
+          </g>)}
+        </> : [0,1,2].map(index => <polygon key={index} points={rectCorners({ x: bins.x+.075+index*.75, z: bins.z+.04, width: .6, depth: .75 }).map(([x,z]) => point(x,z).join(',')).join(' ')} fill={['#71805d','#565c59','#4f7586'][index]} opacity=".82" pointerEvents="none" />)}
         {dimensions && (() => {
           const corners = rectCorners(carport).map(([x, z]) => point(x, z)), start = corners.reduce((best, corner) => boundaryDistance(corner, 2) < boundaryDistance(best, 2) ? corner : best)
           const south = siteBoundary[2], west = siteBoundary[3], length = lineLength(south, west), gap = boundaryDistance(start, 2)

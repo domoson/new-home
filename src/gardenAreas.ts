@@ -97,7 +97,7 @@ export function remainingGardenArea(zone: Polygon, obstacles: Polygon[]) {
 const eastParking = siteParking.find(p => p.side === 'east')!
 export const gardenObstacles: Polygon[] = [
   e3DrivewayPolygon,
-  ...[eastParking.carport, eastParking.open, eastParking.binAccess, eastParking.bins]
+  ...[eastParking.roof, eastParking.open, eastParking.binAccess, eastParking.bins, ...(eastParking.bikeAccess ? [eastParking.bikeAccess] : [])]
     .map(rect => rectCorners(rect).map(([x, z]) => eastParking.point(x, z))),
   ...[...terraceParts, terraceStep, outdoorHeatPump.pad].map(rect => rectCorners(siteHouseRect(rect))),
   ...[...siteEntrySteps, ...siteLightWells, ...splashStripParts].map(rectCorners),

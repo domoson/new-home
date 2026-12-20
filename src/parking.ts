@@ -8,12 +8,24 @@ export const carportScreen = { depth: .06, width: .06, pitch: .1, base: -.04 }
 // Visual design only, not a dimensioning or approval of timber sections.
 export const eastCarportTimber = {
   headroom: 2.27, post: .12, roofTop: 2.56, roofEdge: .105,
+  bikeDepth: 1.95,
   screens: [
     { id: 'back', axis: 'x', x: .175, z: .20, span: 2.65 },
+    { id: 'bike-east', axis: 'z', x: 2.88, z: -1.78, span: 1.71 },
     { id: 'garden', axis: 'z', x: .14, z: .26, span: 2.40 },
   ],
   screen: { width: .044, depth: .044, pitch: .089, bottom: .17, top: 2.27 },
 } as const
+
+// All dimensions are local to the carport, positive z points toward the road.
+export const eastBikeRacks = ['#406b60', '#aa785c', '#5a7682', '#696556'].map((color, i) => ({ x: .53 + i * .65, z: -1.55 + (i % 2) * .10, wheelbase: 1.06, radius: .325, handleHeight: .97 + (i % 2) * .10, color }))
+export const eastBinSpecs = [
+  { id: 'rest', vol: 80, w: .445, d: .52, h: .935, pitch: .54, color: '#454640' },
+  { id: 'bio', vol: 120, w: .48, d: .55, h: .98, pitch: .56, color: '#796253' },
+  { id: 'paper', vol: 240, w: .582, d: .73, h: 1.075, pitch: .72, color: '#657653' },
+] as const
+export const eastBins = { x: 2.24, z: -5.20, width: .90, depth: 2.00 } as const
+export const eastBinContents = eastBinSpecs.map((bin, i) => ({ ...bin, x: eastBins.x + .115, z: eastBins.z + .08 + eastBinSpecs.slice(0, i).reduce((sum, item) => sum + item.pitch, 0) }))
 
 export const e3DrivewayPolygon: [number, number][] = [
   [9.681, boundaryZ(9.681, 2)],
@@ -52,13 +64,17 @@ export const siteParking = (['east', 'west'] as const).map(side => {
   const gardenEdge = side === 'east' ? carport.x : carport.x + carport.width
   // Stall sits .125 m from the fence edge so the lamella side keeps .375 m for opening doors
   const covered = { x: carport.x + (side === 'east' ? .375 : .125), z: carport.z + .5, width: 2.5, depth: 5 }
-  const bins = { x: carport.x + .5, z: carport.z - .95, width: 2.25, depth: .9 }
-  const binAccess = { x: carport.x, z: carport.z - 1.85, width: carport.width, depth: .9 }
+  const bikeBay = side === 'east' ? { x: carport.x, z: -eastCarportTimber.bikeDepth, width: carport.width, depth: eastCarportTimber.bikeDepth } : undefined
+  const apronStart = eastBins.z + eastBins.depth
+  const bikeAccess = bikeBay ? { x: bikeBay.x, z: apronStart, width: bikeBay.width, depth: bikeBay.z - apronStart } : undefined
+  const roof = bikeBay ? { ...carport, z: bikeBay.z, depth: carport.depth + bikeBay.depth } : carport
+  const bins = side === 'east' ? eastBins : { x: carport.x + .5, z: carport.z - .95, width: 2.25, depth: .9 }
+  const binAccess = side === 'east' ? { x: 1.10, z: eastBins.z, width: eastBins.x - 1.10, depth: eastBins.depth } : { x: carport.x, z: carport.z - 1.85, width: carport.width, depth: .9 }
   const passagePoints: [number, number][] = [[passage.x, passage.z], [passage.x + passage.width, passage.z], [passage.x + passage.width, streetZ(passage.x + passage.width)], [passage.x, streetZ(passage.x)]]
   const entrance: [number, number] = side === 'east' ? [house.width + 1 + housePlacement.x, 1.1 + housePlacement.z] : [-partner.width - 1 - housePlacement.x, partner.z + 1.1 + housePlacement.z]
   const join = point(passage.x + passage.width / 2, passage.z)
   const approach: [number, number][] = [[entrance[0] - .45, entrance[1]], [entrance[0] + .45, entrance[1]], [join[0] + .45, join[1]], [join[0] - .45, join[1]]]
-  return { side, carport, covered, open, passage, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach }
+  return { side, carport, roof, bikeBay, bikeAccess, covered, open, passage, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach }
 })
 
 export function parkingEntrance(east: number) {
