@@ -285,6 +285,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
       const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, latestSettings.current.westHouseView); scene.add(model.group)
       model.setMirrorReflections(latestReflections.current)
+      model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
         if (cancelled) return
         setFamilyStatus(state)
@@ -358,6 +359,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value.west[key], 'west')
         model.setCladding(value.west.composition, value.west.woodTone, value.west.woodProfile, 'west', value.west.timber)
         for (const side of ['east', 'west'] as const) model.setFinish('interiorDoor', value.interiorDoor, side)
+        model.setSolarVisible(value.showSolar)
         model.setDrempel(value.dgDrempel)
         walker?.setDrempel(value.dgDrempel)
         model.setInteriorCeiling(value.interiorCeiling)
@@ -870,6 +872,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         </>}
       </div>
       <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
+      <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>10,58 kWp · 12 Module Süd, 11 Nord · Entwurf nach EG-Musterangebot, Dachfenster unverändert.</output></fieldset>
       <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
       <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
       <div className="settings-heading"><Sun size={16} /><strong>Sonnenstand</strong><output>{clock}</output></div>

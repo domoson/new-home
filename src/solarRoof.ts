@@ -1,0 +1,42 @@
+import { house, roofEnvelope, roofWindows } from './model'
+
+// IBC Module Transparent 460 LS-TZ1, article no. 2006300046. Dimensions are measured in the roof plane.
+export const solarModule = { width: 1.134, length: 1.762, thickness: .030, power: 460 } as const
+export type SolarSide = 'north' | 'south'
+export type RoofArea = { x: number; t: number; width: number; length: number }
+export type SolarPanel = RoofArea & { id: string; side: SolarSide; portrait: boolean }
+export const ridgeZ = house.depth / 2
+export const pitchRad = house.pitch * Math.PI / 180
+export const roofCos = Math.cos(pitchRad)
+export const roofZ = (side: SolarSide, t: number) => ridgeZ + (side === 'north' ? -1 : 1) * t * roofCos
+export const roofSlopeLength = (side: SolarSide) => {
+  const edge = roofEnvelope()
+  return Math.abs((side === 'north' ? edge.z : edge.z + edge.depth) - ridgeZ) / roofCos
+}
+export const solarRoofWindows = roofWindows.map(w => {
+  const edge = w.z + w.depth
+  const side: SolarSide = edge < ridgeZ ? 'north' : 'south'
+  return { id: w.id, side, x: w.x, t: Math.abs((side === 'north' ? edge : w.z) - ridgeZ) / roofCos, width: w.width, length: w.depth / roofCos }
+})
+export const roofAreaGap = (a: RoofArea,b: RoofArea) => Math.hypot(
+  Math.max(0, a.x - (b.x + b.width), b.x - (a.x + a.width)),
+  Math.max(0, a.t - (b.t + b.length), b.t - (a.t + a.length)),
+)
+
+function layout(side: SolarSide, portrait: boolean, columns: number, rows: number, x0: number, t0: number, omit: (row: number,col: number) => boolean): SolarPanel[] {
+  const width = portrait ? solarModule.width : solarModule.length
+  const length = portrait ? solarModule.length : solarModule.width
+  const seam = .020
+  return Array.from({length:rows},(_,row)=>Array.from({length:columns},(_,col)=>{
+    if (omit(row,col)) return []
+    return [{id:`PV-${side}-${row+1}-${col+1}`,side,portrait,width,length,x:x0+col*(width+seam),t:t0+row*(length+seam)}]
+  }).flat()).flat()
+}
+
+// South gets the denser array; both existing E3.1 skylights stay fixed and clear.
+export const solarPanels = [
+  ...layout('south', false, 3, 5, .70, .62, (row,col) => col === 1 && row > 0 && row < 4),
+  ...layout('north', true, 5, 3, .70, .50, (row,col) => row > 0 && (col === 2 || col === 3)),
+]
+export const solarCount = (side: SolarSide) => solarPanels.filter(p=>p.side===side).length
+export const solarKw = solarPanels.length * solarModule.power / 1000

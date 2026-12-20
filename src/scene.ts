@@ -42,10 +42,11 @@ import { flatGeometry } from './geometry'
 import { interiorAccents } from './interiorAccents'
 import { interiorSurfaces, laySurface, skirtingRuns, tileThresholds, tiledRooms, worktopTexture } from './interiorSurfaces'
 import { createSummerLawnTexture, createSurroundings } from './surroundings'
+import { makeSolarRoof } from './solarRoofScene'
 
 export type ColliderShape = { position: THREE.Vector3; size: THREE.Vector3; rotation: THREE.Quaternion }
 export type DoorModel = { id: string; label: string; kind: 'door' | 'window'; pivot: THREE.Group; closedAngle: number; closedPitch?: number; direction?: number; amount: number; open: boolean; size: THREE.Vector3; center: THREE.Vector3; position: THREE.Vector3; object: THREE.Mesh; sliding: boolean }
-export type SceneModel = { setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number) => void; setInteriorCeiling: (finish: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
+export type SceneModel = { setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number) => void; setInteriorCeiling: (finish: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
 
 function oakTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512
@@ -890,6 +891,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const lowerId = floorIds[floorIds.indexOf(floorId) - 1]
     for (const solid of stairSolids(storeyRise(lowerId), lowerId)) addStairSolid(solid, elevations[lowerId], timber, false)
   }
+  let solarRoof: THREE.Group | undefined
   if (walk || showRoof) {
     const ceilingBottom = elevations.DG + atticCeiling.height
     for (const part of atticCeilingPanels(includeSite ? 'east' : 'west')) {
@@ -955,6 +957,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         beam(new THREE.Vector3(pipeX + .04, height, wallZ), new THREE.Vector3(pipeX + .04, height, wallSouth), .008, roofEdge).name = `main-downpipe-${side}-fixing`
       }
     }
+    if (includeSite) { solarRoof = makeSolarRoof(materials, textures); group.add(solarRoof) }
     for (const skylight of skylights) {
       const southSlope = skylight.z >= house.depth / 2
       const border = .04, end = skylight.z + skylight.depth
@@ -1111,7 +1114,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(surroundings.neighborhood, surroundings.garden)
     colliders.push(...surroundings.colliders)
   }
-  const model: SceneModel = { setMirrorReflections(enabled) { mirrors.setEnabled(enabled); west?.setMirrorReflections(enabled) }, setDrempel(setting) {
+  const model: SceneModel = { setSolarVisible(visible) { if (solarRoof) solarRoof.visible = visible }, setMirrorReflections(enabled) { mirrors.setEnabled(enabled); west?.setMirrorReflections(enabled) }, setDrempel(setting) {
     for (const side of drempelSides) for (const mesh of drempelMeshes[side]) {
       mesh.visible = setting[side]
       // Raycasting does not check Object3D.visible.
