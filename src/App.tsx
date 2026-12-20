@@ -186,6 +186,7 @@ export default function App() {
               <div><dt>Vor Becken · {cm(guestWcGuidance.basin.width)} × {cm(guestWcGuidance.basin.depth)} cm empfohlen</dt><dd>{cm(wcClearances.basin.availableDepth)} cm tief</dd></div>
               <div><dt>Keramik seitlich · {cm(guestWcGuidance.lateral)} cm empfohlen</dt><dd>WC links {cm(wcClearances.besides.west)} cm · dazwischen {cm(wcClearances.besides.between)} cm · Becken rechts {cm(wcClearances.besides.east)} cm</dd></div>
             </dl>
+            {wcClearances.doorOpensOut && <p>Tür öffnet in die Diele; beide Bewegungsflächen bleiben im WC frei. Den Anschlag mit EG Holzbau im Detail abstimmen.</p>}
             {wcClearances.basinDoorDepthGap !== undefined && wcClearances.basinDoorDepthGap >= 0 && <p>Der Türschwenk beginnt im Grundriss etwa {cm(wcClearances.basinDoorDepthGap)} cm hinter der markierten Beckenfläche. Er nutzt dort einen Teil der zusätzlichen freien Tiefe.</p>}
             {wcClearances.basinDoorDepthGap !== undefined && wcClearances.basinDoorDepthGap < 0 && <p>Türschwenk und Beckenfläche reichen in dieselbe Tiefenzone. Vor Ausführung prüfen.</p>}
             {wcClearances.besides.east + .00001 < guestWcGuidance.lateral && <p>Rechts vom Becken ist der modellierte Abstand kleiner als der Planungsrichtwert.</p>}

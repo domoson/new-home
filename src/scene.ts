@@ -1,3 +1,4 @@
+import { guestWcLedge } from './guestWcPlanning'
 import { buildCleaningNiche } from './cleaningNicheMesh'
 import { cleaningNicheId } from './cleaningNiche'
 import { buildEntryTylko, entryTylkoId } from './tylkoEntryChest'
@@ -204,6 +205,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       group.add(buildBoschCookit(item, elevation, materials))
     } else if (coffeeDetails(item.id)) {
       group.add(buildCoffeeFurniture(item, elevation, materials))
+    } else if (['guest-mirror-cabinet', 'guest-linen-cabinet', 'guest-towel-radiator'].includes(item.id)) {
+      group.add(sanitaryFurniture(item, elevation, { ceramic, steel, timber, stone, dark, mirror: mirrors.create }))
     } else if (kind === 'mirror') {
       const profile = (inset: number) => {
         const radius = depth / 2 - inset, end = (height - depth) / 2
@@ -671,7 +674,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const height = cut ? 1.05 : id === 'DG' ? legacyWestPartition ? atticCeiling.height : atticRidgeHeight : floor.height
       for (const solid of wallSolids(wall, height)) {
         if (solid.footprint) addStairSolid(solid, base, plaster).userData.mirrorOccluder = true
-        else if (id !== 'DG') { const mesh = addBox(solid, base + solid.bottom, solid.height, wallMaterials); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
+        else if (id !== 'DG') { const mesh = addBox(solid, base + solid.bottom, solid.height, wall.id === guestWcLedge.id ? [plaster, plaster, stone, plaster, stone, plaster] : wallMaterials); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
         else {
           for (const { z0, z1, heights } of atticWallProfile(solid.z, solid.z + solid.depth, solid.bottom, solid.bottom + solid.height, legacyWestPartition ? westCeilingHeight : undefined)) {
             const wedgeInteriorFace = { north: 3, south: 2, west: 5, east: 4 }[wall.id]
@@ -683,7 +686,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           }
         }
       }
-      const roomCeiling = interiorCeiling && exteriorFace === undefined ? timberCeilingLevels(id) : undefined
+      const roomCeiling = interiorCeiling && exteriorFace === undefined && wall.id !== guestWcLedge.id ? timberCeilingLevels(id) : undefined
       if (roomCeiling) {
         for (const slab of floorSlabs(roomCeiling.upper)) for (const cap of clipCeilingRect(wall, slab)) {
           const mesh = addBox(cap, roomCeiling.plaster, roomCeiling.bay - roomCeiling.plaster, plaster, false, false, interiorCeiling!.group)

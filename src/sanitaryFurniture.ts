@@ -126,17 +126,69 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
         disc(x, 1.06, wall+.021, r-.0025, .006, finish.steel).rotation.x = Math.PI / 2
       }
     }
+  } else if (item.id === 'guest-mirror-cabinet') {
+    // Tall, single-door shallow cabinet. The small right offset avoids the north sash.
+    panel(0, h/2, -.006, w, h, d-.015, finish.timber, 'carcass')
+    panel(0, h/2, d/2-.012, w-.008, h-.008, .016, finish.dark, 'mirror-door')
+    const glass = finish.mirror(roundedRectangle(w-.015, h-.014, .014))
+    glass.position.set(0, h/2, d/2-.002); glass.name = item.id+'-glass'
+    glass.userData.furniture = item.id; root.add(glass)
+    panel(-w/2+.033, .018, d/2-.007, .045, .008, .021, finish.steel, 'edge-pull')
+  } else if (item.id === 'guest-linen-cabinet') {
+    root.rotation.y = Math.PI
+    panel(0, h/2, -.006, w, h, d-.015, finish.timber, 'linen-carcass')
+    for (const sign of [-1, 1]) {
+      panel(sign*w/4, h/2, d/2-.011, w/2-.006, h-.022, .022, finish.timber, 'linen-door')
+      panel(sign*.041, .125, d/2-.008, .008, .076, .015, finish.dark, 'linen-pull')
+    }
+  } else if (item.id === 'guest-towel-radiator') {
+    root.rotation.y = Math.PI
+    const enamel = new THREE.MeshStandardMaterial({ color: '#e5e2d9', roughness: .48, metalness: .12 })
+    const column = w/2-.023, front = .012
+    for (const sign of [-1, 1]) {
+      disc(sign*column, h/2+.015, front, .014, h-.032, enamel, 'radiator-column')
+      for (const y of [.22,h-.14]) part(new THREE.CylinderGeometry(.010,.012,.049,16),enamel,sign*column,y,-.023,'radiator-mount').rotation.x=Math.PI/2
+    }
+    for (const y of [.13,.188,.246,.304,.362,.48,.538,.596,.654,.775,.833]) {
+      part(new THREE.CylinderGeometry(.0095,.0095,w-.047,20),enamel,0,y,front,'radiator-rung').rotation.z=Math.PI/2
+    }
+    disc(column,.028,front,.022,.051,finish.steel,'radiator-control')
+    disc(column,.047,front,.017,.025,enamel,'radiator-cap')
+    const cotton = new THREE.MeshStandardMaterial({ color:'#7b8977', roughness:.97 })
+    const hem = new THREE.MeshStandardMaterial({ color:'#657662', roughness:.96 })
+    for (const [i,x] of [-.091,-.051,-.011,.029,.069].entries()) {
+      panel(x,.687+i*.002,front+.012,.045,.30-i*.004,.034,cotton,'towel-fold')
+      panel(x,.548+i*.004,front+.030,.043,.007,.004,hem,'towel-hem')
+    }
   } else if (item.kind === 'sink') {
-    const vanity = item.id === 'bath-vanity', basinWidth = Math.min(w-.058, .72)
-    const wellZ = d * .055, bottom = h - .146
+    const guest = item.id === 'guest-sink', vanity = item.id === 'bath-vanity', basinWidth = Math.min(w-(guest ? .041 : .058), .72)
+    const wellZ = d * .055, bottom = h - (guest ? .104 : .146)
     if (vanity) {
       panel(0, h-.37, -.012, w-.032, .41, d-.045, finish.timber)
       for (const side of [-1, 1]) for (const y of [h-.465, h-.267]) {
         panel(side*(w-.045)/4, y, d/2-.022, (w-.052)/2, .185, .022, finish.timber)
       }
     }
+    if (guest) {
+      // Floating oak vanity: one usable shelf for two rolled guest towels and a lower closed door.
+      const recess = -.021, face = d/2-.029, top = .742, base = .345
+      const skin = w-.034, side = skin/2-.009, vol = d-.032
+      for (const x of [-side, side]) panel(x, (top+base)/2, recess+.009, .018, top-base, vol, finish.timber, 'vanity-side')
+      panel(0, (top+base)/2, wall+.013, skin-.022, top-base, .021, finish.timber, 'vanity-back')
+      for (const y of [base,.521,.654,top]) panel(0,y,recess+.009,skin-.018,.019,vol,finish.timber,'vanity-shelf')
+      panel(0,.433,face,skin-.023,.152,.025,finish.timber,'vanity-door')
+      panel(0,.495,face+.012, .081,.009,.012,finish.dark,'vanity-pull')
+      const towel = new THREE.MeshStandardMaterial({color:'#ddd5c5',roughness:.98})
+      const thread = new THREE.MeshStandardMaterial({color:'#af9f8c',roughness:.98})
+      for (const x of [-.074,.039]) {
+        disc(x,.565,.005,.033,.115,towel,'rolled-towel').rotation.x = Math.PI/2
+        disc(x,.565,.063,.029,.006,thread,'rolled-towel-edge').rotation.x = Math.PI/2
+        disc(x,.565,.066,.023,.005,towel,'rolled-towel-core').rotation.x = Math.PI/2
+      }
+      panel(0,.699,face,skin-.023,.072,.020,finish.timber,'siphon-cover')
+    }
     part(vessel([
-      [w-.05, d-.05, h-.166], [w-.018, d-.024, h-.155], [w, d, h-.05], [w, d, h-.01],
+      [w-.05, d-.05, h-(guest ? .125 : .166)], [w-.018, d-.024, h-(guest ? .115 : .155)], [w, d, h-.05], [w, d, h-.01],
       [w-.012, d-.012, h], [basinWidth, d-.086, h, 0, wellZ],
       [basinWidth-.028, d-.11, h-.014, 0, wellZ], [basinWidth*.83, d*.58, h-.095],
       [basinWidth*.55, d*.32, bottom+.012], [.054, .054, bottom],
@@ -151,6 +203,11 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
       const glass = finish.mirror(roundedRectangle(mirrorW-.015, mirrorH-.015, .012))
       glass.position.set(0, 1.55, wall+.025); glass.name = `${item.id}-mirror`; glass.userData.furniture = item.id
       root.add(glass)
+    } else if (guest) {
+      const tapZ = wall+.026
+      disc(0,h+.006,tapZ,.018,.012,finish.steel,'mixer-base')
+      pipe([[0,h,tapZ],[0,h+.092,tapZ],[0,h+.123,tapZ+.024],[0,h+.107,tapZ+.094]],.009,'mixer-spout')
+      panel(.016,h+.06,tapZ,.032,.006,.014,finish.steel,'mixer-lever')
     } else {
       const tapZ = wall+.028
       disc(0,h+.006,tapZ,.025,.014,finish.steel)

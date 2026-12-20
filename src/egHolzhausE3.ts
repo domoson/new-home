@@ -10,6 +10,7 @@ import { utilityEquipment } from './utilityPlan'
 import { tylkoShelf } from './tylkoShelf'
 import { familySofaD } from './livingSofaLayout'
 import { cleaningNiche, cleaningNicheFurniture } from './cleaningNiche'
+import { guestWcFit, guestWcLedge } from './guestWcPlanning'
 import { frenchBalconyHeight } from './windowLayout'
 
 const box = (xmin: number, zmin: number, xmax: number, zmax: number): Rect => ({
@@ -371,8 +372,9 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
     const kitchenWall = wallFromBounds('eg_hall_kitchen', 3.653, 2.367, 6.85, 2.569, 'x')
     walls.push(
       wallFromBounds('eg_wc_e', wcEast, .347, cleaningNiche.x, cleaningNiche.wcSouth, 'z', [
-        interiorDoor('wc', .347, ...cleaningNiche.wcDoor, { hinge: 'end', swing: 'reverse' }),
+        interiorDoor('wc', .347, ...cleaningNiche.wcDoor, { hinge: 'end' }),
       ]),
+      wallFromBounds(guestWcLedge.id, .348, guestWcLedge.north, wcEast, guestWcLedge.face, 'x', [], guestWcLedge.height),
       wallFromBounds('eg_cleaning_cheek', nicheEast, cleaningNiche.z, nicheCheekEast, nicheSouth, 'z'),
       wallFromBounds('eg_wc_s', .348, 1.897, 2.554, 2.112, 'x'),
       wallFromBounds('eg_tech_e', 2.399, 2.112, 2.554, 4.861, 'z', [
@@ -402,10 +404,10 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       roomSpec(
         'wc',
         'Gäste-WC',
-        [box(.348, .347, wcEast, cleaningNiche.wcSouth)],
-        [1.16, 1.23],
+        [box(.348, guestWcLedge.face, wcEast, cleaningNiche.wcSouth)],
+        [1.02, 1.52],
         '#d8e8ea',
-        'Gäste-WC Variante B+ (ca. 2,25 m² im Modell) mit unverändertem Nordfenster 62 × 102 cm (BRH 119 cm), kompaktem WC und Handwaschbecken.',
+        'Gäste-WC B+ mit durchgehender Installationsvorwand wie in E3.1 (ca. 18 cm tief, Höhe 112 cm angenommen). Kompakt-WC 37 × 50 cm, Handwaschplatz 39 × 29 cm mit Eichenunterschrank und flachem Spiegelschrank. An der Südwand: 40 × 90 cm Handtuchheizkörper und 56 × 64 × 18 cm Eichen-Hängeschrank. Geräte und Anschluss sind Planungsannahmen. Die Tür öffnet in dieser Variante nach außen.',
       ),
       roomSpec(
         'tech',
@@ -479,8 +481,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       // Pflanze Südost-Eck
       itemFromBounds('living-plant', 'plant', 6.05, 9.24, 6.79, 9.98, 1.35),
       // Gäste-WC Ausstattung
-      itemFromBounds('guest-wc', 'wc', .64, .36, 1.02, .93, .43, { concealedFittings: true }),
-      itemFromBounds('guest-sink', 'sink', 1.27, .36, 1.65, .65, .85, { concealedFittings: true }),
+      ...Object.values(guestWcFit).map(item => ({ ...item })),
       ...utilityEquipment('EG'),
     ]
 

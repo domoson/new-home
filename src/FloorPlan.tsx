@@ -1,4 +1,4 @@
-import { guestWcClearances, guestWcGuidance } from './guestWcPlanning'
+import { guestWcClearances, guestWcGuidance, guestWcLedge } from './guestWcPlanning'
 import { cleaningNiche as robotNiche, cleaningNicheId, cleaningNicheLabel, cleaningNicheDetails, cleaningDock, cleaningRobot } from './cleaningNiche'
 import { sofaSeating } from './livingSofaLayout'
 import { entryTylkoId, entryTylkoLabel, entryTylkoDetails, entryTylkoColor } from './tylkoEntryChest'
@@ -97,6 +97,10 @@ function Furnishing({ item }: { item: Furniture }) {
     {[1, 2, 3].map(col => <path key={col} d={`M0 ${depth * col / 4} H${width}`} />)}
     <path d={`M${width - .025} .025 V${depth - .025}`} stroke="#b09a79" strokeWidth=".023" />
   </g>
+  if (['guest-mirror-cabinet', 'guest-linen-cabinet', 'guest-towel-radiator'].includes(item.id)) return <g data-furniture={item.id}>
+    <title>{item.id === 'guest-mirror-cabinet' ? 'Spiegelschrank · 36 × 13,5 cm' : item.id === 'guest-linen-cabinet' ? 'Hängeschrank · 56 × 18 cm' : 'Handtuchheizkörper · 40 × 10 cm'}</title>
+    <rect x={x} y={z} width={width} height={depth} rx=".012" fill={item.id === 'guest-linen-cabinet' ? '#e5d4b8' : '#c6d9d8'} stroke="#667b74" strokeWidth=".012" strokeDasharray=".035 .025" />
+  </g>
   if (kind === 'mirror') return <g data-furniture={item.id}><title>Ganzkörperspiegel</title><rect x={x} y={z} width={width} height={depth} rx=".008" fill="#c6d9d8" stroke="#766452" strokeWidth=".012" /></g>
   if (item.id === 'entry-shoe-bench') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".015"><rect width={width} height={depth} fill="#d3bb94" /><rect x=".016" y=".012" width={width - .032} height={depth - .052} rx=".035" fill="#cec4b4" /></g>
   if (item.id === 'entry-hook-panel') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#68766e" strokeWidth=".015"><rect y={depth - .03} width={width} height=".03" fill="#d3bb94" />{Array.from({ length: 5 }, (_, i) => <path key={i} d={`M${(i + .5) * width / 5} ${depth - .03} V.01 h.018`} fill="none" />)}</g>
@@ -123,6 +127,7 @@ function Furnishing({ item }: { item: Furniture }) {
     {kind === 'bed' && <><path d={`M .04 .5 H ${width - .04}`} /><rect x=".09" y=".1" width={width > 1.3 ? width / 2 - .16 : width - .18} height=".3" rx=".04" />{width > 1.3 && <rect x={width / 2 + .04} y=".1" width={width / 2 - .16} height=".3" rx=".04" />}<rect x=".05" y=".6" width={width - .1} height={depth - .68} fill="#d4dcd2" rx=".03" /></>}
     {kind === 'sofa' && (item.sofaLayout ? <SofaSeats item={item} /> : <><rect x=".09" y=".05" width={width - .18} height=".18" fill="#d0d7c9" /><path d={`M ${width / 3} .25 V ${depth - .08} M ${width * 2 / 3} .25 V ${depth - .08}`} /><rect x=".08" y=".32" width=".35" height=".35" rx=".05" fill="#b9c8b0" /></>)}
     {(kind === 'sink' || kind === 'bath') && <><rect x={item.id === 'bath-vanity' ? (width - .72) / 2 : .07} y=".07" width={item.id === 'bath-vanity' ? .72 : width - .14} height={depth - .14} rx=".08" fill="#e0eeee" />{item.id !== 'kitchen-sink' && <circle cx={width * (kind === 'bath' ? .78 : .5)} cy={depth / 2} r=".024" fill="#aebbb8" />}</>}
+    {item.id === 'guest-sink' && <><title>Handwaschbecken mit Eichenunterschrank · 39 × 29 cm</title><path d={`M .015 ${depth-.022} H${width-.015}`} stroke="#a98861" strokeWidth=".021" /></>}
     {kind === 'wc' && <ellipse cx={width / 2} cy={depth * .6} rx={width * .32} ry={depth * .27} fill="#f1f3ef" />}
     {kind === 'shower' && <rect x={width * .135} y=".08" width={width * .73} height=".04" rx=".012" fill="#b9cccc" />}
     {item.concealedFittings && <g fill="#b9cccc"><rect x={width / 2 - .08} y="0" width=".16" height=".025" />{kind !== 'wc' && <path d={`M${width / 2} 0 V.2`} strokeWidth=".025" />}</g>}
@@ -171,6 +176,7 @@ function GuestWcClearanceOverlay({ floor }: { floor: Floor }) {
   const cm = (metres: number) => Math.round(metres * 100)
   return <g data-guest-wc-clearances="true" pointerEvents="none">
     <title>Bewegungsflächen (Breite × Tiefe) und seitliche Abstände (cm). Geberit-Planungsrichtwerte für den Wohnungsbau.</title>
+    <text x={layout.bounds.x+.07} y={guestWcLedge.north+.122} fill="#fcfbf3" fontSize=".080" fontWeight="650">Vorwand ≈ 18 cm</text>
     {([
       { id: 'toilet', zone: layout.wc, color: '#356d67', textX: layout.wc.x + .155, textZ: layout.wc.z + .29 },
       { id: 'basin', zone: layout.basin, color: '#51678a', textX: layout.basin.x + .35, textZ: layout.basin.z + .20 },
@@ -307,6 +313,14 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {furnished && <g pointerEvents="none">{floor.furniture.map(item => <Furnishing key={item.id} item={item} />)}</g>}
     {floor.id === 'DG' && <g pointerEvents="none">{[1, 2].flatMap(height => [heightLine(height), house.depth - heightLine(height)].map(south => <g key={`${height}-${south}`}><line x1={house.west} x2={house.east} y1={south} y2={south} stroke="#608c94" strokeDasharray=".09 .06" strokeWidth=".022" /><text x={house.width - .25} y={south + .04} fontSize=".13" fill="#60818c">{height} m</text></g>))}<line x1={house.west} x2={house.east} y1={house.depth / 2} y2={house.depth / 2} stroke="#a4aaa1" strokeWidth=".012" strokeDasharray=".25 .05" /></g>}
     {dimensions && floor.rooms.map(room => {
+      if (floor.id === 'EG' && room.id === 'wc' && guestWcClearances(floor)) {
+        const part = room.parts[0], x = part.x+part.width-.30, z = part.z+part.depth-.27
+        return <g key={room.id} data-room-label={room.id} onClick={() => onSelect(room.id)} style={{ cursor: 'pointer' }}>
+          <rect x={x-.267} y={z-.178} width=".534" height=".29" rx=".033" fill="#f9fbf6" />
+          <text x={x} y={z-.063} textAnchor="middle" fontSize=".084" fill="#334b41">{room.name}</text>
+          <text x={x} y={z+.057} textAnchor="middle" fontSize=".104" fontWeight="650" fill="#294c40">{format(roomArea(room, floor.id).floor)} m²</text>
+        </g>
+      }
       const point = labels[room.id] ?? room.spawn
       const compact = ['wc', 'entry', 'hall', 'pantry'].includes(room.id)
       const showsWoflv = floor.id === 'KG' || floor.id === 'DG'
