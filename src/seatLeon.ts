@@ -2,12 +2,12 @@ import * as THREE from 'three'
 
 export const seatLeonDimensions = { length: 4.642, bodyWidth: 1.799, mirrorWidth: 1.991, height: 1.448, wheelbase: 2.686, frontOverhang: .888, rearOverhang: 1.068 }
 
-export function createSeatLeon(materials: THREE.Material[]) {
+export function createSeatLeon(materials: THREE.Material[], color = '#898c90') {
   const car = new THREE.Group(); car.name = 'seat-leon-st-grey'
   const finish = (color: string, metalness = 0, roughness = .45) => {
     const material = new THREE.MeshStandardMaterial({ color, metalness, roughness, side: THREE.DoubleSide }); materials.push(material); return material
   }
-  const paint = finish('#898c90', .25, .36), trim = finish('#202427'), rubber = finish('#222325', 0, .85)
+  const paint = finish(color, .25, .36), trim = finish('#202427'), rubber = finish('#222325', 0, .85)
   const glass = finish('#34474f', .3, .15), alloy = finish('#bfc4c7', .8, .25), brake = finish('#505457', .6)
   const headlight = finish('#dceef5', .25, .18), tailLight = finish('#a71320', .25, .22), plate = finish('#edf0ed')
   const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material, name: string) => {

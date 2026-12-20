@@ -39,12 +39,14 @@ export function workZones(west: WestHouseView, westParking = false): WorkZone[] 
       zones.push({ label: 'Westterrasse', points: rectCorners(siteHouseRect(terraceMain, 'west')) })
     }
   }
-  for (const { side, roof, open, bins, binAccess, bikeAccess, point, approach, passagePoints } of siteParking) {
+  for (const { side, roof, open, openPoint, openApron, bins, binAccess, bikeAccess, point, approach, passagePoints } of siteParking) {
     if (side === 'west' && west !== 'detailed' && !(west === 'shell' && westParking)) continue
     const name = side === 'west' ? 'West' : 'Ost'
-    for (const [label, rect] of [['Carport', roof], ['Stellplatz', open], ['Tonnen', bins], ['Zugang Tonnen', binAccess]] as const) {
+    for (const [label, rect] of [['Carport', roof], ['Tonnen', bins], ['Zugang Tonnen', binAccess]] as const) {
       zones.push({ label: label + ' ' + name, points: rectCorners(rect).map(([x, z]) => point(x, z)) })
     }
+    zones.push({ label: 'Stellplatz ' + name, points: rectCorners(open).map(([x,z])=>openPoint(x,z)) })
+    if (openApron) zones.push({ label: 'Anschluss Querstellplatz Ost', points: rectCorners(openApron).map(([x,z])=>openPoint(x,z)) })
     if (bikeAccess) zones.push({ label: 'Radzugang Ost', points: rectCorners(bikeAccess).map(([x, z]) => point(x, z)) })
     if (side === 'west') zones.push({ label: 'Weg West', points: approach }, { label: 'Seitenweg West', points: passagePoints.map(([x, z]) => point(x, z)) })
   }

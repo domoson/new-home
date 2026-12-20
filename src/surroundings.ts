@@ -9,6 +9,8 @@ import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Po
 import { addDirectNeighbors } from './directNeighbors'
 import { createSeatLeon } from './seatLeon'
 import { createCarParking } from './carParking'
+import { parkingVehicleNames } from './parkingPaths'
+import type { ParkingId } from './parkingPaths'
 import { addEastBicycles, addEastBinCabinet } from './carportAccessories'
 import { createContextTree } from './contextTree'
 import { contextVegetation, frontGardenBeds } from './contextVegetation'
@@ -318,7 +320,7 @@ export function createSurroundings() {
     box(garden, plantBed.x + .45 + (idx % 2) * .8, construction.terrain, plantBed.z + .4 + idx * .62, .55, .42 + (idx % 3) * .14, .55, foliage[idx % foliage.length]).name = 'terrace-bed-shrub'
   }
 
-  for (const { side, carport, roof: canopy, bikeBay, bikeAccess, covered, open, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach } of siteParking) {
+  for (const { side, carport, roof: canopy, bikeBay, bikeAccess, open, openPoint, openApron, bins, binAccess, gardenEdge, angle, origin, point, passagePoints, approach } of siteParking) {
     const parking = new THREE.Group(); parking.name = `parking-area-${side}`; parking.position.set(origin.x, 0, origin.z); parking.rotation.y = -angle; garden.add(parking)
     const structure = new THREE.Group(); structure.name = `carport-${side}`; parking.add(structure)
     const groundY = construction.terrain
@@ -377,17 +379,19 @@ export function createSurroundings() {
       const binCenter = point(bins.x+bins.width/2,bins.z+bins.depth/2)
       colliders.push({ position: new THREE.Vector3(binCenter[0],g+.95,binCenter[1]), size: new THREE.Vector3(bins.width,1.9,bins.depth), rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-angle) })
       addEastBinCabinet(structure,g+.014,bins,wood,eastBeam,eastCarportMetal,material)
-      // Offener Stellplatz in Rasengitterstein westlich der Zufahrt
-      const openStall = new THREE.Group(); openStall.name = 'parking-east-open'; parking.add(openStall)
-      band(openStall, rectCorners({ ...open, depth: streetZ(open.x + open.width / 2) - open.z }), groundY + .01, grassPaving, 'grass-parking')
-      for (let row = 0; row < 12; row++) {
-        box(openStall, open.x + .08, groundY + .012, open.z + .2 + row * .42, open.width - .16, .006, .08, paving).castShadow = false
+      // The frontage strip is tangent to the street, not to the carport.
+      const openStall = new THREE.Group(); openStall.name = 'parking-east-open'; garden.add(openStall)
+      const worldPoly = (r: typeof open) => rectCorners(r).map(([x,z])=>openPoint(x,z))
+      band(openStall, worldPoly(open), groundY + .013, grassPaving, 'grass-parking')
+      if (openApron) band(openStall, worldPoly(openApron), groundY + .014, herringbonePaving, 'parallel-shared-apron')
+      for (let t=.12; t<open.width-.12; t+=.26) {
+        band(openStall, worldPoly({x:open.x+t,z:open.z+.09,width:.055,depth:open.depth-.18}),groundY+.015,paving,'grass-parking-strip')
       }
-      const car = createSeatLeon(materials)
-      car.position.set(covered.x + covered.width / 2, groundY + .02, carport.z + carport.depth / 2)
-      car.rotation.y = Math.PI
-      parking.add(car)
-      carParking = createCarParking(car, streetZ(car.position.x) + 3.9)
+      const blue = createSeatLeon(materials, '#52778a'), red = createSeatLeon(materials, '#a35f48')
+      blue.name=parkingVehicleNames.carport;red.name=parkingVehicleNames.parallel
+      blue.position.y=groundY+.015;red.position.y=groundY+.015
+      garden.add(blue,red)
+      carParking = createCarParking({carport:blue,parallel:red})
       continue
     }
     const wood = carportWood[side]
@@ -460,5 +464,5 @@ export function createSurroundings() {
   }
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fence, fenceMatrices.length)
   fenceMatrices.forEach((matrix, index) => posts.setMatrixAt(index, matrix)); posts.castShadow = true; posts.receiveShadow = true; posts.name = 'boundary-fence'; garden.add(posts)
-  return { neighborhood, garden, colliders, activateVehicle(object: THREE.Object3D) { return carParking?.activate(object) ?? false }, updateVehicle(delta: number, reducedMotion: boolean) { return carParking?.update(delta, reducedMotion) ?? false }, setWoodTone(side: 'east' | 'west', tone: number) { const color = (woodTones[tone] ?? woodTones[0]).color; carportWood[side].color.set(color); if (side === 'east') eastBeam.color.set(color) }, dispose() { for (const group of [neighborhood, garden]) group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); if (object instanceof THREE.InstancedMesh) object.dispose() } }); materials.forEach(material => material.dispose()); textures.forEach(texture => texture.dispose()) } }
+  return { neighborhood, garden, colliders, activateVehicle(object: THREE.Object3D) { return carParking?.activate(object) ?? false }, activateVehicleId(id:ParkingId) { return carParking?.activateId(id) ?? false }, updateVehicle(delta: number, reducedMotion: boolean) { return carParking?.update(delta, reducedMotion) ?? false }, setWoodTone(side: 'east' | 'west', tone: number) { const color = (woodTones[tone] ?? woodTones[0]).color; carportWood[side].color.set(color); if (side === 'east') eastBeam.color.set(color) }, dispose() { for (const group of [neighborhood, garden]) group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); if (object instanceof THREE.InstancedMesh) object.dispose() } }); materials.forEach(material => material.dispose()); textures.forEach(texture => texture.dispose()) } }
 }

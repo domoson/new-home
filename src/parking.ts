@@ -1,4 +1,4 @@
-import { boundaryDistance, boundaryX, boundaryZ, partner, siteBoundary } from './context'
+import { boundaryDistance, boundaryX, boundaryZ, partner, siteBoundary, siteParcels } from './context'
 import { house, housePlacement } from './model'
 
 export type SiteRect = { x: number; z: number; width: number; depth: number }
@@ -40,6 +40,19 @@ export const e3DrivewayPolygon: [number, number][] = [
 
 export const rectCorners = ({ x, z, width, depth }: SiteRect): [number, number][] => [[x, z], [x + width, z], [x + width, z + depth], [x, z + depth]]
 
+// East frontage coordinate system: s runs east along the street, n runs into the lot.
+const [eastStreetEnd, eastStreetStart] = [siteParcels.east[2], siteParcels.east[3]]
+const frontage = Math.hypot(eastStreetEnd[0]-eastStreetStart[0],eastStreetEnd[1]-eastStreetStart[1])
+export const streetTangent = [(eastStreetEnd[0]-eastStreetStart[0])/frontage,(eastStreetEnd[1]-eastStreetStart[1])/frontage] as const
+export const streetPoint = (s: number,n: number): [number,number] => [eastStreetStart[0]+s*streetTangent[0]+n*streetTangent[1], eastStreetStart[1]+s*streetTangent[1]-n*streetTangent[0]]
+export const toStreet = ([x,z]: [number,number]): [number,number] => {
+  const east=x-eastStreetStart[0], south=z-eastStreetStart[1]
+  return [east*streetTangent[0]+south*streetTangent[1],east*streetTangent[1]-south*streetTangent[0]]
+}
+export const eastParallelBay = {x:4.28,z:0,width:5.30,depth:2.50} as const
+export const eastParallelApron = {x:9.58,z:0,width:.42,depth:2.25} as const
+export const eastDrivewayEntrance = [6.8,siteBoundary[2][0]+.1] as const
+
 export const siteParking = (['east', 'west'] as const).map(side => {
   const angle = side === 'west' ? Math.atan2(siteBoundary[4][0] - siteBoundary[3][0], siteBoundary[3][1] - siteBoundary[4][1]) : -Math.atan2(siteBoundary[2][0] - siteBoundary[1][0], siteBoundary[2][1] - siteBoundary[1][1])
   const cosine = Math.cos(angle), sine = Math.sin(angle)
@@ -58,8 +71,10 @@ export const siteParking = (['east', 'west'] as const).map(side => {
     const rate = boundaryDistance(point(x, 1), 2) - distance
     return -distance / rate
   }
-  const openX = side === 'east' ? -3.4 : 4.15
-  const open = { x: openX, z: Math.min(streetZ(openX), streetZ(openX + 2.5)) - (side === 'east' ? .05 : .45) - 5, width: 2.5, depth: 5 }
+  const openX = 4.15
+  const open = side === 'east' ? eastParallelBay : { x: openX, z: Math.min(streetZ(openX), streetZ(openX + 2.5)) - .45 - 5, width: 2.5, depth: 5 }
+  const openPoint = side === 'east' ? streetPoint : point
+  const openApron = side === 'east' ? eastParallelApron : undefined
   const passage = { x: side === 'east' ? -.9 : carport.width, z: carport.z - 1.85, width: .9 }
   const gardenEdge = side === 'east' ? carport.x : carport.x + carport.width
   // Stall sits .125 m from the fence edge so the lamella side keeps .375 m for opening doors
@@ -74,12 +89,13 @@ export const siteParking = (['east', 'west'] as const).map(side => {
   const entrance: [number, number] = side === 'east' ? [house.width + 1 + housePlacement.x, 1.1 + housePlacement.z] : [-partner.width - 1 - housePlacement.x, partner.z + 1.1 + housePlacement.z]
   const join = point(passage.x + passage.width / 2, passage.z)
   const approach: [number, number][] = [[entrance[0] - .45, entrance[1]], [entrance[0] + .45, entrance[1]], [join[0] + .45, join[1]], [join[0] - .45, join[1]]]
-  return { side, carport, roof, bikeBay, bikeAccess, covered, open, passage, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach }
+  return { side, carport, roof, bikeBay, bikeAccess, covered, open, openPoint, openApron, passage, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach }
 })
 
 export function parkingEntrance(east: number) {
-  if (east >= 6.8 && east <= siteBoundary[2][0] + .1) return true
-  return siteParking.some(({ carport, open, point, streetZ }) => {
+  if (east >= eastDrivewayEntrance[0] && east <= eastDrivewayEntrance[1]) return true
+  return siteParking.some(({ side, carport, open, point, streetZ }) => {
+    if(side === 'east') return false
     const edges = [carport.x, carport.x + carport.width, open.x, open.x + open.width].map(x => point(x, streetZ(x))[0])
     return east >= Math.min(...edges) - .1 && east <= Math.max(...edges) + .1
   })
