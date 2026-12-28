@@ -1,5 +1,5 @@
 import { solarCount, solarKw } from './solarRoof'
-import { architectStudy } from './architectStair'
+import { architectStudy, architectV2 } from './architectStair'
 import {doubleCarport,doubleBikes} from './doubleStudy'
 import { lazy, Suspense, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
 import type { RefObject } from 'react'
@@ -237,6 +237,11 @@ const livingViews = {
   Essplatz: [5.96, 9.78, .36, -.17],
 } as const
 type LivingView = keyof typeof livingViews
+const feedbackViews: Record<LivingView, [number,number,number,number]> = {
+  Wohnen:[2.78,9.82,.25,-.11],
+  Küche:[5.54,6.83,.08,-.13],
+  Essplatz:[6.20,9.78,.40,-.13],
+}
 // In portrait the HWR door would otherwise fill the frame. Look diagonally
 // across the lounge so the reading bench and the turn of the stair stay visible.
 const portraitViews: Record<LivingView, [number, number, number, number]> = {
@@ -449,7 +454,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       const livingView = (name: LivingView) => {
         if (!walker) return
-        const [x,z,yaw,pitch] = host.clientWidth < host.clientHeight ? portraitViews[name] : livingViews[name]
+        const [x,z,yaw,pitch] = architectV2 ? feedbackViews[name] : host.clientWidth < host.clientHeight ? portraitViews[name] : livingViews[name]
         walker.teleport(new THREE.Vector3(x+housePlacement.x,0,z+housePlacement.z))
         camera.rotation.set(pitch,yaw,0,'YXZ')
         renderRequested = true

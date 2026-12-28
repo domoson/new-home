@@ -4,6 +4,11 @@ export type KitchenModule = Rect & { id: string; front: 'north' | 'south' | 'wes
 
 export function kitchenModules(item: Furniture): KitchenModule[] {
   const { x, z, width } = item
+  if (item.id === 'arch-island') return [
+    { id: 'island-prep', x, z, width, depth: .60, front: 'east', use: 'drawers' },
+    { id: 'island-hob', x, z: z+.60, width, depth: .80, front: 'east', use: 'drawers' },
+    { id: 'island-storage', x, z: z+1.40, width, depth:item.depth-1.40, front: 'east', use:'cupboard' },
+  ]
   if (item.id === 'halbinsel') return [
     { id: 'hob-drawers', x, z, width: width - .6, depth: .65, front: 'north', use: 'drawers' },
     { id: 'corner-storage', x: x + width - .6, z, width: .6, depth: .65, front: 'west', use: 'cupboard' },

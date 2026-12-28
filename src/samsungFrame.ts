@@ -16,7 +16,9 @@ export function buildSamsungFrame(item: Furniture, bottom: number, materials: TH
   const { width: w, height: h, depth: d } = samsungFrameSize
   const root = new THREE.Group()
   root.name = 'Samsung-The-Frame-55-2025'
-  root.position.set(item.x + w / 2, bottom, item.z + d)
+  if (item.angle === Math.PI / 2) {
+    root.position.set(item.x + d, bottom, item.z + w / 2); root.rotation.y = Math.PI / 2
+  } else root.position.set(item.x + w / 2, bottom, item.z + d)
   const material = (name: string, color: string, roughness: number) => {
     const m = new THREE.MeshStandardMaterial({name, color, roughness})
     materials.push(m)

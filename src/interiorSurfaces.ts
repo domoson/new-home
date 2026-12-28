@@ -139,7 +139,7 @@ export function laySurface(geometry: THREE.BufferGeometry, surface: Surface, cen
   geometry.setAttribute('uv', uv)
 }
 
-export const tiledRooms = new Set(['wc', 'bath', 'entry', 'pantry', 'tech'])
+export const tiledRooms = new Set(['wc', 'bath', 'entry', 'pantry', 'tech', 'hwr'])
 export function tileThresholds(floor: Floor): { tile: Rect; seam?: Rect }[] {
   return floor.walls.flatMap(wall => wall.openings.flatMap(opening => {
     if (opening.kind !== 'door' || opening.sill > .02 || outerWalls.has(wall.id)) return []

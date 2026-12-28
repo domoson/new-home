@@ -1,4 +1,4 @@
-import { architectStudy } from './architectStair'
+import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy,doubleEntry} from './doubleStudy'
 import { guestWcLedge } from './guestWcPlanning'
 import { buildCleaningNiche } from './cleaningNicheMesh'
@@ -865,10 +865,13 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
     if (architectStudy && includeSite && id === 'EG' && furnished) {
       // Timber strips on the lounge face of the media wall, clear of the screen.
-      for (let i=0; i<15; i++) {
-        const slat = addBox(rect(3.609,7.45+i*.042,.03,.027),.46,(cut ? 1.05 : 2.59)-.46,timber,false)
+      for (let i=0; i<(architectV2?8:15); i++) {
+        const slat = addBox(rect(architectV2?3.55:3.609,7.45+i*.042,.03,.027),.46,(cut ? 1.05 : architectV2?1.75:2.59)-.46,timber,false)
         slat.name = 'media-oak-slat'
       }
+    }
+    if (accents && architectV2 && id === 'EG') {
+      const rug=accents.loungeRug(); rug.position.set(1.75,.0056,8.48); rug.scale.set(.88,1,1.08); group.add(rug)
     }
     if (accents && !architectStudy) {
       if (id === 'EG') group.add(accents.loungeRug())
@@ -1038,8 +1041,10 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     } else if (architectStudy && includeSite) {
       addBox(rect(house.width,1.02,.64,1.60),construction.terrain,.155,stone).name = 'entry-step-lower'
       addBox(rect(house.width,1.02,.32,1.60),-.155,.155,stone).name = 'entry-step'
-      addBox(rect(.56,-.63,1.16,.63),construction.terrain,.155,stone).name = 'service-step-lower'
-      addBox(rect(.56,-.32,1.16,.32),-.155,.155,stone).name = 'service-step'
+      if (!architectV2) {
+        addBox(rect(.56,-.63,1.16,.63),construction.terrain,.155,stone).name = 'service-step-lower'
+        addBox(rect(.56,-.32,1.16,.32),-.155,.155,stone).name = 'service-step'
+      }
     } else if(!doubleStudy){
     addBox(rect(envelope.x + envelope.width, .29, .607, 1.599), construction.terrain, .155, stone).name = 'entry-step-lower'
     addBox(rect(envelope.x + envelope.width, .29, .32, 1.599), construction.terrain + .155, -.155 - construction.terrain, stone).name = 'entry-step'

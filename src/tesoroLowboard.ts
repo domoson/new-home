@@ -37,7 +37,9 @@ export function buildTesoroLowboard(item: Furniture, y: number, materials: THREE
   const { width: w, depth: d, height: h } = tesoroSize
   const root = new THREE.Group()
   root.name = 'Tesoro-Lowboard-Eiche'
-  root.position.set(item.x + w / 2, y, item.z)
+  if (item.angle === Math.PI / 2) {
+    root.position.set(item.x, y, item.z + w / 2); root.rotation.y = Math.PI / 2
+  } else root.position.set(item.x + w / 2, y, item.z)
   const texture = oakGrain(); textures.push(texture)
   const mat = (name: string, color: string, map?: THREE.Texture) => {
     const m = new THREE.MeshStandardMaterial({name, color, map: map ?? null, roughness: .66})

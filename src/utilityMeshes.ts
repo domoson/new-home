@@ -36,13 +36,14 @@ export function createUtilityMesh(item: Furniture, elevation: number, materials:
   palettes.set(materials, p)
   const { id, height: h } = item
   const pv = id === 'pv-reserva' || id === 'pv-symo'
-  const w = pv ? item.width : item.depth, d = pv ? item.depth : item.width, f = d / 2
+  const pvSideways = pv && Math.abs(Math.sin(item.angle ?? 0)) > .5
+  const w = pv && !pvSideways ? item.width : item.depth, d = pv && !pvSideways ? item.depth : item.width, f = d / 2
   const base = item.bottom ?? 0
   const root = new THREE.Group()
   root.name = id
   root.userData.furniture = id
   root.position.set(item.x + item.width / 2, elevation + base, item.z + item.depth / 2)
-  root.rotation.y = pv ? Math.PI : id === 'washer' || id === 'dryer' ? -Math.PI / 2 : Math.PI / 2
+  root.rotation.y = pv ? (item.angle ?? Math.PI) : id === 'washer' || id === 'dryer' ? -Math.PI / 2 : Math.PI / 2
   const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, label: string) => {
     const m = new THREE.Mesh(geo, mat)
     m.position.set(x, y, z); m.name = `${id}-${label}`; m.userData.furniture = id

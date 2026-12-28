@@ -1,4 +1,4 @@
-import { architectStudy } from './architectStair'
+import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy} from './doubleStudy'
 import { guestWcClearances, guestWcGuidance, guestWcLedge } from './guestWcPlanning'
 import { cleaningNiche as robotNiche, cleaningNicheId, cleaningNicheLabel, cleaningNicheDetails, cleaningDock, cleaningRobot } from './cleaningNiche'
@@ -87,7 +87,7 @@ function Furnishing({ item }: { item: Furniture }) {
   if (isTesoroLowboard(item)) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#876948" strokeWidth=".013">
     <title>{tesoroLabel} · {tesoroDescription}</title>
     <rect width={width} height={depth} rx=".015" fill="#c6a677" />
-    <path d={`M0 .027 H${width} M${width / 3} 0 V.027 M${width * 2 / 3} 0 V.027`} fill="none" />
+    <path d={item.angle === Math.PI / 2 ? `M.027 0 V${depth} M0 ${depth/3} H.027 M0 ${depth*2/3} H.027` : `M0 .027 H${width} M${width / 3} 0 V.027 M${width * 2 / 3} 0 V.027`} fill="none" />
   </g>
   if (isSamsungFrame(item)) return <g data-furniture={item.id} transform={`translate(${x} ${z})`}>
     <title>{samsungFrameLabel} · {samsungFrameDescription}</title>
@@ -320,8 +320,14 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {!architectStudy && floor.id === 'DG' && <g data-reserve-bath="true" pointerEvents="none" fill="none" stroke="#6d827c"><rect x={e3ReserveBath.x} y={e3ReserveBath.z} width={e3ReserveBath.width} height={e3ReserveBath.depth} strokeWidth=".02" strokeDasharray=".1 .07" /><path d="M2.75 3.861 V4.72 A.86 .86 0 0 0 3.61 3.861" strokeWidth=".016" strokeDasharray=".07 .05" /><text x={e3ReserveBath.x + e3ReserveBath.width / 2} y={e3ReserveBath.z + .38} textAnchor="middle" fontSize=".135" fill="#526963" stroke="none">mögl. Badezimmer (Reserve)</text></g>}
     {dimensions && <GuestWcClearanceOverlay floor={floor} />}
     {furnished && <g pointerEvents="none">{floor.furniture.map(item => <Furnishing key={item.id} item={item} />)}</g>}
-    {architectStudy && floor.id === 'EG' && <g pointerEvents="none" textAnchor="middle" fill="#534d41" fontSize=".15" fontWeight="500">
+    {architectStudy && !architectV2 && floor.id === 'EG' && <g pointerEvents="none" textAnchor="middle" fill="#534d41" fontSize=".15" fontWeight="500">
       <text x="5.31" y="4.65">Küche</text><text x="2.01" y="7.8">Wohnen</text><text x="4.92" y="7.24">Essen</text>
+    </g>}
+    {architectV2 && floor.id==='EG' && furnished && <g pointerEvents="none" textAnchor="middle" fontSize=".145" fill="#556753">
+      <text x="5.64" y="3.79">Küche</text><text x="2.16" y="7.40">Wohnen</text><text x="4.85" y="9.63">Essen</text>
+      <path d="M5.25 2.15 H4.65 V3.76 H3.25 V6.34 H2.32" stroke="#718a76" strokeWidth=".025" strokeDasharray=".09 .07" fill="none" opacity=".8"/>
+      <path d="M2.43 6.24 L2.29 6.34 2.43 6.44" stroke="#718a76" strokeWidth=".025" fill="none"/>
+      <text x="3.20" y="5.50" fontSize=".13" transform="rotate(-90 3.20 5.50)">direkter Treppenzugang</text>
     </g>}
     {floor.id === 'DG' && <g pointerEvents="none">{[1, 2].flatMap(height => [heightLine(height), house.depth - heightLine(height)].map(south => <g key={`${height}-${south}`}><line x1={house.west} x2={house.east} y1={south} y2={south} stroke="#608c94" strokeDasharray=".09 .06" strokeWidth=".022" /><text x={house.width - .25} y={south + .04} fontSize=".13" fill="#60818c">{height} m</text></g>))}<line x1={house.west} x2={house.east} y1={house.depth / 2} y2={house.depth / 2} stroke="#a4aaa1" strokeWidth=".012" strokeDasharray=".25 .05" /></g>}
     {(dimensions || architectStudy) && floor.rooms.map(room => {
@@ -334,7 +340,7 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
         </g>
       }
       const adjusted: Record<string, [number, number]> = { wc:[3.15,1.80], living:[2.68,7.035], pantry:[2.625,4.52], 'child-north':[4.92,4.60] }
-      const point = (architectStudy && adjusted[room.id]) || labels[room.id] || room.spawn
+      const point = (architectStudy && !architectV2 && adjusted[room.id]) || labels[room.id] || room.spawn
       const compact = ['wc', 'entry', 'hall', 'pantry'].includes(room.id)
       const showsWoflv = floor.id === 'KG' || floor.id === 'DG'
       const areas = roomArea(room, floor.id)

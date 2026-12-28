@@ -1,4 +1,4 @@
-import { architectStudy } from './architectStair'
+import { architectStudy, architectV2 } from './architectStair'
 import * as THREE from 'three'
 import fixtures from './photoFixtures.json'
 import { roofInnerElevation } from './model'
@@ -20,11 +20,19 @@ const studyMounts: Record<string, [number,number,string]> = {
   'OG-hall-0':[2.61,3.54,'hall'], 'OG-hall-1':[2.61,5.89,'hall'],
   'DG-north':[5.05,4.6,'child-north'], 'DG-south':[3.76,7.05,'child-south'], 'DG-hall':[2.65,4.1,'hall'],
 }
+const feedbackMounts: Record<string,[number,number,string]> = {
+  ...studyMounts,
+  'EG-kitchen-worktop':[6.18,4.7,'living'], 'EG-kitchen-peninsula':[4.515,5.22,'living'],
+  'EG-pendant-1':[4.775,8.0,'living'], 'EG-pendant-2':[4.775,8.92,'living'],
+  'EG-hall-west':[1.96,8.65,'living'], 'EG-hall-east':[5.36,1.55,'entry'],
+  'EG-passage':[3.18,4.50,'living'], 'OG-laundry':[5.53,1.55,'hwr'],
+  'OG-store':[5.15,3.98,'gallery'], 'OG-bath-opal':[2.05,1.56,'bath'],
+}
 const lamps = architectStudy ? fixtures.flatMap(light => {
-  const mount = studyMounts[light.id]
+  const mount = (architectV2 ? feedbackMounts : studyMounts)[light.id]
   if (!mount) return []
   const [x,z,room] = mount
-  return [{...light, room, position:[x,light.position[1],z], target:[x+light.target[0]-light.position[0],light.target[1],z+light.target[2]-light.position[2]]}]
+  return [{...light, ...(architectV2 && light.id==='EG-kitchen-peninsula' ? {width:.16,depth:1.04}:{}), room, position:[x,light.position[1],z], target:[x+light.target[0]-light.position[0],light.target[1],z+light.target[2]-light.position[2]]}]
 }) : fixtures
 
 export const fixtureModelGroupName = 'house-east-physical-lamps'

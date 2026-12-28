@@ -1,4 +1,4 @@
-import { architectStudy } from './architectStair'
+import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy,doubleCarport,doubleBikes} from './doubleStudy'
 import {doubleStudyBalance} from './gardenAreas'
 import { guestWcClearances, guestWcGuidance } from './guestWcPlanning'
@@ -21,7 +21,7 @@ import './App.css'
 
 const HouseScene = lazy(() => import('./HouseScene'))
 export default function App() {
-  const designName = architectStudy ? 'Architektenentwurf' : 'Entwurf E3.1'
+  const designName = architectV2 ? 'Architekt 2 · Offen' : architectStudy ? 'Architekt 1 · Original' : 'Entwurf E3.1'
   const carportHref=(parking:boolean|null)=>{
     const params=new URLSearchParams(location.search)
     params.set('ansicht','aussen')
@@ -84,8 +84,8 @@ export default function App() {
   }, [])
 
   const switchVersion = (targetVersionId: string) => {
-    if (targetVersionId === 'architekt') {
-      window.location.search = '?variante=architekt'
+    if (targetVersionId === 'architekt' || targetVersionId === 'architekt2') {
+      window.location.search = '?variante='+targetVersionId
       return
     }
     if (architectStudy && targetVersionId === 'latest') {
@@ -150,7 +150,7 @@ export default function App() {
       <div className="brand-mark"><Layers2 size={24} strokeWidth={1.6} /></div>
       <div className="brand">
         <h1>Doppelhausentwurf <span>Ost</span></h1>
-        <p>{architectStudy ? 'ARCHITEKTENENTWURF' : 'EG HOLZHAUS · ENTWURF E3.1'} · OHNE KELLER</p>
+        <p>{architectStudy ? designName.toUpperCase() : 'EG HOLZHAUS · ENTWURF E3.1'} · OHNE KELLER</p>
       </div>
       <div className="project-state">
         {versions.length > 0 ? (
@@ -160,11 +160,12 @@ export default function App() {
             <div className="version-select-box">
               <select
                 className="version-select"
-                value={architectStudy ? 'architekt' : currentVersion}
+                value={architectV2 ? 'architekt2' : architectStudy ? 'architekt' : currentVersion}
                 onChange={e => switchVersion(e.target.value)}
                 aria-label="Entwurfsstand auswählen"
               >
-                <option value="architekt">Architektenentwurf</option>
+                <option value="architekt">Architekt 1 · Original</option>
+                <option value="architekt2">Architekt 2 · Offen</option>
                 {versions.map(v => (
                   <option key={v.id} value={v.id}>
                     {v.name}
@@ -178,13 +179,20 @@ export default function App() {
           <><span className="status-dot" /> <span className="revision">{designName}</span></>
         )}
       </div>
+      <select className="mobile-design-select" aria-label="Grundrissvariante auswählen" value={architectV2?'architekt2':architectStudy?'architekt':'latest'} onChange={event=>switchVersion(event.target.value)}>
+        <option value="latest">E3.1</option><option value="architekt">Architekt 1</option><option value="architekt2">Architekt 2</option>
+      </select>
       <button className="icon-button" onClick={() => setInfo(true)} title="Planungsannahmen" aria-label="Planungsannahmen"><Info size={20} /></button>
     </header>
     <div className="workspace">
       <aside className={`sidebar ${roomsOpen ? 'is-open' : ''}`}>
         {exterior ? <><div className="sidebar-heading"><span className="eyebrow">GRUNDSTÜCK</span><span className="small-index">OST + WEST</span></div><div className="floor-heading"><h2>Außenanlagen</h2>{doubleCarport ? <a className="variant-label" href={carportHref(null)}>Einzelcarport vergleichen</a> : <a className="variant-label" href={carportHref(false)}>Doppelcarport ansehen</a>}</div><div className="level-metrics"><div><strong>{format(siteArea)}<small> m²</small></strong><span>Grundstück im Modell</span></div><div><strong>{siteHalfArea.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small> m²</small></strong><span>Je Hälfte · exakt 50 %</span></div></div>{doubleCarport && <nav className="double-study-menu" aria-label="Carport-Belegung"><a href={carportHref(false)} aria-current={doubleBikes?'page':undefined}>Auto + Räder</a><a href={carportHref(true)} aria-current={!doubleBikes?'page':undefined}>2 Autos</a>{doubleStudy&&<a href="?ansicht=aussen">E3.1</a>}</nav>}<p className="variant-label" data-survey-note>Flurstück 74 · {deedParcelArea} m² laut Grundbuch. Kontur aus Flurkarte und BayernAtlas; Teilung noch nicht vermessen.</p><div className="room-list" aria-label="Außenobjekte">{siteItems.filter(item => !item.id.startsWith('approach') && !item.id.startsWith('access')).map(item => <button key={item.id} className={`room-row ${siteItem.id === item.id ? 'active' : ''}`} aria-pressed={siteItem.id === item.id} onClick={() => setSiteItem(item)}><span className="room-swatch" style={{ background: item.color }} /><span>{item.name}</span></button>)}</div><section className="room-detail" aria-live="polite"><div className="eyebrow">AUSSENMASSE</div><h3>{siteItem.name}</h3><p>{siteItem.details}</p>{doubleBalance && <p data-double-balance>Studie · GRZ I {doubleBalance.main.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² · GRZ II {doubleBalance.full.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² / {doubleBalance.ratio.toLocaleString('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3})}. Mit Trittplatten statt voller Wegfläche rechnerisch {doubleBalance.plateRatio.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:3})}; keine gesicherte GRZ-Erleichterung.</p>}{siteItem.id === 'carport-east' && !doubleCarport && <p>3,00 m Abstand zur Südgrenze im Modell. Pkw-Zufahrt von der Straße und Radzugang von der Hausseite getrennt. Zweiter Stellplatz bleibt unverändert. Entwurfsvariante: Baugrenzen, Abstände und GRZ mit EG prüfen.</p>}{siteItem.id === 'carport-east' && doubleCarport && <p>0,50 m Straßengrenze im Modell; vordere 2,50 m ohne Seitenwände. Rechte Stellfläche nur vorübergehend für Räder und Geräte, bei Pkw-Nutzung freiräumen. Stellflächen je 2,40 × 5,00 m, außen jeweils eine begrenzte Längsseite; Mindestbreite und unabhängige Nutzung mit Bauamt klären. Ausnahmegenehmigung erforderlich.</p>}{siteItem.id === 'carport-west' && <p>3,00 m Abstand zur Südgrenze im Modell; der Westcarport bleibt unverändert.</p>}{siteItem.id === 'bins-east' && <p>Flaches Dach, belüftete Holzfronten, separates Fach darüber. Zum vollständigen Öffnen kann die große Tonne vorgezogen werden.</p>}{siteItem.id === 'bins-west' && <p>Kompost, Restmüll, Papier: je eine schematische 240-l-Tonne, 60 × 75 cm. Bedienfläche davor 0,90 m tief.</p>}{siteItem.id === 'open-east' && <p>In 3D das rote oder blaue Auto antippen. Beide Stellplätze bleiben im Modell unabhängig nutzbar.</p>}{siteItem.id === 'open-west' && <p>5,00 m Stellplatzlänge.</p>}</section></> : <>
         <div className="sidebar-heading"><span className="eyebrow">ENTWURF</span><span className="small-index">{architectStudy ? 'ARCHITEKT / OST' : 'E3.1 / OST'}</span></div>
-        {!doubleStudy && <a className="variant-label" href={architectStudy ? '?' : '?variante=architekt'}>{architectStudy ? 'Zum Entwurf E3.1' : 'Architektenentwurf ansehen'}</a>}
+        {!doubleStudy && <nav className="design-variants" aria-label="Grundrissvariante">
+          <a href="?" aria-current={!architectStudy?'page':undefined}>E3.1</a>
+          <a href="?variante=architekt" aria-current={architectStudy&&!architectV2?'page':undefined}>Architekt 1</a>
+          <a href="?variante=architekt2" aria-current={architectV2?'page':undefined}>Architekt 2</a>
+        </nav>}
         <div className="variant-label">{(floorId === 'KG' ? cellar : house).width.toLocaleString('de-DE', { minimumFractionDigits: 2 })} × {(floorId === 'KG' ? cellar : house).depth.toLocaleString('de-DE', { minimumFractionDigits: 2 })} m · Osthälfte · Ohne Keller</div>
         <div className="floor-heading"><h2>{floor.name}</h2><span>{floorId}</span></div>
         <div className="level-metrics"><div><strong>{format(total)}<small> m²</small></strong><span>Lichte Raumflächen</span></div><div><strong>{floorId === 'DG' ? '35°' : floor.height.toLocaleString('de-DE', { minimumFractionDigits: 2 })}<small>{floorId === 'DG' ? '' : ' m'}</small></strong><span>{floorId === 'DG' ? 'Dachneigung' : 'Lichte Höhe*'}</span></div></div>
@@ -253,7 +261,8 @@ export default function App() {
       <button className="icon-button modal-close" autoFocus aria-label="Schließen" onClick={() => setInfo(false)}><X size={20} /></button><span className="eyebrow">PLANUNGSANNAHMEN · {architectStudy ? 'ARCHITEKT' : 'E3.1'}</span><h2>Ein Entwurf. Kein Bauplan.</h2>
       {architectStudy ? <>
         <p>Die Skizzen sind in die 7,20 × 10,59 m große Hülle von E3.1 eingepasst. Geschosshöhen, Dach und Wandaufbau stammen aus dem Modell. Fenstermaße und Möblierung sind angenähert.</p>
-        <p>Die Treppe hat zwei Viertelwendungen und 18 Steigungen je Geschoss. Kopfhöhe, Anschlüsse, Geländer und die Abtrennung zum HWR sind mit dem Treppenbauer zu klären.</p>
+        <p>Die Treppe hat zwei Viertelwendungen und 18 Steigungen je Geschoss. Kopfhöhe, Anschlüsse, Geländer und die Abtrennungen sind mit dem Treppenbauer zu klären.</p>
+        {architectV2 && <p>Variante 2: Diele mit offenem Treppenzugang, Technikfenster statt Nordtür, freie Kochinsel und halbhohe Medienwand. HWR und offene Abstellgalerie liegen im OG. Geräte- und Durchgangsmaße sind Planungsvorschläge.</p>}
         <p>Die Raumflächen sind Modellwerte. Die Nische unter dem Treppenlauf zählt zur Technik. Im Dachgeschoss zählt die App die Flächen zwischen einem und zwei Metern Höhe zur Hälfte. Die Technik zählt nicht zur Wohnfläche.</p>
         <p>Die beiden Kinderzimmer teilen sich den Giebel. Der Nordwestteil bleibt als Spiel- und Lesenische zum Nordzimmer offen.</p>
       </> : <ProviderDetails />}

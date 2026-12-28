@@ -1,7 +1,9 @@
 import type { Floor, Furniture, Opening, Rect, Room, Wall } from './model'
 import { elevations, house, interiorWallThickness, standardDoor } from './model'
 import { subtract } from './suedostStudy'
-import { longOpening } from './architectStair'
+import { architectV2, longOpening } from './architectStair'
+import { architectGroundV2 } from './architectGroundV2'
+import { architectUpperV2 } from './architectUpperV2'
 import { frenchBalconyHeight } from './windowLayout'
 
 type Level = Exclude<Floor['id'], 'KG'>
@@ -46,7 +48,7 @@ export const architectSkylights = (['north','south'] as const).flatMap(side =>
 function shell(id: Level) {
   const { west: w, east: e, north: n, south: s, width, depth } = house
   const north = id === 'EG' ? [
-    door('service',.68,true,false,{ width:.92, height:2.20, frame:.045 }),
+    architectV2 ? win('technik-nord',.50,.92,1.15,1.00) : door('service',.68,true,false,{ width:.92, height:2.20, frame:.045 }),
     win('wc-nord',2.68,.62,1.10,1.11), win('diele-nord',4.66,.62),
   ] : id === 'OG' ? [win('wanne',1.30,.62,1.04,1.17),win('bad-nord',3.30,.62,1.04,1.17),win('gast-nord',5.30,.62)] : []
   const east = id === 'EG' ? [
@@ -55,7 +57,7 @@ function shell(id: Level) {
     win('kueche-ost',3.41,2.48,1.00,1.22,{ columns:2, split:.32, fields:[{ fixed:false, hinge:'start' },{ fixed:true, hinge:'end' }] }),
     win('essen-ost',7.72,1.80,0,2.22,{ columns: 2, fixed: true }),
   ] : id === 'OG' ? [
-    win('gast-ost',3.38,1.04,.91,1.30,paired), win('eltern-ost',6.37,1.04,.91,1.30,paired),
+    architectV2 ? win('galerie-ost',3.29,1.22,.89,1.32,{ ...paired, columns:2, lowerFixed:.5 }) : win('gast-ost',3.38,1.04,.91,1.30,paired), win('eltern-ost',6.37,1.04,.91,1.30,paired),
   ] : [
     win('kind-nord',3.38,1.04,0,2.00,tall), win('kind-sued',6.37,1.04,0,2.00,tall),
   ]
@@ -219,6 +221,6 @@ function attic(walls: Wall[]) {
 export function architectFloor(id: Level): Floor {
   const walls = shell(id)
   const name = { EG: 'Erdgeschoss', OG: 'Obergeschoss', DG: 'Dachgeschoss' }[id]
-  const interior = id === 'EG' ? ground(walls) : id === 'OG' ? upper(walls) : attic(walls)
+  const interior = id === 'EG' ? (architectV2 ? architectGroundV2(walls) : ground(walls)) : id === 'OG' ? (architectV2 ? architectUpperV2(walls) : upper(walls)) : attic(walls)
   return { id, name, elevation: elevations[id], height: 2.6, walls, ...interior }
 }

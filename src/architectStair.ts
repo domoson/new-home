@@ -1,8 +1,9 @@
 import type { FloorId, Rect } from './model'
 import type { StairPoint } from './winderStair'
 
-export const architectStudy = typeof location !== 'undefined' &&
-  new URLSearchParams(location.search).get('variante') === 'architekt'
+const requestedStudy = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('variante') : null
+export const architectV2 = requestedStudy === 'architekt2'
+export const architectStudy = requestedStudy === 'architekt' || architectV2
 
 // Two separate quarter turns. x increases east, z increases south.
 // Both flights share riser axes and turn around the same 2.04 m long spine.
