@@ -47,17 +47,21 @@ export const architectSkylights = (['north','south'] as const).flatMap(side =>
 
 function shell(id: Level) {
   const { west: w, east: e, north: n, south: s, width, depth } = house
+  // Three consistent vertical axes; all north windows use the same upright
+  // format, sill and lintel across both architect studies. The original
+  // service door remains in study 1 and shares the left window axis.
+  const northWindow = (id: string, start: number) => win(id,start,.62,1.10,1.11)
   const north = id === 'EG' ? [
-    architectV2 ? win('technik-nord',.50,.92,1.15,1.00) : door('service',.68,true,false,{ width:.92, height:2.20, frame:.045 }),
-    win('wc-nord',2.68,.62,1.10,1.11), win('diele-nord',4.66,.62),
-  ] : id === 'OG' ? [win('wanne',1.30,.62,1.04,1.17),win('bad-nord',3.30,.62,1.04,1.17),win('gast-nord',5.30,.62)] : []
+    architectV2 ? northWindow('technik-nord',.83) : door('service',.68,true,false,{ width:.92, height:2.20, frame:.045 }),
+    northWindow('wc-nord',2.68), northWindow('diele-nord',4.66),
+  ] : id === 'OG' ? [northWindow('wanne',.83),northWindow('bad-nord',2.68),northWindow('gast-nord',4.66)] : []
   const east = id === 'EG' ? [
     win('entrance-fixed',1.11,.38,0,2.22,fixed),
     door('entrance',1.49,true,true,{ width:1.04, height:2.22, frame:.05 }),
     win('kueche-ost',3.41,2.48,1.00,1.22,{ columns:2, split:.32, fields:[{ fixed:false, hinge:'start' },{ fixed:true, hinge:'end' }] }),
     win('essen-ost',7.72,1.80,0,2.22,{ columns: 2, fixed: true }),
   ] : id === 'OG' ? [
-    architectV2 ? win('galerie-ost',3.29,1.22,.89,1.32,{ ...paired, columns:2, lowerFixed:.5 }) : win('gast-ost',3.38,1.04,.91,1.30,paired), win('eltern-ost',6.37,1.04,.91,1.30,paired),
+    architectV2 ? win('galerie-ost',3.38,1.04,.91,1.30,fixed) : win('gast-ost',3.38,1.04,.91,1.30,paired), win('eltern-ost',6.37,1.04,.91,1.30,paired),
   ] : [
     win('kind-nord',3.38,1.04,0,2.00,tall), win('kind-sued',6.37,1.04,0,2.00,tall),
   ]

@@ -177,15 +177,16 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     }
     const east = floor.walls.find(wall => wall.id === 'east')!
     const opening = east.openings.find(opening => opening.id === 'o03a-gallery-east')!
-    expect(opening).toMatchObject({ start:3.519, width:1.219, sill:.89, height:1.32 })
+    expect(opening).toMatchObject({ start:3.519, width:1.219, sill:.50, height:1.72 })
     expect(windowEditError(floor, east, opening)).toBe('')
     expect(makeFloor('OG','west').walls.flatMap(w => w.openings).some(w => w.id === opening.id)).toBe(false)
     const [north,south,seat] = ['gallery-cabinet-n','gallery-sideboard-s','gallery-window-seat'].map(id => floor.furniture.find(f => f.id === id)!)
     expect(north.width).toBeCloseTo(2.4)
     expect(south.z - north.z - north.depth).toBeCloseTo(.9)
     expect(seat.height).toBeLessThan(opening.sill)
-    // Fixed underlight keeps the opening at least 90 cm above the low storage unit.
-    expect(windowPanels(opening).find(panel => !panel.fixed)!.bottom + opening.sill - seat.height).toBeGreaterThanOrEqual(.9)
+    // A continuous fixed safety-glazing specification is needed above the seat.
+    expect(windowPanels(opening)).toHaveLength(1)
+    expect(windowPanels(opening)[0].fixed).toBe(true)
 
     await initializePhysics()
     const model = buildScene('OG', true, true, true)
@@ -195,7 +196,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     try {
       expect(model.doors.some(door => door.id.startsWith('OG-store'))).toBe(false)
       expect(model.group.getObjectByName('OG-o03a-gallery-east-fixed-0')).toBeTruthy()
-      expect(model.doors.some(door => door.id === 'OG-o03a-gallery-east-secondary')).toBe(true)
+      expect(model.doors.some(door => door.id.startsWith('OG-o03a-gallery-east'))).toBe(false)
       walker.keys.add('KeyW')
       for (let frame = 0; frame < 110; frame++) {
         camera.lookAt(8 + housePlacement.x, camera.position.y, z)
@@ -261,7 +262,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
   })
 
   it('opens the full-height OG/DG window doors behind a glass French balcony that stops the walker', async () => {
-    const frenchWindows = { OG: ['o03-study-east', 'o04-sleep-south'], DG: ['d01-child1-east', 'd02-child2-east'] } as const
+    const frenchWindows = { OG: ['o03-study-east', 'o04-sleep-south', 'o05-study-south'], DG: ['d01-child1-east', 'd02-child2-east'] } as const
     for (const [floorId, ids] of Object.entries(frenchWindows) as [keyof typeof frenchWindows, readonly string[]][]) {
       const floor = makeFloor(floorId)
       for (const id of ids) {
@@ -620,4 +621,20 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
       model.dispose()
     }
   })
+})
+
+it('harmonizes the east-half window axes without changing the west-half design', () => {
+  const wall=(id:'EG'|'OG'|'DG',face:string, side:'east'|'west'='east')=>makeFloor(id,side).walls.find(w=>w.id===face)!.openings
+  const lower=wall('EG','north')[1], upper=wall('OG','north')[1]
+  expect(lower.width).toBe(upper.width)
+  expect(lower.sill).toBe(upper.sill)
+  expect(lower.height).toBe(upper.height)
+  expect(wall('EG','north','west')[1].height).toBe(.52)
+  const south=wall('OG','south')
+  expect(south.map(o=>[o.width,o.height,o.sill])).toEqual([[1.22,2.22,0],[1.22,2.22,0]])
+  expect(wall('OG','south','west')[1].width).toBe(1.82)
+  const og=wall('OG','east'),dg=wall('DG','east')
+  for(let i=0;i<2;i++) expect([og[i].start,og[i].width]).toEqual([dg[i].start,dg[i].width])
+  expect(windowPanels(og[0])).toHaveLength(1)
+  expect(windowPanels(og[0])[0].fixed).toBe(true)
 })

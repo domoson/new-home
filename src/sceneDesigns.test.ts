@@ -26,7 +26,7 @@ describe('saved scene designs', () => {
     settings.windows['OG-o05-study-south'].width = 1.3
     expect(startupScene(library).windows!['OG-o05-study-south'].width).toBe(1.4)
     expect(() => readSceneSettings({ ...settings, windows: { 'OG-unknown': windowDraft(original) } })).toThrow()
-    expect(() => readSceneSettings({ ...settings, windows: { 'OG-o05-study-south': { ...windowDraft(original), start: 1.5, sill: .5 } } })).toThrow('überschneidet')
+    expect(() => readSceneSettings({ ...settings, windows: { 'OG-o05-study-south': { ...windowDraft(original), start: 1.5, sill: 0 } } })).toThrow('überschneidet')
     expect(() => readSceneSettings({ ...settings, windows: { 'OG-o05-study-south': { ...windowDraft(original), windowLayout: { columns: 2, fields: [] } } } })).toThrow('Fensteraufteilung')
   })
   it('preserves E3 terrace edits which would otherwise overlap the new neighbouring field', () => {

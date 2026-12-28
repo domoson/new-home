@@ -139,3 +139,20 @@ test('feedback variant features and actual clearances', () => {
       expect(overlap(p,q),a.id+' / '+b.id).toBe(false)
   }
 })
+
+test('north facade uses matching upright windows with vertically aligned centers', () => {
+  const lower=makeFloor('EG').walls.find(w=>w.id==='north')!.openings
+  const upper=makeFloor('OG').walls.find(w=>w.id==='north')!.openings
+  expect(lower).toHaveLength(3)
+  expect(upper).toHaveLength(3)
+  for(const window of [...lower,...upper].filter(o=>o.kind==='window')){
+    expect([window.width,window.height,window.sill]).toEqual([.62,1.11,1.10])
+  }
+  for(let i=0;i<3;i++) expect(lower[i].start+lower[i].width/2).toBeCloseTo(upper[i].start+upper[i].width/2,8)
+})
+
+test('gallery has one continuous fixed pane, aligned with the upper gable window', () => {
+  const gallery=makeFloor('OG').walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='galerie-ost')!
+  const above=makeFloor('DG').walls.find(w=>w.id==='east')!.openings[0]
+  expect(gallery).toMatchObject({start:above.start,width:above.width,windowLayout:{columns:1,fixed:true}})
+})

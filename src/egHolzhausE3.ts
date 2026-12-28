@@ -165,14 +165,15 @@ function e3Shell(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west'): Wall[] {
         height: 1.02,
         windowLayout: { columns: 1, fields: [{ fixed: false, hinge: 'start' }] },
       },
-      // E03: Diele 1.82 x 0.52, komplett FIX ohne Mittelpfosten
+      // E03: Diele in der Osthälfte als ruhiges, großformatiges Festfenster.
+      // Gleiche Rohbauachse, Brüstung und Sturzhöhe wie O02 darüber.
       {
         id: 'e03-hall-fixed',
         kind: 'window',
         start: 4.235 - westInner,
         width: 1.82,
-        sill: 1.69,
-        height: .52,
+        sill: side === 'east' ? .89 : 1.69,
+        height: side === 'east' ? 1.32 : .52,
         windowLayout: { columns: 1, fixed: true, fields: [{ fixed: true, hinge: 'start' }] },
       },
     ]
@@ -198,7 +199,7 @@ function e3Shell(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west'): Wall[] {
           height: 1.32,
           windowLayout: {
             columns: 2,
-            split: (5.075 - 4.235) / 1.82,
+            split: side === 'east' ? .5 : (5.075 - 4.235) / 1.82,
             fields: [
               { fixed: false, hinge: 'start' },
               { fixed: true, hinge: 'end' },
@@ -252,23 +253,26 @@ function e3Shell(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west'): Wall[] {
     ]
     : id === 'OG'
       ? [
-        // Neue Galerie: Brüstung und Sturzhöhe wie die anderen OG-Fenster,
-        // bündig mit dem darüberliegenden D01-Fenster. Nur unsere Osthälfte.
+        // Neue Galerie: tiefere Brüstung bündig oberhalb der Sitzbank,
+        // Sturzhöhe wie die anderen OG-Fenster,
+        // bündig mit dem darüberliegenden D01-Fenster. Eine einzige feste
+        // Scheibe statt kleinteiliger Flügel/Unterlicht; kein Flügel über der Bank.
+        // Absturzsichernde Verglasung und Lüftung mit EG klären. Nur Osthälfte.
         ...(side === 'east' ? [{
           id: 'o03a-gallery-east',
           kind: 'window' as const,
           start: 3.519,
           width: 1.219,
-          sill: .89,
-          height: 1.32,
-          windowLayout: { columns: 2 as const, split: .5, lowerFixed: .50, fields: [{ fixed: true, hinge: 'start' as const }, { fixed: false, hinge: 'end' as const }] },
+          sill: .50,
+          height: 1.72,
+          windowLayout: { columns: 1 as const, fixed: true, fields: [{ fixed: true, hinge: 'start' as const }] },
         }] : []),
         // O03: Büro/Gast 1.22 x 2.22, durchgehender Drehflügel Band S, Französischer Balkon aus Glas in der Laibung
         {
           id: 'o03-study-east',
           kind: 'window',
-          start: 5.87,
-          width: 1.22,
+          start: side === 'east' ? 5.873 : 5.87,
+          width: side === 'east' ? 1.219 : 1.22,
           sill: 0,
           height: 2.22,
           windowLayout: {
@@ -327,15 +331,19 @@ function e3Shell(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west'): Wall[] {
             fields: [{ fixed: false, hinge: 'start' }],
           },
         },
-        // O05: Büro/Gast Süd 1.82 x 1.32, Teilung x=5.86 (West 0.98 FIX, Ost 0.84 Drehflügel Band O)
+        // O05: Osthälfte passend zu O04, gleiches schlankes bodentiefes Format,
+        // Fensterachse bleibt bei x=5.79. Westhälfte bleibt im ursprünglichen E3-Stand.
         {
           id: 'o05-study-south',
           kind: 'window',
-          start: 4.88 - westInner,
-          width: 1.82,
-          sill: .89,
-          height: 1.32,
-          windowLayout: {
+          start: (side === 'east' ? 5.18 : 4.88) - westInner,
+          width: side === 'east' ? 1.22 : 1.82,
+          sill: side === 'east' ? 0 : .89,
+          height: side === 'east' ? 2.22 : 1.32,
+          windowLayout: side === 'east' ? {
+            columns: 1, frenchBalcony: frenchBalconyHeight,
+            fields: [{ fixed: false, hinge: 'end' }],
+          } : {
             columns: 2,
             split: (5.86 - 4.88) / 1.82,
             fields: [
@@ -437,7 +445,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         entryParts,
         [4.5, 1.2],
         '#e8e4d8',
-        'Diele Variante B+ mit einflügeliger Haustür 112 × 219 cm im Osten und festem Lichtband im Norden. Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC sitzt der 60 cm breite Putzschrank mit bodentiefer Wischroboter-Ausfahrt; die dunkelgraue Tylko-Kommode (86 × 123 × 40 cm) bleibt.',
+        'Diele Variante B+ mit einflügeliger Haustür 112 × 219 cm im Osten und großem Festfenster 182 × 132 cm im Norden (Fassadenstudie). Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC sitzt der 60 cm breite Putzschrank mit bodentiefer Wischroboter-Ausfahrt; die dunkelgraue Tylko-Kommode (86 × 123 × 40 cm) bleibt.',
         entryParts,
       ),
       roomSpec(
@@ -546,7 +554,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         ],
         [4.55, 1.65],
         '#d8e8ea',
-        'Großes Familienbad (10,81 m² laut E3-Plan) mit 1,70 m Waschtisch im Norden, Badewanne 180 × 80 cm, abgetrennter bodengleicher Dusche im Südosten, WC-Nische hinter halbhoher Sichtschutzwand und zweigeteiltem Nordfenster 182 × 132 cm.',
+        'Großes Familienbad (10,81 m² laut E3-Plan) mit 1,70 m Waschtisch im Norden, Badewanne 180 × 80 cm, abgetrennter bodengleicher Dusche im Südosten, WC-Nische hinter halbhoher Sichtschutzwand und symmetrisch zweigeteiltem Nordfenster 182 × 132 cm.',
       ),
       roomSpec(
         'hall',
@@ -559,7 +567,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         ],
         [4.76, 4.17],
         '#eeeee8',
-        'Offene Tageslichtgalerie statt Abstellraum: die 1,50 m breite ehemalige Türwand entfällt komplett. Ostfenster 122 × 132 cm mit Brüstung 89 cm und festem Unterlicht (Absturzsicherung prüfen), geschlossenes Schrankband Nord (39 cm tief), flaches Sideboard Süd und niedriger Stauraum unter dem Fenster. Fußboden und Treppenöffnung bleiben unverändert.',
+        'Offene Tageslichtgalerie statt Abstellraum: die 1,50 m breite ehemalige Türwand entfällt komplett. Ostfenster 122 × 172 cm mit Brüstung 50 cm als durchgehender Festverglasung ohne Sprossen (Absturzsicherung und Lüftung prüfen), geschlossenes Schrankband Nord (39 cm tief), flaches Sideboard Süd und niedriger Stauraum unter dem Fenster. Fußboden und Treppenöffnung bleiben unverändert.',
       ),
       roomSpec(
         'bedroom',
@@ -578,7 +586,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         ],
         [5.3, 6.7],
         '#e7ecd9',
-        'Großes Arbeits- und Gästezimmer im Südosten (14,31 m² laut E3-Plan) mit Schreibtisch neben der bodentiefen Ostfenstertür 122 × 222 cm (durchgehender Drehflügel, Französischer Balkon aus Glas), Südfenster 182 × 132 cm, Gästeschlafsofa und Sideboard.',
+        'Großes Arbeits- und Gästezimmer im Südosten (14,31 m² laut E3-Plan) mit Schreibtisch neben der bodentiefen Ostfenstertür 122 × 222 cm (durchgehender Drehflügel, Französischer Balkon aus Glas), identischer bodentiefer Fenstertür 122 × 222 cm im Süden mit französischem Glasbalkon (Fassadenstudie), Gästeschlafsofa und Sideboard.',
       ),
     ]
 

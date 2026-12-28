@@ -104,3 +104,14 @@ test('walk up and down both furnished flights and check each room spawn', async 
     }
   } finally { walker.dispose(); model.dispose() }
 }, 20000)
+
+test('north facade uses matching upright windows with vertically aligned centers', () => {
+  const lower=makeFloor('EG').walls.find(w=>w.id==='north')!.openings
+  const upper=makeFloor('OG').walls.find(w=>w.id==='north')!.openings
+  expect(lower).toHaveLength(3)
+  expect(upper).toHaveLength(3)
+  for(const window of [...lower,...upper].filter(o=>o.kind==='window')){
+    expect([window.width,window.height,window.sill]).toEqual([.62,1.11,1.10])
+  }
+  for(let i=0;i<3;i++) expect(lower[i].start+lower[i].width/2).toBeCloseTo(upper[i].start+upper[i].width/2,8)
+})
