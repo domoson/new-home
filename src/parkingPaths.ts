@@ -1,4 +1,4 @@
-import {doubleStudy} from './doubleStudy'
+import {doubleCarport} from './doubleStudy'
 import { doubleStalls, doublePoint, eastParallelBay, siteParking, streetPoint, streetTangent, toStreet } from './parking'
 import { seatLeonDimensions as car } from './seatLeon'
 
@@ -53,7 +53,7 @@ function doubleRoute(west:boolean):ParkingPose[] {
    ...poses(45,t=>({s,n:mix(turnN,rear,t),heading:Math.PI/2,steering:0})),
  ].reverse()
 }
-export const parkingPaths: Record<ParkingId,ParkingPose[]> = {parallel:doubleStudy?doubleRoute(true):parallelRoute(),carport:doubleStudy?doubleRoute(false):carportRoute()}
+export const parkingPaths: Record<ParkingId,ParkingPose[]> = {parallel:doubleCarport?doubleRoute(false):parallelRoute(),carport:doubleCarport?doubleRoute(true):carportRoute()}
 export function mapParkingPose(p:ParkingPose) {
   const c=Math.cos(p.heading), s=Math.sin(p.heading)
   const [x,z]=streetPoint(p.s+rearOffset*c,p.n+rearOffset*s)

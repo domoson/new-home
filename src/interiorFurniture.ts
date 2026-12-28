@@ -119,7 +119,8 @@ export function tailoredBed(item: Furniture, elevation: number, f: InteriorFinis
 const cabinetTurn = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 } as const
 export function fittedCabinet(item: Furniture, elevation: number, f: InteriorFinishes) {
   const { root, box, post, w, d } = furnitureKit(item, elevation, cabinetTurn[item.front!])
-  const h = item.height, legs = item.legHeight, low = h < .85, overhead = item.id === 'entry-overhead'
+  const windowSeat = item.id === 'gallery-window-seat'
+  const h = item.height - (windowSeat ? .055 : 0), legs = item.legHeight, low = h < .85, overhead = item.id === 'entry-overhead'
   const child = item.id.startsWith('child'), tv = item.id === 'tv-lowboard'
   const face = tv ? f.oak : item.id.startsWith('child1') ? f.olive : item.id.startsWith('child2') ? f.haze : item.id.startsWith('nightstand') ? f.oak : f.chalk
   const base = legs ?? (overhead ? .014 : low ? Math.min(h * .14, .077) : .064)
@@ -148,6 +149,7 @@ export function fittedCabinet(item: Furniture, elevation: number, f: InteriorFin
     box(gripX, gripY, frontZ + rail / 2, low ? span : rail, low ? rail : span, rail, .003, f.pewter, `cabinet-pull-${item.id}`)
     for (const sign of [-1, 1]) box(gripX + (low ? sign * (span / 2 - .012) : 0), gripY + (low ? 0 : sign * (span / 2 - .012)), frontZ + frontRelief * .78, low ? stem : rail, low ? rail : stem, frontRelief + .003, .002, f.pewter, `cabinet-pull-mount-${item.id}`)
   }
+  if (windowSeat) box(0, h + .0275, 0, w - .045, .055, d - .045, .019, f.linen, 'gallery-window-seat-cushion')
   return root
 }
 

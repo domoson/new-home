@@ -1,11 +1,11 @@
 import { expect, it } from 'vitest'
 import { currentSetbackParameters, houseSetbacks, sitePlanSetbacks } from './setbacks'
 import { construction, house, houseEnvelope, housePlacement, ridgeElevations, roofOuterElevation, roofOuterElevationFor } from './model'
-import { boundaryDistance, boundaryZ, northSetbackOffset, partner, partnerEnvelope, polygonArea, siteBoundary, siteHouseEnvelope, siteParcels } from './context'
+import { boundaryDistance, boundaryZ, northSetbackOffset, partner, partnerEnvelope, polygonArea, siteHouseEnvelope, siteParcels } from './context'
 import { modelRoofSetbackInput, roofSetbackProfile } from './roofSetback'
 import { siteItems } from './sitePlanModel'
 import { outdoorHeatPump } from './terrace'
-import { e3DrivewayPolygon } from './parking'
+import { doubleHousePath, doublePoint, e3DrivewayPolygon } from './parking'
 
 it('berechnet Traufe mit Dachdrittel und Giebel mit voller lokaler Wandhoehe', () => {
   const result = houseSetbacks('east')
@@ -93,6 +93,6 @@ it('bindet Haus und Außenanlagen an die neue Grundstücksgeometrie', () => {
   const bounds = siteHouseEnvelope(), items = Object.fromEntries(siteItems.map(item => [item.id, item]))
   expect(items['terrace-east'].points[0][1]).toBeCloseTo(bounds.z + bounds.depth)
   expect(items['heatpump-east'].points[0][1]).toBeCloseTo(bounds.z + outdoorHeatPump.pad.z)
-  expect(e3DrivewayPolygon[1]).toEqual(siteBoundary[2])
-  expect(e3DrivewayPolygon).toContainEqual([bounds.width, expect.closeTo(bounds.z + .29)])
+  expect(e3DrivewayPolygon[0]).toEqual(doublePoint(0,5.5))
+  expect(doubleHousePath.some(p=>p[0] > bounds.width && p[1]<bounds.z+2)).toBe(true)
 })

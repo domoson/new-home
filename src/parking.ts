@@ -1,4 +1,4 @@
-import {doubleStudy, doubleEntry} from './doubleStudy'
+import {doubleCarport, doubleStudy, doubleEntry} from './doubleStudy'
 import { boundaryDistance, boundaryX, boundaryZ, partner, siteBoundary, siteParcels } from './context'
 import { house, housePlacement } from './model'
 
@@ -19,13 +19,13 @@ export const eastCarportTimber = {
 } as const
 
 // All dimensions are local to the carport, positive z points toward the road.
-export const eastBikeRacks = ['#406b60', '#aa785c', '#5a7682', '#696556'].map((color, i) => ({ x: doubleStudy ? .48+i*.57 : .53+i*.65, z: (doubleStudy ? .49 : -1.55) + (i % 2) * .10, wheelbase: 1.06, radius: .325, handleHeight: .97 + (i % 2) * .10, color }))
+export const eastBikeRacks = ['#406b60', '#aa785c', '#5a7682', '#696556'].map((color, i) => ({ x: doubleCarport ? 3.73+i*.53 : .53+i*.65, z: (doubleCarport ? .49 : -1.55) + (i % 2) * .10, wheelbase: 1.06, radius: .325, handleHeight: .97 + (i % 2) * .10, color }))
 export const eastBinSpecs = [
   { id: 'rest', vol: 80, w: .445, d: .52, h: .935, pitch: .54, color: '#454640' },
   { id: 'bio', vol: 120, w: .48, d: .55, h: .98, pitch: .56, color: '#796253' },
   { id: 'paper', vol: 240, w: .582, d: .73, h: 1.075, pitch: .72, color: '#657653' },
 ] as const
-export const eastBins = doubleStudy ? {x:1.50,z:-2.23,width:.90,depth:2.00} : { x: 2.24, z: -5.20, width: .90, depth: 2.00 }
+export const eastBins = doubleCarport ? {x:4.35,z:-2.20,width:.90,depth:2.00} : { x: 2.24, z: -5.20, width: .90, depth: 2.00 }
 export const eastBinContents = eastBinSpecs.map((bin, i) => ({ ...bin, x: eastBins.x + .115, z: eastBins.z + .08 + eastBinSpecs.slice(0, i).reduce((sum, item) => sum + item.pitch, 0) }))
 
 const originalDriveway: [number, number][] = [
@@ -50,7 +50,7 @@ export const toStreet = ([x,z]: [number,number]): [number,number] => {
   const east=x-eastStreetStart[0], south=z-eastStreetStart[1]
   return [east*streetTangent[0]+south*streetTangent[1],east*streetTangent[1]-south*streetTangent[0]]
 }
-export const doubleRoof: SiteRect = {x:0,z:0,width:6.40,depth:5.50}
+export const doubleRoof: SiteRect = {x:0,z:0,width:6.00,depth:5.50}
 export const doubleGapEast=.05
 export const doubleGapStreet=.50
 const depthInside=doubleRoof.depth+doubleGapStreet
@@ -62,32 +62,64 @@ const sEast=Math.min(eastEdgeAt(doubleGapStreet),eastEdgeAt(depthInside))
 export const doubleSWest=sEast-doubleRoof.width
 export const doublePoint = (x:number,z:number):[number,number] => streetPoint(doubleSWest+x,depthInside-z)
 export const doubleStalls: [SiteRect,SiteRect]=[
- {x:.20,z:.25,width:2.50,depth:5},{x:3.70,z:.25,width:2.50,depth:5},
+ {x:.20,z:.25,width:2.40,depth:5},{x:3.40,z:.25,width:2.40,depth:5},
 ]
-export const doubleAisle:SiteRect={x:2.70,z:0,width:1,depth:5.5}
-export const doubleApron:SiteRect={x:0,z:5.50,width:6.40,depth:.50}
+export const doubleAisle:SiteRect={x:2.60,z:0,width:.80,depth:5.5}
+export const doubleApron:SiteRect={x:0,z:5.50,width:6.00,depth:.50}
 const landingZ=housePlacement.z+doubleEntry.z+doubleEntry.depth
-export const doubleHousePath:[number,number][]=[
- doublePoint(2.725,0),doublePoint(3.675,0),
- doublePoint(3.675,-2.62),
+const southEntryPath:[number,number][]=[
+ doublePoint(2.60,0),doublePoint(3.40,0),
+ doublePoint(3.40,-2.62),
  [8.64,landingZ],[7.69,landingZ],
- doublePoint(2.725,-2.62),
+ doublePoint(2.60,-2.62),
 ]
-export const e3DrivewayPolygon=doubleStudy ? rectCorners(doubleApron).map(([x,z])=>doublePoint(x,z)):originalDriveway
-export const doublePosts: SiteRect[]= [ .044,6.356-.16 ].flatMap(x=>[.105,5.235].map(z=>({x,z,width:.16,depth:.16})))
+// Single 80 cm passage through the roof, with the original north-east entrance.
+const northeastPath:[number,number][]=[
+ doublePoint(2.60,0),doublePoint(3.40,0),
+ doublePoint(3.40,-2.62),
+ [8.60,11.0],[8.60,housePlacement.z+1.23],
+ [7.78,housePlacement.z+1.23],[7.80,housePlacement.z+1.77],
+ [7.80,11.0],doublePoint(2.60,-2.62),
+]
+export const doubleHousePath=doubleStudy?southEntryPath:northeastPath
+// Separate 80 x 35 cm stones with lawn between the slabs, no continuous bed.
+const northPathCentre:[number,number][]=[
+ doublePoint(3.0,0),doublePoint(3.0,-2.62),[8.20,11.0],[8.20,housePlacement.z+1.50],
+]
+export const doubleHousePlates = doubleStudy ? [doubleHousePath] : northPathCentre.slice(1).flatMap((b,i)=>{
+  const a=northPathCentre[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz)
+  const tx=dx/length,tz=dz/length,halfWidth=.40,halfDepth=.175
+  const count=Math.max(1,Math.floor(length/.60))
+  const gap=(length-count*2*halfDepth)/(count+1)
+  return Array.from({length:count},(_,j)=>{
+    const d=gap+halfDepth+j*(2*halfDepth+gap),x=a[0]+tx*d,z=a[1]+tz*d
+    return ([-1,1] as const).flatMap(along=>(along===-1?[-1,1]:[1,-1]).map(across=>[x+along*halfDepth*tx+across*halfWidth*tz,z+along*halfDepth*tz-across*halfWidth*tx] as [number,number]))
+  })
+})
+// Rear three metres only: the front 2.5 m remain entirely free of sidewalls.
+export const doubleScreens = [
+  {id:'double-west',axis:'z',x:.10,z:.18,span:2.78},
+  {id:'double-east',axis:'z',x:5.85,z:.18,span:2.78},
+  {id:'double-back-west',axis:'x',x:.20,z:.13,span:2.32},
+  {id:'double-back-east',axis:'x',x:3.48,z:.13,span:2.32},
+] as const
+// Freestanding, removable storage items: no fixed construction within the second stall.
+export const doubleStorageCabinet: SiteRect={x:4.97,z:2.13,width:.78,depth:.57}
+export const e3DrivewayPolygon=doubleCarport ? rectCorners(doubleApron).map(([x,z])=>doublePoint(x,z)):originalDriveway
+export const doublePosts: SiteRect[]= [ .035,5.805 ].flatMap(x=>[.105,5.235].map(z=>({x,z,width:.16,depth:.16})))
 
 export const eastParallelBay = {x:4.28,z:0,width:5.30,depth:2.50} as const
 export const eastParallelApron = {x:9.58,z:0,width:.42,depth:2.25} as const
 export const eastDrivewayEntrance = [6.8,siteBoundary[2][0]+.1] as const
 
 export const siteParking = (['east', 'west'] as const).map(side => {
-  if(side==='east' && doubleStudy){
+  if(side==='east' && doubleCarport){
     const angle=Math.atan2(streetTangent[1],streetTangent[0]), p=doublePoint(0,0)
-    const origin={x:p[0],z:p[1]}, carport=doubleRoof, open=doubleStalls[0], covered=doubleStalls[1]
-    const binAccess={x:2.4,z:-1.535,width:.325,depth:.923}
+    const origin={x:p[0],z:p[1]}, carport=doubleRoof, open=doubleStalls[1], covered=doubleStalls[0]
+    const binAccess={x:2.95,z:-2.20,width:1.40,depth:2.00}
     return {side,carport,roof:carport,covered,open,openPoint:doublePoint,bins:eastBins,binAccess,gardenEdge:0,
       bikeBay:undefined,bikeAccess:undefined,openApron:undefined,angle,origin,point:doublePoint,streetZ:()=>6,
-      passage:{x:2.7,z:0,width:1},passagePoints:[] as [number,number][],approach:doubleHousePath}
+      passage:{x:2.6,z:0,width:.8},passagePoints:[] as [number,number][],approach:doubleHousePath}
   }
   const angle = side === 'west' ? Math.atan2(siteBoundary[4][0] - siteBoundary[3][0], siteBoundary[3][1] - siteBoundary[4][1]) : -Math.atan2(siteBoundary[2][0] - siteBoundary[1][0], siteBoundary[2][1] - siteBoundary[1][1])
   const cosine = Math.cos(angle), sine = Math.sin(angle)
@@ -128,7 +160,7 @@ export const siteParking = (['east', 'west'] as const).map(side => {
 })
 
 export function parkingEntrance(east: number) {
-  if (doubleStudy ? east>=doublePoint(0,6)[0]-1e-8 && east<=doublePoint(6.4,6)[0]+1e-8 : east >= eastDrivewayEntrance[0] && east <= eastDrivewayEntrance[1]) return true
+  if (doubleCarport ? east>=doublePoint(0,6)[0]-1e-8 && east<=doublePoint(doubleRoof.width,6)[0]+1e-8 : east >= eastDrivewayEntrance[0] && east <= eastDrivewayEntrance[1]) return true
   return siteParking.some(({ side, carport, open, point, streetZ }) => {
     if(side === 'east') return false
     const edges = [carport.x, carport.x + carport.width, open.x, open.x + open.width].map(x => point(x, streetZ(x))[0])

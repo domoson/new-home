@@ -769,6 +769,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
               'garden-fixed': 'Terrasse Festfeld / Süd (E06)',
               'o01-hwr': 'Technik-HWR / Nord (O01)',
               'o02-bath': 'Familienbad / Nord (O02)',
+              'o03a-gallery-east': 'Galerie / Ost',
               'o03-study-east': 'Büro-Gast / Ost (O03)',
               'o04-sleep-south': 'Schlafen / Süd (O04)',
               'o05-study-south': 'Büro-Gast / Süd (O05)',

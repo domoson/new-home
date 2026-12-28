@@ -100,8 +100,8 @@ export const e3PlanAreas: Record<'EG' | 'OG' | 'DG', Record<string, [number, num
   OG: {
     tech: [6.706, 0],
     bath: [10.813, 10.813],
-    store: [4.594, 4.594],
-    hall: [4.154, 4.154],
+    // Der ehemalige Abstellraum und Flur werden in unserer Variante zur offenen Galerie.
+    hall: [4.594 + 4.154, 4.594 + 4.154],
     bedroom: [14.663, 14.663],
     office: [14.31, 14.31],
   },
@@ -114,7 +114,7 @@ export const e3PlanAreas: Record<'EG' | 'OG' | 'DG', Record<string, [number, num
 
 export const e3ReferenceAreas: Partial<Record<FloorId, Record<string, number>>> = {
   EG: { wc: 3.181, tech: 5.643, entry: 8.919, living: 42.27 },
-  OG: { tech: 6.706, bath: 10.813, store: 4.594, hall: 4.154, bedroom: 14.663, office: 14.31 },
+  OG: { tech: 6.706, bath: 10.813, hall: 4.594 + 4.154, bedroom: 14.663, office: 14.31 },
   DG: { 'child-north': 18.041, 'child-south': 19.944, hall: 2.437 },
 }
 
@@ -252,6 +252,17 @@ function e3Shell(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west'): Wall[] {
     ]
     : id === 'OG'
       ? [
+        // Neue Galerie: Brüstung und Sturzhöhe wie die anderen OG-Fenster,
+        // bündig mit dem darüberliegenden D01-Fenster. Nur unsere Osthälfte.
+        ...(side === 'east' ? [{
+          id: 'o03a-gallery-east',
+          kind: 'window' as const,
+          start: 3.519,
+          width: 1.219,
+          sill: .89,
+          height: 1.32,
+          windowLayout: { columns: 2 as const, split: .5, lowerFixed: .50, fields: [{ fixed: true, hinge: 'start' as const }, { fixed: false, hinge: 'end' as const }] },
+        }] : []),
         // O03: Büro/Gast 1.22 x 2.22, durchgehender Drehflügel Band S, Französischer Balkon aus Glas in der Laibung
         {
           id: 'o03-study-east',
@@ -497,9 +508,11 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       wallFromBounds('og_bath_entry', 2.534, 2.382, 3.788, 2.537, 'x', [
         interiorDoor('bath', 2.534, 2.634, 3.518),
       ]),
-      wallFromBounds('og_hall_e', 3.633, 2.537, 3.788, 6.075, 'z', [
-        interiorDoor('store', 2.537, 3.851, 4.736, { hinge: 'end' }),
-        interiorDoor('office', 2.537, 5.091, 5.975),
+      // Ehemalige Abstellraumwand zwischen den beiden Querwänden entfällt
+      // vollständig: 1,50 m lichte Öffnung bis zur Decke, keine Zarge/Sturz.
+      wallFromBounds('og_hall_e_north', 3.633, 2.537, 3.788, 3.336, 'z'),
+      wallFromBounds('og_hall_e_south', 3.633, 4.836, 3.788, 6.075, 'z', [
+        interiorDoor('office', 4.836, 5.091, 5.975),
       ]),
       wallFromBounds('og_bath_store', 3.788, 3.181, 6.85, 3.336, 'x'),
       wallFromBounds('og_store_study', 3.788, 4.836, 6.85, 4.991, 'x'),
@@ -536,24 +549,17 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         'Großes Familienbad (10,81 m² laut E3-Plan) mit 1,70 m Waschtisch im Norden, Badewanne 180 × 80 cm, abgetrennter bodengleicher Dusche im Südosten, WC-Nische hinter halbhoher Sichtschutzwand und zweigeteiltem Nordfenster 182 × 132 cm.',
       ),
       roomSpec(
-        'store',
-        'Abstellraum',
-        [box(3.788, 3.336, 6.85, 4.836)],
-        [5.1, 4.25],
-        '#e9e7d6',
-        'Separater Abstellraum östlich des Flurs (4,59 m² Wohnfläche laut E3-Plan) mit L-förmigem Schrankband (40 cm tief Nord, 60 cm tief Ost).',
-      ),
-      roomSpec(
         'hall',
-        'Flur OG',
+        'Flur / Galerie',
         [
           box(2.274, 3.861, 2.534, 4.861),
           box(2.274, 5.076, 2.534, 6.075),
           box(2.534, 2.537, 3.633, 6.075),
+          box(3.633, 3.336, 6.85, 4.836),
         ],
-        [3.08, 4.4],
+        [4.76, 4.17],
         '#eeeee8',
-        'Zentraler OG-Flur (4,15 m² laut E3-Plan) als kompakter Verteiler zu allen fünf Räumen sowie Treppenan- und -austritt.',
+        'Offene Tageslichtgalerie statt Abstellraum: die 1,50 m breite ehemalige Türwand entfällt komplett. Ostfenster 122 × 132 cm mit Brüstung 89 cm und festem Unterlicht (Absturzsicherung prüfen), geschlossenes Schrankband Nord (39 cm tief), flaches Sideboard Süd und niedriger Stauraum unter dem Fenster. Fußboden und Treppenöffnung bleiben unverändert.',
       ),
       roomSpec(
         'bedroom',
@@ -592,9 +598,11 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
       itemFromBounds('guest-sofa', 'sofa', 4.284, 8.269, 4.934, 9.968, .8, { angle: -Math.PI / 2 }),
       itemFromBounds('study-sideboard', 'cabinet', 6.48, 8.459, 6.84, 9.669, .55, { front: 'west' }),
       itemFromBounds('study-tv', 'tv', 6.62, 8.66, 6.7, 9.46, 1.35, { angle: Math.PI }),
-      // Abstell
-      itemFromBounds('store-cabinet-n', 'cabinet', 3.8, 3.346, 6.84, 3.736, 2.2, { front: 'south' }),
-      itemFromBounds('store-cabinet-e', 'cabinet', 6.25, 3.746, 6.84, 4.826, 2.2, { front: 'west' }),
+      // Galerie: flache Einbauten parallel zur Blickachse; kein Hochschrank vor
+      // dem Ostfenster. Zwischen den Seitenmöbeln bleiben exakt 90 cm frei.
+      itemFromBounds('gallery-cabinet-n', 'cabinet', 3.80, 3.346, 6.20, 3.736, 2.35, { front: 'south', color: '#e5e3d8' }),
+      itemFromBounds('gallery-sideboard-s', 'cabinet', 4.15, 4.636, 5.95, 4.826, .72, { front: 'north', color: '#d3bb94' }),
+      itemFromBounds('gallery-window-seat', 'cabinet', 6.42, 3.456, 6.84, 4.716, .48, { front: 'west', color: '#d3bb94' }),
       // Familienbad
       itemFromBounds('bath-vanity', 'sink', 2.55, .36, 4.233, .81, .85, { concealedFittings: true }),
       itemFromBounds('bath-tub', 'bath', 3.798, 2.382, 5.58, 3.171, .6),

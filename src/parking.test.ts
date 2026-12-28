@@ -1,4 +1,5 @@
-import { expect, test } from 'vitest'
+vi.hoisted(()=>vi.stubGlobal('location',{search:'?carport=einzeln'}))
+import { expect, test, vi } from 'vitest'
 import { boundaryDistance } from './context'
 import { eastBikeRacks, eastBinContents, eastCarportTimber, parkingEntrance, rectCorners, siteParking } from './parking'
 

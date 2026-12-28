@@ -1,5 +1,5 @@
 import { architectStudy } from './architectStair'
-import {doubleStudy} from './doubleStudy'
+import {doubleStudy,doubleCarport,doubleBikes} from './doubleStudy'
 import {doubleStudyBalance} from './gardenAreas'
 import { guestWcClearances, guestWcGuidance } from './guestWcPlanning'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
@@ -22,13 +22,20 @@ import './App.css'
 const HouseScene = lazy(() => import('./HouseScene'))
 export default function App() {
   const designName = architectStudy ? 'Architektenentwurf' : 'Entwurf E3.1'
+  const carportHref=(parking:boolean|null)=>{
+    const params=new URLSearchParams(location.search)
+    params.set('ansicht','aussen')
+    if(parking===null) {params.set('carport','einzeln');if(doubleStudy)params.delete('variante')}
+    else {params.delete('carport');if(parking)params.set('belegung','pkw');else params.delete('belegung')}
+    return '?'+params.toString()
+  }
   const cellar = basementEnvelope()
   const [floorId, setFloorId] = useState<FloorId>(() => {
     const requested = architectStudy && new URLSearchParams(location.search).get('geschoss')
     return requested === 'OG' || requested === 'DG' ? requested : 'EG'
   })
   const house = houseEnvelope(floorId)
-  const [exterior, setExterior] = useState(doubleStudy)
+  const [exterior, setExterior] = useState(()=>doubleStudy || new URLSearchParams(location.search).get('ansicht')==='aussen')
   const [siteItem, setSiteItem] = useState<SiteItem>(siteItems.find(item => item.id === 'carport-east')!)
   const [designStartup] = useState(() => readDesignStorage({ getItem: key => window.localStorage.getItem(key) }))
   const [designLibrary, setDesignLibrary] = useState(designStartup.library)
@@ -137,7 +144,7 @@ export default function App() {
       setExporting(false)
     }
   }
-  const doubleBalance = doubleStudy ? doubleStudyBalance() : undefined
+  const doubleBalance = doubleCarport ? doubleStudyBalance() : undefined
   return <div className="app">
     <header className="header">
       <div className="brand-mark"><Layers2 size={24} strokeWidth={1.6} /></div>
@@ -175,7 +182,7 @@ export default function App() {
     </header>
     <div className="workspace">
       <aside className={`sidebar ${roomsOpen ? 'is-open' : ''}`}>
-        {exterior ? <><div className="sidebar-heading"><span className="eyebrow">GRUNDSTÜCK</span><span className="small-index">OST + WEST</span></div><div className="floor-heading"><h2>Außenanlagen</h2>{!doubleStudy && <a className="variant-label" href="?variante=doppelcarport">Doppelcarport ansehen</a>}</div><div className="level-metrics"><div><strong>{format(siteArea)}<small> m²</small></strong><span>Grundstück im Modell</span></div><div><strong>{siteHalfArea.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small> m²</small></strong><span>Je Hälfte · exakt 50 %</span></div></div><p className="variant-label" data-survey-note>Flurstück 74 · {deedParcelArea} m² laut Grundbuch. Kontur aus Flurkarte und BayernAtlas; Teilung noch nicht vermessen.</p><div className="room-list" aria-label="Außenobjekte">{siteItems.filter(item => !item.id.startsWith('approach') && !item.id.startsWith('access')).map(item => <button key={item.id} className={`room-row ${siteItem.id === item.id ? 'active' : ''}`} aria-pressed={siteItem.id === item.id} onClick={() => setSiteItem(item)}><span className="room-swatch" style={{ background: item.color }} /><span>{item.name}</span></button>)}</div><section className="room-detail" aria-live="polite"><div className="eyebrow">AUSSENMASSE</div><h3>{siteItem.name}</h3><p>{siteItem.details}</p>{doubleBalance && <p data-double-balance>Studie · GRZ I {doubleBalance.main.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² · GRZ II {doubleBalance.full.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² / {doubleBalance.ratio.toLocaleString('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3})}. Modellbilanz mit voller Weganrechnung, keine Genehmigung.</p>}{siteItem.id === 'carport-east' && !doubleStudy && <p>3,00 m Abstand zur Südgrenze im Modell. Pkw-Zufahrt von der Straße und Radzugang von der Hausseite getrennt. Zweiter Stellplatz bleibt unverändert. Entwurfsvariante: Baugrenzen, Abstände und GRZ mit EG prüfen.</p>}{siteItem.id === 'carport-west' && <p>3,00 m Abstand zur Südgrenze im Modell; der Westcarport bleibt unverändert.</p>}{siteItem.id === 'bins-east' && <p>Flaches Dach, belüftete Holzfronten, separates Fach darüber. Zum vollständigen Öffnen kann die große Tonne vorgezogen werden.</p>}{siteItem.id === 'bins-west' && <p>Kompost, Restmüll, Papier: je eine schematische 240-l-Tonne, 60 × 75 cm. Bedienfläche davor 0,90 m tief.</p>}{siteItem.id === 'open-east' && <p>In 3D das rote oder blaue Auto antippen. Beide Stellplätze bleiben im Modell unabhängig nutzbar.</p>}{siteItem.id === 'open-west' && <p>5,00 m Stellplatzlänge.</p>}</section></> : <>
+        {exterior ? <><div className="sidebar-heading"><span className="eyebrow">GRUNDSTÜCK</span><span className="small-index">OST + WEST</span></div><div className="floor-heading"><h2>Außenanlagen</h2>{doubleCarport ? <a className="variant-label" href={carportHref(null)}>Einzelcarport vergleichen</a> : <a className="variant-label" href={carportHref(false)}>Doppelcarport ansehen</a>}</div><div className="level-metrics"><div><strong>{format(siteArea)}<small> m²</small></strong><span>Grundstück im Modell</span></div><div><strong>{siteHalfArea.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small> m²</small></strong><span>Je Hälfte · exakt 50 %</span></div></div>{doubleCarport && <nav className="double-study-menu" aria-label="Carport-Belegung"><a href={carportHref(false)} aria-current={doubleBikes?'page':undefined}>Auto + Räder</a><a href={carportHref(true)} aria-current={!doubleBikes?'page':undefined}>2 Autos</a>{doubleStudy&&<a href="?ansicht=aussen">E3.1</a>}</nav>}<p className="variant-label" data-survey-note>Flurstück 74 · {deedParcelArea} m² laut Grundbuch. Kontur aus Flurkarte und BayernAtlas; Teilung noch nicht vermessen.</p><div className="room-list" aria-label="Außenobjekte">{siteItems.filter(item => !item.id.startsWith('approach') && !item.id.startsWith('access')).map(item => <button key={item.id} className={`room-row ${siteItem.id === item.id ? 'active' : ''}`} aria-pressed={siteItem.id === item.id} onClick={() => setSiteItem(item)}><span className="room-swatch" style={{ background: item.color }} /><span>{item.name}</span></button>)}</div><section className="room-detail" aria-live="polite"><div className="eyebrow">AUSSENMASSE</div><h3>{siteItem.name}</h3><p>{siteItem.details}</p>{doubleBalance && <p data-double-balance>Studie · GRZ I {doubleBalance.main.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² · GRZ II {doubleBalance.full.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² / {doubleBalance.ratio.toLocaleString('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3})}. Mit Trittplatten statt voller Wegfläche rechnerisch {doubleBalance.plateRatio.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:3})}; keine gesicherte GRZ-Erleichterung.</p>}{siteItem.id === 'carport-east' && !doubleCarport && <p>3,00 m Abstand zur Südgrenze im Modell. Pkw-Zufahrt von der Straße und Radzugang von der Hausseite getrennt. Zweiter Stellplatz bleibt unverändert. Entwurfsvariante: Baugrenzen, Abstände und GRZ mit EG prüfen.</p>}{siteItem.id === 'carport-east' && doubleCarport && <p>0,50 m Straßengrenze im Modell; vordere 2,50 m ohne Seitenwände. Rechte Stellfläche nur vorübergehend für Räder und Geräte, bei Pkw-Nutzung freiräumen. Stellflächen je 2,40 × 5,00 m, außen jeweils eine begrenzte Längsseite; Mindestbreite und unabhängige Nutzung mit Bauamt klären. Ausnahmegenehmigung erforderlich.</p>}{siteItem.id === 'carport-west' && <p>3,00 m Abstand zur Südgrenze im Modell; der Westcarport bleibt unverändert.</p>}{siteItem.id === 'bins-east' && <p>Flaches Dach, belüftete Holzfronten, separates Fach darüber. Zum vollständigen Öffnen kann die große Tonne vorgezogen werden.</p>}{siteItem.id === 'bins-west' && <p>Kompost, Restmüll, Papier: je eine schematische 240-l-Tonne, 60 × 75 cm. Bedienfläche davor 0,90 m tief.</p>}{siteItem.id === 'open-east' && <p>In 3D das rote oder blaue Auto antippen. Beide Stellplätze bleiben im Modell unabhängig nutzbar.</p>}{siteItem.id === 'open-west' && <p>5,00 m Stellplatzlänge.</p>}</section></> : <>
         <div className="sidebar-heading"><span className="eyebrow">ENTWURF</span><span className="small-index">{architectStudy ? 'ARCHITEKT / OST' : 'E3.1 / OST'}</span></div>
         {!doubleStudy && <a className="variant-label" href={architectStudy ? '?' : '?variante=architekt'}>{architectStudy ? 'Zum Entwurf E3.1' : 'Architektenentwurf ansehen'}</a>}
         <div className="variant-label">{(floorId === 'KG' ? cellar : house).width.toLocaleString('de-DE', { minimumFractionDigits: 2 })} × {(floorId === 'KG' ? cellar : house).depth.toLocaleString('de-DE', { minimumFractionDigits: 2 })} m · Osthälfte · Ohne Keller</div>

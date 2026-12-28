@@ -1,7 +1,7 @@
-import {doubleStudy} from './doubleStudy'
+import {doubleCarport} from './doubleStudy'
 import { entryCanopy, makeFloor } from './model'
 import { polygonArea, siteHouseEnvelope, siteHouseRect, siteParcels } from './context'
-import { doubleHousePath, e3DrivewayPolygon, rectCorners, siteParking } from './parking'
+import { doubleHousePath, doubleHousePlates, e3DrivewayPolygon, rectCorners, siteParking } from './parking'
 import { siteEntrySteps, siteLightWells, splashStripParts } from './splashStrip'
 import { outdoorHeatPump, terraceParts, terraceStep } from './terrace'
 
@@ -99,7 +99,7 @@ export function remainingGardenArea(zone: Polygon, obstacles: Polygon[]) {
 const eastParking = siteParking.find(p => p.side === 'east')!
 export const gardenObstacles: Polygon[] = [
   e3DrivewayPolygon,
-  ...(doubleStudy ? [doubleHousePath] : []),
+  ...(doubleCarport ? [doubleHousePath] : []),
   ...[eastParking.roof, eastParking.binAccess, eastParking.bins, ...(eastParking.bikeAccess ? [eastParking.bikeAccess] : [])]
     .map(rect => rectCorners(rect).map(([x, z]) => eastParking.point(x, z))),
   ...[eastParking.open, ...(eastParking.openApron ? [eastParking.openApron] : [])].map(rect=>rectCorners(rect).map(([x,z])=>eastParking.openPoint(x,z))),
@@ -129,5 +129,6 @@ export function doubleStudyBalance(){
   const primary=[siteHouseEnvelope(),...terraceParts.map(r=>siteHouseRect(r)),siteHouseRect(entryCanopy(makeFloor('EG')))].map(rectCorners)
   const main=total-remainingGardenArea(lot,primary)
   const full=total-remainingGardenArea(lot,[...primary,...gardenObstacles])
-  return {main,full,ratio:full/305,margin:137.25-full}
+  const platesOnly=total-remainingGardenArea(lot,[...primary,...gardenObstacles.filter(p=>p!==doubleHousePath),...(doubleCarport?doubleHousePlates:[])])
+  return {main,full,ratio:full/305,margin:137.25-full,platesOnly,plateRatio:platesOnly/305}
 }

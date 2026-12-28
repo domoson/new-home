@@ -1,9 +1,9 @@
-import {doubleStudy,doubleBikes} from './doubleStudy'
+import {doubleCarport,doubleBikes} from './doubleStudy'
 import * as THREE from 'three'
 import { boundaryX, boundaryZ, initialAppearance, partnerEnvelope, siteBoundary, siteHouseEnvelope, siteHouseRect, woodTones } from './context'
 import { construction } from './model'
 import { flatGeometry } from './geometry'
-import { doubleAisle, doubleHousePath, doublePosts, carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
+import { doubleAisle, doubleHousePlates, doublePosts, doubleScreens, doubleStorageCabinet, carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
 import { grainTexture } from './timberCladding'
 import { terracePlantBed } from './terrace'
 import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
@@ -314,7 +314,7 @@ export function createSurroundings() {
   const eastCarportMetal = material('#504f46'), eastCarportMembrane = material('#74746a')
 
   // E3 Zufahrt & Eingangsweg im Fischgrätenverband + Pflanzband West neben Terrasse
-  if(doubleStudy) band(garden,doubleHousePath,construction.terrain+.013,herringbonePaving,'double-carport-house-path')
+  if(doubleCarport) for(const [i,plate] of doubleHousePlates.entries()) band(garden,plate,construction.terrain+.016,paving,'double-house-path-plate-'+i)
   band(garden, e3DrivewayPolygon, construction.terrain + .012, herringbonePaving, 'e3-driveway')
   const plantBed = siteHouseRect(terracePlantBed)
   band(garden, rectCorners(plantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed')
@@ -337,14 +337,14 @@ export function createSurroundings() {
       const { post, headroom, roofTop, roofEdge: fascia } = design
       const x0 = .085, x1 = carport.width - x0 - post
       const postSet = [[x0,canopy.z+.105],[x1,canopy.z+.105],[x0,.105],[x1,.105],[x0,2.60],[x0,5.755],[x1,5.755]]
-      for (const [x,z] of (doubleStudy ? doublePosts.map(p=>[p.x,p.z]) : postSet)) {
-        solid(x,g+.065,z,doubleStudy?.16:post,headroom-.065,doubleStudy?.16:post,wood,'carport-timber-post')
+      for (const [x,z] of (doubleCarport ? doublePosts.map(p=>[p.x,p.z]) : postSet)) {
+        solid(x,g+.065,z,doubleCarport?.16:post,headroom-.065,doubleCarport?.16:post,wood,'carport-timber-post')
         box(structure,x+.015,g+.003,z+.015,post-.03,.073,post-.03,eastCarportMetal).name = 'carport-metal-shoe'
       }
-      const beamH = doubleStudy?.285:.19, north = canopy.z, south = canopy.z + canopy.depth
+      const beamH = doubleCarport?.285:.19, north = canopy.z, south = canopy.z + canopy.depth
       for (const x of [x0,x1]) solid(x,g+headroom,north+x0,post,beamH,canopy.depth-2*x0,eastBeam,'carport-timber-side-beam')
-      for (const z of [north+.095,south-.215]) solid(x0+post,g+headroom,z,x1-x0-post,beamH,doubleStudy?.16:.12,eastBeam,'carport-timber-header')
-      for(let z=north+.40;z<south-.25;z+=.42) box(structure,x0+post,g+headroom+.102,z,x1-x0-post,.085,doubleStudy?.064:.043,eastBeam).name='carport-exposed-joist'
+      for (const z of [north+.095,south-.215]) solid(x0+post,g+headroom,z,x1-x0-post,beamH,doubleCarport?.16:.12,eastBeam,'carport-timber-header')
+      for(let z=north+.40;z<south-.25;z+=.42) box(structure,x0+post,g+headroom+.102,z,x1-x0-post,.085,doubleCarport?.064:.043,eastBeam).name='carport-exposed-joist'
       solid(.031,g+roofTop-.101,north+.031,canopy.width-.062,.062,canopy.depth-.062,eastBeam,'carport-timber-deck')
       box(structure,.012,g+roofTop-.036,north+.012,canopy.width-.024,.024,canopy.depth-.024,eastCarportMembrane).name='carport-membrane'
       for (const x of [0,canopy.width-.028]) box(structure,x,g+roofTop-fascia,north,.028,fascia,canopy.depth,eastCarportMetal).name='carport-metal-edge'
@@ -354,7 +354,7 @@ export function createSurroundings() {
       pipe.position.set(x1+.031,g+(headroom+fascia)/2,north+.083); pipe.name='carport-downpipe'; pipe.castShadow=true; structure.add(pipe)
       const slat = design.screen
       const matrix = new THREE.Matrix4(), rotation=new THREE.Quaternion()
-      for (const line of (doubleStudy ? [] : design.screens)) {
+      for (const line of (doubleCarport ? doubleScreens : design.screens)) {
         const alongX = line.axis === 'x', extentX = alongX ? line.span : slat.depth, extentZ = alongX ? slat.depth : line.span
         const count = Math.floor((line.span-slat.width)/slat.pitch)+1
         const offset = (line.span-((count-1)*slat.pitch+slat.width))/2+slat.width/2
@@ -370,15 +370,27 @@ export function createSurroundings() {
         colliders.push({position:new THREE.Vector3(centre[0],g+slat.top/2,centre[1]),size:new THREE.Vector3(extentX,slat.top,extentZ),rotation:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-angle)})
       }
       band(parking, rectCorners(canopy), g+.014, herringbonePaving, 'carport-floor')
-      if(doubleStudy) {
+      if(doubleCarport) {
         const sedum=material('#788957'); const gravelEdge=material('#b5b4a2')
         box(structure,.032,g+roofTop-.026,.032,canopy.width-.064,.027,canopy.depth-.064,gravelEdge).name='double-roof-drainage-edge'
         for(let i=0;i<8;i++){
           const tint=material(['#899b60','#808c51','#7b8b52','#90a16c','#7d925b','#84975b','#859960','#8b9b66'][i])
-          box(structure,.15+i*.7625,g+roofTop-.002,.15,.767,.023,canopy.depth-.30,i%3===0?sedum:tint).name='double-sedum-roof'
+          box(structure,.15+i*(canopy.width-.30)/8,g+roofTop-.002,.15,(canopy.width-.30)/8+.004,.023,canopy.depth-.30,i%3===0?sedum:tint).name='double-sedum-roof'
         }
         band(parking,rectCorners(doubleAisle),g+.016,material('#b5c5b7',paverTexture),'double-through-aisle')
-        if(doubleBikes) addEastBicycles(structure,g+.014,material)
+        if(doubleBikes) {
+          addEastBicycles(structure,g+.014,material)
+          const c=doubleStorageCabinet
+          // Compact freestanding equipment cabinet, removable for Pkw 2.
+          solid(c.x,g+.075,c.z,c.width,1.64,c.depth,wood,'carport-removable-storage')
+          for(let i=0;i<2;i++){
+            const x=c.x+.025+i*(c.width-.04)/2
+            box(structure,x,g+.115,c.z+c.depth-.012,(c.width-.04)/2-.012,1.55,.026,eastBeam).name='equipment-cabinet-door'
+            box(structure,x+(c.width-.04)/4-.018,g+1.04,c.z+c.depth+.016,.036,.16,.026,eastCarportMetal).name='equipment-cabinet-handle'
+          }
+          for(const x of [c.x+.075,c.x+c.width-.15]) for(const z of [c.z+.065,c.z+c.depth-.13])
+            box(structure,x,g+.015,z,.075,.06,.065,eastCarportMetal).name='equipment-cabinet-caster'
+        }
       }
       if (bikeBay) {
         const accentTile = material('#c4bcb0', paverTexture)
@@ -390,16 +402,13 @@ export function createSurroundings() {
       band(parking, rectCorners(bins), g+.014, herringbonePaving, 'bin-pad-east')
       const binCenter = point(bins.x+bins.width/2,bins.z+bins.depth/2)
       colliders.push({ position: new THREE.Vector3(binCenter[0],g+.95,binCenter[1]), size: new THREE.Vector3(bins.width,1.9,bins.depth), rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-angle) })
-      if(doubleStudy){
-        const cabinet=new THREE.Group(); cabinet.position.set(2*bins.x+bins.width,0,2*bins.z+bins.depth);cabinet.rotation.y=Math.PI;structure.add(cabinet)
-        addEastBinCabinet(cabinet,g+.014,bins,wood,eastBeam,eastCarportMetal,material)
-      } else addEastBinCabinet(structure,g+.014,bins,wood,eastBeam,eastCarportMetal,material)
+      addEastBinCabinet(structure,g+.014,bins,wood,eastBeam,eastCarportMetal,material)
       // The frontage strip is tangent to the street, not to the carport.
       const openStall = new THREE.Group(); openStall.name = 'parking-east-open'; garden.add(openStall)
       const worldPoly = (r: typeof open) => rectCorners(r).map(([x,z])=>openPoint(x,z))
-      if(!doubleStudy) band(openStall, worldPoly(open), groundY + .013, grassPaving, 'grass-parking')
+      if(!doubleCarport) band(openStall, worldPoly(open), groundY + .013, grassPaving, 'grass-parking')
       if (openApron) band(openStall, worldPoly(openApron), groundY + .014, herringbonePaving, 'parallel-shared-apron')
-      for (let t=.12; !doubleStudy && t<open.width-.12; t+=.26) {
+      for (let t=.12; !doubleCarport && t<open.width-.12; t+=.26) {
         band(openStall, worldPoly({x:open.x+t,z:open.z+.09,width:.055,depth:open.depth-.18}),groundY+.015,paving,'grass-parking-strip')
       }
       const blue = createSeatLeon(materials, '#52778a'), red = createSeatLeon(materials, '#a35f48')

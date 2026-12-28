@@ -1,4 +1,4 @@
-import {doubleStudy} from './doubleStudy'
+import {doubleStudy,doubleCarport} from './doubleStudy'
 import { partnerEnvelope, siteHouseEnvelope, siteHouseRect } from './context'
 import type { WestHouseView } from './context'
 import { existingPlants } from './existingSiteData'
@@ -29,7 +29,8 @@ export function workZones(west: WestHouseView, westParking = false): WorkZone[] 
   const zones: WorkZone[] = [
     { label: 'Haus Ost', points: rectCorners(siteHouseEnvelope()), building: true },
     { label: 'Terrasse', points: rectCorners(siteHouseRect(terraceMain)) },
-    ...(doubleStudy ? [{label:'Hausweg Ost',points:doubleHousePath}] : [{ label: 'Terrassenstufe', points: rectCorners(siteHouseRect(terraceStep)) }]),
+    ...(doubleCarport ? [{label:'Hausweg Ost',points:doubleHousePath}] : []),
+    ...(!doubleStudy ? [{ label: 'Terrassenstufe', points: rectCorners(siteHouseRect(terraceStep)) }] : []),
     { label: 'Wärmepumpe', points: rectCorners(siteHouseRect(outdoorHeatPump.pad)) },
     { label: 'Zufahrt / Weg Ost', points: e3DrivewayPolygon },
   ]
@@ -46,7 +47,7 @@ export function workZones(west: WestHouseView, westParking = false): WorkZone[] 
     for (const [label, rect] of [['Carport', roof], ['Tonnen', bins], ['Zugang Tonnen', binAccess]] as const) {
       zones.push({ label: label + ' ' + name, points: rectCorners(rect).map(([x, z]) => point(x, z)) })
     }
-    if(!doubleStudy || side==='west')zones.push({ label: 'Stellplatz ' + name, points: rectCorners(open).map(([x,z])=>openPoint(x,z)) })
+    if(!doubleCarport || side==='west')zones.push({ label: 'Stellplatz ' + name, points: rectCorners(open).map(([x,z])=>openPoint(x,z)) })
     if (openApron) zones.push({ label: 'Anschluss Querstellplatz Ost', points: rectCorners(openApron).map(([x,z])=>openPoint(x,z)) })
     if (bikeAccess) zones.push({ label: 'Radzugang Ost', points: rectCorners(bikeAccess).map(([x, z]) => point(x, z)) })
     if (side === 'west') zones.push({ label: 'Weg West', points: approach }, { label: 'Seitenweg West', points: passagePoints.map(([x, z]) => point(x, z)) })

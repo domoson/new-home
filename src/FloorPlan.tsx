@@ -339,7 +339,7 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
       const showsWoflv = floor.id === 'KG' || floor.id === 'DG'
       const areas = roomArea(room, floor.id)
       const woflvArea = floor.id === 'KG' ? areas.living : atticLivingArea(room)
-      const labelWidth = architectStudy ? Math.min(2.05, Math.max(.80, room.name.length * .103 + .13, showsWoflv ? 1.22 : 0)) : compact ? showsWoflv ? 1.4 : .82 : 1.9
+      const labelWidth = architectStudy ? Math.min(2.05, Math.max(.80, room.name.length * .103 + .13, showsWoflv ? 1.22 : 0)) : floor.id === 'OG' && room.id === 'hall' ? 1.52 : compact ? showsWoflv ? 1.4 : .82 : 1.9
       return <g key={room.id} data-room-label={room.id} onClick={() => onSelect(room.id)} style={{ cursor: 'pointer' }}>
         <rect x={point[0] - labelWidth / 2} y={point[1] - (showsWoflv ? .36 : .25)} width={labelWidth} height={showsWoflv ? '.84' : '.56'} rx=".04" fill="#f9fbf6" opacity=".91" />
         <text x={point[0]} y={point[1] - (showsWoflv ? .17 : .04)} textAnchor="middle" fontSize={architectStudy ? room.id === 'living' ? .149 : compact ? .13 : .16 : compact ? '.105' : '.145'} fontWeight="500" fill="#334b41">{room.name}</text>

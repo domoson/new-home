@@ -1,5 +1,6 @@
+vi.hoisted(()=>vi.stubGlobal('location',{search:'?carport=einzeln'}))
 import * as THREE from 'three'
-import { expect,test } from 'vitest'
+import { expect,test,vi } from 'vitest'
 import { createCarParking } from './carParking'
 import { mapParkingPose, parkingFootprint, parkingPaths } from './parkingPaths'
 import type {ParkingId} from './parkingPaths'

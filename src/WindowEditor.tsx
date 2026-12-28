@@ -27,6 +27,7 @@ const names: Record<string, string> = {
   'e06-terrace': 'Terrassenelement (E06)',
   'o01-hwr': 'Technik/HWR (O01)',
   'o02-bath': 'Bad (O02)',
+  'o03a-gallery-east': 'Galerie Ost (neu)',
   'o03-study-east': 'Büro/Gast Ost (O03)',
   'o04-sleep-south': 'Schlafen Süd (O04)',
   'o05-study-south': 'Büro/Gast Süd (O05)',

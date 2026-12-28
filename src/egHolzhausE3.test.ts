@@ -8,6 +8,7 @@ import {
   elevations,
   entryCanopy,
   floorIds,
+  floorSlabs,
   houseEnvelope,
   housePlacement,
   makeFloor,
@@ -122,16 +123,16 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     expect(ogSteps[14].outer[1][0]).toBeCloseTo(2.534, 3)
   })
 
-  it('places 13 exterior openings, 0 west openings, 2 skylights and keeps all editable windows valid', () => {
+  it('places 15 exterior openings, 0 west openings, 2 skylights and keeps all editable windows valid', () => {
     for (const id of floorIds) {
       const westWall = makeFloor(id).walls.find(wall => wall.id === 'west')!
       expect(westWall.openings).toEqual([])
     }
     const countSide = (side: 'north' | 'east' | 'south') =>
       floorIds.reduce((sum, id) => sum + makeFloor(id).walls.find(wall => wall.id === side)!.openings.length, 0)
-    // N: 4 (E02, E03, O01, O02), O: 6 (E01, E04, E05, O03, D01, D02), S: 4 (neues Südfenster + E06 + O04 + O05)
+    // N: 4 (E02, E03, O01, O02), O: 7 (E01, E04, E05, Galerie, O03, D01, D02), S: 4 (neues Südfenster + E06 + O04 + O05)
     expect(countSide('north')).toBe(4)
-    expect(countSide('east')).toBe(6)
+    expect(countSide('east')).toBe(7)
     expect(countSide('south')).toBe(4)
     const egSouth = makeFloor('EG').walls.find(wall => wall.id === 'south')!
     const newSouthWin = egSouth.openings.find(opening => opening.id === 'e06w-living-south')!
@@ -155,6 +156,57 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
         }
       }
     }
+  })
+
+  it('opens the full former storage partition to a daylit, furnished hall gallery without changing the stair or slab', async () => {
+    const floor = makeFloor('OG')
+    const hall = floor.rooms.find(room => room.id === 'hall')!
+    expect(hall.name).toBe('Flur / Galerie')
+    expect(floor.rooms.some(room => room.id === 'store')).toBe(false)
+    expect(roomArea(hall, 'OG').floor).toBeCloseTo(9.23, 1)
+    expect(floor.walls.flatMap(w => w.openings).some(opening => opening.id === 'store')).toBe(false)
+    const overlaps = (a: { x:number; z:number; width:number; depth:number }, b: { x:number; z:number; width:number; depth:number }) =>
+      Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x,b.x) > .00001 &&
+      Math.min(a.z + a.depth, b.z + b.depth) - Math.max(a.z,b.z) > .00001
+    const oldWall = { x: 3.633, z: 3.336, width: .155, depth: 1.5 }
+    expect(floor.walls.flatMap(wall => wallSolids(wall, floor.height)).some(solid => overlaps(solid, oldWall))).toBe(false)
+    const gallery = { x: 3.633, z: 3.336, width: 3.217, depth: 1.5 }
+    expect(hall.parts).toContainEqual({ ...gallery, width: expect.closeTo(3.217, 8), depth: expect.closeTo(1.5, 8) })
+    for (const x of [3.7, 4.4, 5.2, 6.5]) for (const z of [3.4,4.1,4.8]) {
+      expect(floorSlabs('OG').some(slab => overlaps(slab, { x,z,width:.001,depth:.001 }))).toBe(true)
+    }
+    const east = floor.walls.find(wall => wall.id === 'east')!
+    const opening = east.openings.find(opening => opening.id === 'o03a-gallery-east')!
+    expect(opening).toMatchObject({ start:3.519, width:1.219, sill:.89, height:1.32 })
+    expect(windowEditError(floor, east, opening)).toBe('')
+    expect(makeFloor('OG','west').walls.flatMap(w => w.openings).some(w => w.id === opening.id)).toBe(false)
+    const [north,south,seat] = ['gallery-cabinet-n','gallery-sideboard-s','gallery-window-seat'].map(id => floor.furniture.find(f => f.id === id)!)
+    expect(north.width).toBeCloseTo(2.4)
+    expect(south.z - north.z - north.depth).toBeCloseTo(.9)
+    expect(seat.height).toBeLessThan(opening.sill)
+    // Fixed underlight keeps the opening at least 90 cm above the low storage unit.
+    expect(windowPanels(opening).find(panel => !panel.fixed)!.bottom + opening.sill - seat.height).toBeGreaterThanOrEqual(.9)
+
+    await initializePhysics()
+    const model = buildScene('OG', true, true, true)
+    const camera = new THREE.PerspectiveCamera()
+    const z = 4.19 + housePlacement.z
+    const walker = createWalker(model, camera, new THREE.Vector3(3.1 + housePlacement.x, floor.elevation, z))
+    try {
+      expect(model.doors.some(door => door.id.startsWith('OG-store'))).toBe(false)
+      expect(model.group.getObjectByName('OG-o03a-gallery-east-fixed-0')).toBeTruthy()
+      expect(model.doors.some(door => door.id === 'OG-o03a-gallery-east-secondary')).toBe(true)
+      walker.keys.add('KeyW')
+      for (let frame = 0; frame < 110; frame++) {
+        camera.lookAt(8 + housePlacement.x, camera.position.y, z)
+        camera.updateMatrixWorld(true)
+        walker.tick()
+      }
+      walker.keys.clear()
+      expect(walker.position().x).toBeGreaterThan(5.5 + housePlacement.x)
+      expect(walker.position().x).toBeLessThan(6.42 + housePlacement.x)
+      expect(walker.position().y).toBeCloseTo(floor.elevation + .9, 1)
+    } finally { walker.dispose(); model.dispose() }
   })
 
   it('models the 4.12 m E3.1 terrace front continuously, with fixed panes and a single operable leaf', async () => {
@@ -275,7 +327,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
   it('lowers roller shutters, EG-south raffstores and both skylight rollers with the scene slider', () => {
     const expected = {
       EG: ['e04-kitchen:roller', 'e05-living-fixed:roller', 'e02-wc:roller', 'e03-hall-fixed:roller', 'e06w-living-south:raffstore', 'e06-terrace:raffstore'],
-      OG: ['o03-study-east:roller', 'o01-hwr:roller', 'o02-bath:roller', 'o04-sleep-south:roller', 'o05-study-south:roller'],
+      OG: ['o03a-gallery-east:roller', 'o03-study-east:roller', 'o01-hwr:roller', 'o02-bath:roller', 'o04-sleep-south:roller', 'o05-study-south:roller'],
       DG: ['d01-child1-east:roller', 'd02-child2-east:roller'],
     } as const
     const all: { floorId: 'EG' | 'OG' | 'DG'; blind: ReturnType<typeof raffstores>[number] }[] = []
@@ -461,7 +513,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
           }
         }
       }
-      expect(count).toBe(9)
+      expect(count).toBe(8)
       expect(model.doors.find(door => door.id === 'EG-entrance')!.size.y).toBeCloseTo(2.14)
     } finally { model.dispose() }
   })
