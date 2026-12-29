@@ -24,7 +24,9 @@ import { readMirrorPreference, saveMirrorPreference } from './planarMirror'
 import { createScalePeople, familySizes } from './scalePeople'
 import { daylightLevels, lightingCircuits } from './lighting'
 import { createOutdoorLighting } from './outdoorLighting'
-import { facadeCompositions, finishes, siteBoundary, sunPosition, woodProfiles, woodTones } from './context'
+import { facadeCompositions, finishes, initialSettings, siteBoundary, sunPosition, woodProfiles, woodTones } from './context'
+import { applyFacadeStudy, facadeStudies, facadeStudyAppearance, facadeStudyById, facadeStudyId } from './facadeStudies'
+import type { FacadeStudyAppearance } from './facadeStudies'
 import { ceilingFinishes } from './interiorCeiling'
 import type { FacadeComposition, HouseAppearance, SceneSettings, WestHouseView, WoodProfile } from './context'
 import { timberAreaExtent, timberPresetAreas } from './timberCladding'
@@ -250,7 +252,7 @@ const portraitViews: Record<LivingView, [number, number, number, number]> = {
   Essplatz: [5.96, 9.78, .22, -.23],
 }
 
-export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, captureImage, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; captureImage: RefObject<(() => Promise<Blob>) | null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
+export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, priorFacadeStudy, captureImage, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; priorFacadeStudy: RefObject<{ designId: string; appearance: FacadeStudyAppearance } | null>; captureImage: RefObject<(() => Promise<Blob>) | null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
   const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; home: () => void; livingView: (name: LivingView) => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
   const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
@@ -808,6 +810,19 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   }, [floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, windowSignature, viewIdentity])
   const update = (patch: Partial<SceneSettings>) => onSettings({ ...settings, ...patch, ...(patch.lights ? { lightingMode: 'room' as const } : {}) })
   const [compareTimber, setCompareTimber] = useState(false)
+  const selectedFacadeStudy = facadeStudyById(facadeStudyId(settings))
+  const chooseFacadeStudy = (id: string) => {
+    if (!selectedFacadeStudy) priorFacadeStudy.current = { designId: designs.selectedId, appearance: facadeStudyAppearance(settings) }
+    setMaterialHouse('east')
+    setFacadeTarget(null)
+    onSettings(applyFacadeStudy(settings, id))
+  }
+  const restoreFacade = () => {
+    const original = designs.library.designs.find(design => design.id === designs.selectedId)?.settings ?? initialSettings
+    const previous = priorFacadeStudy.current
+    update(previous?.designId === designs.selectedId ? previous.appearance : facadeStudyAppearance(original))
+    priorFacadeStudy.current = null
+  }
   const lightPrefix = lightHouse === 'west' ? 'west-' : ''
   const setFloorLights = (on: boolean) => update({ lights: { ...settings.lights, ...Object.fromEntries(lightingCircuits.filter(circuit => circuit.floor === lightFloor).map(circuit => [lightPrefix + circuit.id, on])) } })
   const appearance = materialHouse === 'east' ? settings : settings.west
@@ -929,6 +944,16 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       {mode === 'orbit' && roof && settings.landscaping && <fieldset className="finish-settings"><legend>Parken · Haus Ost</legend><div className="lighting-mode"><button onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');commands.current?.park('carport')}}>{doubleCarport?'Pkw 1 · links':'Blau · Carport'}</button>{!doubleBikes && <button onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');commands.current?.park('parallel')}}>{doubleCarport?'Pkw 2 · rechts':'Rot · Querplatz'}</button>}</div><output>{doubleCarport?'Modell-Rangierdemo, kein Nachweis der Zufahrt.':'Autos antippen oder hier ein- und ausparken. Die gemeinsame Zufahrt wird nacheinander benutzt.'}</output></fieldset>}
       <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>{architectStudy ? `${solarKw.toLocaleString('de-DE')} kWp · ${solarCount('south')} Module Süd, ${solarCount('north')} Nord · E3-Raster mit Aussparungen für vier Dachfenster.` : '10,58 kWp · 12 Module Süd, 11 Nord · Entwurf nach EG-Musterangebot, Dachfenster unverändert.'}</output></fieldset>
       <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
+      <fieldset className="finish-settings"><legend>Fassadenfavoriten · Haus Ost</legend>
+        <label htmlFor="facade-study">Fassadenstudie</label>
+        <select id="facade-study" value={selectedFacadeStudy?.id ?? ''} onChange={event => chooseFacadeStudy(event.target.value)}>
+          <option value="" disabled>Individuelle Fassade</option>
+          {facadeStudies.map(study => <option key={study.id} value={study.id}>{study.label}</option>)}
+        </select>
+        {selectedFacadeStudy && <output>{selectedFacadeStudy.note} <a href={selectedFacadeStudy.source} target="_blank" rel="noreferrer">Originalreferenz ↗</a></output>}
+        <output>Nur die Materialien und Farben des Hauses Ost werden geändert. Fenstermaße, Satteldach und Grundrisse bleiben unverändert.</output>
+        <button className="timber-compare-button" onClick={restoreFacade}><RotateCcw size={15} />Vorherige / gespeicherte Fassade</button>
+      </fieldset>
       <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
       <div className="settings-heading"><Sun size={16} /><strong>Sonnenstand</strong><output>{clock}</output></div>
       <div className="lighting-mode" role="group" aria-label="Beleuchtungsmodus"><button aria-pressed={settings.lightingMode === 'room'} onClick={() => update({ lightingMode: 'room' })}>{lightingCircuits.length ? 'Raumlicht' : 'Tageslicht'}</button><button aria-pressed={settings.lightingMode === 'global'} onClick={() => update({ lightingMode: 'global' })}>Global</button></div>
