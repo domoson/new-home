@@ -18,7 +18,7 @@ describe('optional reference facade studies', () => {
       expect(current.west).toBe(initialSettings.west)
       expect(current.windows).toBe(initialSettings.windows)
       expect(current.entryCanopy).toBe(initialSettings.entryCanopy)
-      expect(current.roof).toBe('#b66b52')
+      expect(current.roof).toBe(study.id === 'rk-next' ? '#6f6356' : study.id === 'r6' ? '#75685e' : '#b66b52')
       for (const floor of ['EG', 'OG', 'DG'] as const) {
         expect(makeFloor(floor, 'east', current.windows)).toEqual(makeFloor(floor, 'east', baseline.windows))
       }
@@ -30,8 +30,8 @@ describe('optional reference facade studies', () => {
       if (current.timber?.areas) current.timber.areas[0].to = 23
       expect(initialSettings).toEqual(baseline)
     }
-    expect(facadeStudies).toHaveLength(8)
-    expect(new Set(facadeStudies.map(s => s.id)).size).toBe(8)
+    expect(facadeStudies).toHaveLength(9)
+    expect(new Set(facadeStudies.map(s => s.id)).size).toBe(9)
   })
   it('keeps selective south cladding / white gable and a separate, small entrance panel for Ljubljana', () => {
     const s = applyFacadeStudy(initialSettings, 'ljubljana')

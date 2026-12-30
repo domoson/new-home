@@ -310,7 +310,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const sky = new THREE.DirectionalLight('#e5efff', .55); sky.position.set(-8, 35, -12); sky.target.position.set(0, 0, 5)
       sky.castShadow = true; sky.shadow.mapSize.set(2048, 2048); sky.shadow.camera.left = -18; sky.shadow.camera.right = 18; sky.shadow.camera.top = 18; sky.shadow.camera.bottom = -18; sky.shadow.camera.far = 70; sky.shadow.normalBias = .015; sky.shadow.bias = -.0001; scene.add(sky, sky.target)
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
-      const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, latestSettings.current.westHouseView); scene.add(model.group)
+      const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, latestSettings.current.westHouseView, latestSettings.current.entryRecess); scene.add(model.group)
       model.setMirrorReflections(latestReflections.current)
       model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
@@ -383,8 +383,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         applyRoomLights(value)
         for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value[key])
         model.setCladding(value.composition, value.woodTone, value.woodProfile, 'east', value.timber)
+        model.setPlasterProfile(value.plasterProfile ?? 'smooth')
         for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value.west[key], 'west')
         model.setCladding(value.west.composition, value.west.woodTone, value.west.woodProfile, 'west', value.west.timber)
+        model.setPlasterProfile(value.west.plasterProfile ?? 'smooth', 'west')
         for (const side of ['east', 'west'] as const) model.setFinish('interiorDoor', value.interiorDoor, side)
         model.setSolarVisible(value.showSolar)
         model.setDrempel(value.dgDrempel)
@@ -807,10 +809,12 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
-  }, [floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, windowSignature, viewIdentity])
+  }, [floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, windowSignature, viewIdentity])
   const update = (patch: Partial<SceneSettings>) => onSettings({ ...settings, ...patch, ...(patch.lights ? { lightingMode: 'room' as const } : {}) })
   const [compareTimber, setCompareTimber] = useState(false)
   const selectedFacadeStudy = facadeStudyById(facadeStudyId(settings))
+  const canEntryRecess = Boolean(makeFloor('EG', 'east', settings.windows, true).entryRecess)
+  const hasEntryRecess = canEntryRecess && Boolean(settings.entryRecess)
   const chooseFacadeStudy = (id: string) => {
     if (!selectedFacadeStudy) priorFacadeStudy.current = { designId: designs.selectedId, appearance: facadeStudyAppearance(settings) }
     setMaterialHouse('east')
@@ -951,7 +955,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           {facadeStudies.map(study => <option key={study.id} value={study.id}>{study.label}</option>)}
         </select>
         {selectedFacadeStudy && <output>{selectedFacadeStudy.note} <a href={selectedFacadeStudy.source} target="_blank" rel="noreferrer">Originalreferenz ↗</a></output>}
-        <output>Nur die Materialien und Farben des Hauses Ost werden geändert. Fenstermaße, Satteldach und Grundrisse bleiben unverändert.</output>
+        <output>Die Fassadenwahl ändert nur Materialien und Farben des Hauses Ost. Fenstermaße und Satteldach bleiben unverändert.</output>
+        {canEntryRecess && <><label className="check-setting"><input type="checkbox" checked={hasEntryRecess} onChange={event => update({ entryRecess: event.target.checked })} />Eingang · Rücksprung 70 cm statt Vordach</label><output>Optionale E3.1-Studie: unter dem OG, mit nach innen versetzter Haustür und ca. 1,25 m² weniger Diele. Tragwerk, Wärmeschutz und Entwässerung noch prüfen.</output></>}
         <button className="timber-compare-button" onClick={restoreFacade}><RotateCcw size={15} />Vorherige / gespeicherte Fassade</button>
       </fieldset>
       <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
@@ -986,7 +991,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       <label htmlFor="west-house-view">Nachbar-DHH West</label><select id="west-house-view" value={settings.westHouseView} onChange={event => update({ westHouseView: event.target.value as WestHouseView })}><option value="shell">Weiße Hülle</option><option value="detailed">E3 gespiegelt (Vergleich)</option><option value="hidden">Ausgeblendet</option></select>
       <label className="check-setting"><input type="checkbox" checked={settings.surroundings} onChange={event => update({ surroundings: event.target.checked })} />Nachbarschaft</label><label className="check-setting"><input type="checkbox" checked={settings.landscaping} onChange={event => update({ landscaping: event.target.checked })} />Garten, Hecke und Zaun</label>
       <fieldset className="finish-settings"><legend>Holzfassade · 3D</legend>
-        <label className="check-setting"><input type="checkbox" checked={appearance.entryCanopy ?? false} onChange={event => updateAppearance({ entryCanopy: event.target.checked })} />Eingangsüberdachung</label>
+        <label className="check-setting"><input type="checkbox" disabled={materialHouse === 'east' && hasEntryRecess} checked={(appearance.entryCanopy ?? false) && !(materialHouse === 'east' && hasEntryRecess)} onChange={event => updateAppearance({ entryCanopy: event.target.checked })} />Eingangsüberdachung</label>
+        <label htmlFor="plaster-profile">Putzstruktur</label><select id="plaster-profile" value={appearance.plasterProfile ?? 'smooth'} onChange={event => updateAppearance({ plasterProfile: event.target.value as HouseAppearance['plasterProfile'] })}><option value="smooth">Glatt</option><option value="fine">Feine Mineralstruktur</option><option value="comb-vertical">Kammstrich · senkrecht</option></select>
         <label htmlFor="wood-profile">Holzprofil</label><select id="wood-profile" value={appearance.woodProfile} onChange={event => updateAppearance({ woodProfile: event.target.value as WoodProfile })}>{woodProfiles.map(profile => <option key={profile.id} value={profile.id}>{profile.name}</option>)}</select>
         <label htmlFor="wood-species">Holzart / Farbton</label><select id="wood-species" value={appearance.woodTone} onChange={event => updateAppearance({ woodTone: Number(event.target.value) })}>{woodTones.map((tone, index) => <option key={tone.name} value={index}>{tone.name}</option>)}</select>
         <label htmlFor="wood-surface">Oberfläche</label><select id="wood-surface" value={appearance.timber?.surface ?? 'fresh'} onChange={event => updateAppearance({ timber: { ...appearance.timber, surface: event.target.value as WoodSurface } })}><option value="fresh">Naturbelassen</option><option value="oiled">Leicht geölt</option><option value="weathered">Silbergrau bewittert</option></select>

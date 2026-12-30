@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { facadeStudies } from '../src/facadeStudies'
 
-test('Fassadenfavoriten: optionaler Direktlink, acht Vorlagen und Wiederherstellung', async ({ page }) => {
+test('Fassadenfavoriten: optionaler Direktlink, neun Vorlagen und Wiederherstellung', async ({ page }) => {
   await page.goto('/?fassade=ljubljana')
   await expect(page.getByRole('button', { name: '3D', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.scene-container canvas')).toBeVisible()
@@ -27,4 +27,28 @@ test('Fassadenfavoriten: optionaler Direktlink, acht Vorlagen und Wiederherstell
   await expect(page.getByRole('button', { name: 'Fassade Steingrau', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await page.goto('/')
   await expect(page.getByRole('button', { name: '2D', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('04/09 finishes and the optional recessed entrance are selectable and reversible', async ({ page }) => {
+  await page.goto('/?fassade=r6&eingang=ruecksprung')
+  await expect(page.locator('.scene-container canvas')).toBeVisible()
+  await page.locator('.scene-settings summary').click()
+  const study = page.getByLabel('Fassadenstudie', { exact: true })
+  const entrance = page.getByLabel('Eingang · Rücksprung 70 cm statt Vordach')
+  await expect(study).toHaveValue('r6')
+  await expect(page.getByLabel('Putzstruktur')).toHaveValue('comb-vertical')
+  await expect(entrance).toBeChecked()
+  await study.selectOption('rk-next')
+  await expect(page.getByLabel('Putzstruktur')).toHaveValue('fine')
+  await page.locator('.scene-settings summary').click()
+  await page.getByRole('button', { name: '2D', exact: true }).click()
+  await expect(page.locator('[data-entry-recess]')).toBeVisible()
+  await expect(page.locator('[data-entry-canopy]')).toHaveCount(0)
+  await page.getByRole('button', { name: '3D', exact: true }).click()
+  await page.locator('.scene-settings summary').click()
+  await entrance.uncheck()
+  await page.locator('.scene-settings summary').click()
+  await page.getByRole('button', { name: '2D', exact: true }).click()
+  await expect(page.locator('[data-entry-recess]')).toHaveCount(0)
+  await expect(page.locator('[data-entry-canopy]')).toBeVisible()
 })

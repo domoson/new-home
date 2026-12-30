@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { elevations, entryCanopy, house, houseEnvelope, makeFloor, roofEdgeDetail, roofFacadeRise, roofHeight, slabThickness, timberSplitElevation } from './model'
-import type { FloorId, WindowEdits } from './model'
+import type { FloorId, Rect, WindowEdits } from './model'
 import { woodTones } from './context'
 import type { FacadeComposition } from './context'
 
@@ -143,7 +143,7 @@ export function timberPresetAreas(composition: FacadeComposition, profile: Timbe
   return result
 }
 
-export function timberPieces(floors: FloorId[], composition: FacadeComposition, profile: TimberProfile, cut = false, side: 'east' | 'west' = 'east', windows: WindowTimber = 'none', areas: TimberArea[] = [], windowEdits?: WindowEdits): TimberPiece[] {
+export function timberPieces(floors: FloorId[], composition: FacadeComposition, profile: TimberProfile, cut = false, side: 'east' | 'west' = 'east', windows: WindowTimber = 'none', areas: TimberArea[] = [], windowEdits?: WindowEdits, recess?: Rect): TimberPiece[] {
   if (composition === 'plaster') return []
   const pieces: TimberPiece[] = [], spec = timberProfiles[profile]
   const horizontal = profile === 'horizontal' || profile === 'e3-horizontal'
@@ -165,6 +165,7 @@ export function timberPieces(floors: FloorId[], composition: FacadeComposition, 
       if (coverage && coverage.length === 0) continue
       const cover = (polygon: Point[]) => coverage ? coverage.map(bounds => clip(clip(clip(clip(polygon, point => point[0] - bounds.left), point => bounds.right - point[0]), point => point[1] - bounds.bottom), point => bounds.top - point[1])).filter(part => part.length >= 3 && Math.abs(THREE.ShapeUtils.area(part.map(point => new THREE.Vector2(...point)))) > 1e-8) : [polygon]
       const holes = wall.openings.map(opening => ({ left: along + opening.start - .012, right: along + opening.start + opening.width + .012, bottom: base + opening.sill - .012, top: base + opening.sill + opening.height + .012 }))
+      const nicheHole = id === 'EG' && face === 'east' && side === 'east' && recess ? { left: recess.z, right: recess.z + recess.depth, bottom: 0, top: extent.top } : undefined
       const roofClip = (polygon: Point[]) => id !== 'DG' ? polygon : face === 'east'
         ? clip(clip(polygon, point => base + house.knee + roofFacadeRise + (point[0] - house.north) * Math.tan(house.pitch * Math.PI / 180) - point[1]), point => base + house.knee + roofFacadeRise + (house.south - point[0]) * Math.tan(house.pitch * Math.PI / 180) - point[1])
         : clip(polygon, point => base + roofHeight(plane) + roofFacadeRise - .1 * Math.tan(house.pitch * Math.PI / 180) - point[1])
@@ -174,7 +175,7 @@ export function timberPieces(floors: FloorId[], composition: FacadeComposition, 
         const emit = (polygon: Point[], kind: TimberPiece['kind'], board: number, back: number, thickness: number, slope = 0, slopeOrigin = board * spec.pitch, frontSlope = 0) => {
           if (!skipStoreyJoint && (kind === 'board' || kind === 'batten')) polygon = clip(polygon, point => point[1] - bounds.bottom - timberStoreyJoint.height - timberStoreyJoint.gap)
           let parts = [roofClip(polygon)]
-          for (const hole of holes) parts = parts.flatMap(part => subtract(part, hole))
+          for (const hole of nicheHole ? [...holes, nicheHole] : holes) parts = parts.flatMap(part => subtract(part, hole))
           for (const part of parts.flatMap(cover).filter(part => part.length >= 3)) pieces.push({ face, plane, polygon: part, kind, board, back, thickness, slope, slopeOrigin, frontSlope, horizontal })
         }
         emit(rectangle(bounds), 'backing', 0, .002, .003)
@@ -198,6 +199,7 @@ export function timberPieces(floors: FloorId[], composition: FacadeComposition, 
           emit(rectangle(horizontal ? { ...bounds, bottom: section.start, top: section.end } : { ...bounds, left: section.start, right: section.end }), section.kind, section.board, .04 + section.back, section.thickness, section.slope, section.origin, section.frontSlope)
         }
         for (const hole of holes) {
+          if (nicheHole && hole.left < nicheHole.right && hole.right > nicheHole.left) continue
           if (hole.bottom < bounds.bottom || hole.top > bounds.top || hole.left < bounds.left || hole.right > bounds.right) continue
           const addDetail = (detail: Bounds, kind: TimberPiece['kind'], back: number, thickness: number) => {
             for (const polygon of cover(rectangle(detail))) pieces.push({ face, plane, polygon, kind, board: 0, back, thickness, slope: 0, horizontal: false })
@@ -312,7 +314,7 @@ export function canopyTimberGeometry(canopy: ReturnType<typeof entryCanopy>, pro
   })
 }
 
-export function createTimberCladding(floors: FloorId[], cut: boolean, side: 'east' | 'west', canopy?: ReturnType<typeof entryCanopy>, windowEdits?: WindowEdits) {
+export function createTimberCladding(floors: FloorId[], cut: boolean, side: 'east' | 'west', canopy?: ReturnType<typeof entryCanopy>, windowEdits?: WindowEdits, recess?: Rect) {
   const group = new THREE.Group(); group.name = 'timber-cladding'
   const canopyGroup = new THREE.Group(); canopyGroup.name = 'entry-canopy-cladding'
   const textures = [grainTexture(), grainTexture(.6, 3), grainTexture(1.3, 4), grainTexture(.75, 3)]
@@ -353,7 +355,7 @@ export function createTimberCladding(floors: FloorId[], cut: boolean, side: 'eas
         }
         canopyGroup.userData.profile = profile
       }
-      const pieces = timberPieces(floors, composition, profile, cut, side, windows, options.areas, windowEdits)
+      const pieces = timberPieces(floors, composition, profile, cut, side, windows, options.areas, windowEdits, recess)
       const batches = new Map<number, THREE.BufferGeometry[]>()
       for (const piece of pieces) {
         const material = piece.kind === 'backing' ? 12 : piece.kind === 'flashing' || piece.kind === 'storey-joint' ? 13 : ((piece.board * 7) % 12 + 12) % 12

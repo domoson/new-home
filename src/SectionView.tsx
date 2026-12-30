@@ -11,7 +11,7 @@ import { usePlanGestures } from './planGestures'
 import { ceilingBeams, ceilingFinishes, ceilingPerimeter, clipCeilingRect, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 
-export default function SectionView({ furnished, zoom, floorId, onZoom, windows, drempel, ceilingFinish, onCeilingFinish }: { furnished: boolean; zoom: number; floorId: FloorId; onZoom: (zoom: number) => void; windows?: WindowEdits; drempel: DrempelVisibility; ceilingFinish: CeilingFinish; onCeilingFinish: (finish: CeilingFinish) => void }) {
+export default function SectionView({ furnished, zoom, floorId, onZoom, windows, entryRecess, drempel, ceilingFinish, onCeilingFinish }: { furnished: boolean; zoom: number; floorId: FloorId; onZoom: (zoom: number) => void; windows?: WindowEdits; entryRecess?: boolean; drempel: DrempelVisibility; ceilingFinish: CeilingFinish; onCeilingFinish: (finish: CeilingFinish) => void }) {
   const [axis, setAxis] = useState<SectionAxis>('NS')
   const [position, setPosition] = useState(.9)
   const [heightProbe, setHeightProbe] = useState<number | null>(null)
@@ -44,7 +44,7 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows,
       <text x={length / 2} y={-construction.terrain + .36} fontSize=".28" textAnchor="middle" fill="#496044">OK Gelände / Urgelände {metres(construction.terrain)} · Annahme</text>
       {frostSkirts().map((skirt, index) => block(skirt, construction.terrain - frostSkirtDepth, frostSkirtDepth, '#7c887f', 'Frostschürze nicht unterkellerter Ostbereich (Annahme)', `frost-skirt-${index}`))}
       {floorIds.map(id => {
-        const floor = makeFloor(id, 'east', windows), base = floor.elevation
+        const floor = makeFloor(id, 'east', windows, entryRecess), base = floor.elevation
         const lower: FloorId = id === 'OG' ? 'EG' : id === 'DG' ? 'OG' : 'KG'
         const levels = timberCeiling ? timberCeilingLevels(lower) : undefined
         const current = timberCeiling ? timberCeilingLevels(id) : undefined

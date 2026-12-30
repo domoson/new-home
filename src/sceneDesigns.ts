@@ -91,6 +91,7 @@ function readHouse(value: unknown, side: 'east' | 'west' = 'east'): HouseAppeara
   return {
     facade: color(house.facade), roof: color(house.roof), roofTrim: color(house.roofTrim), entryDoor: color(house.entryDoor),
     frame: color(house.frame), frameInside: color(house.frameInside), composition: choice(house.composition, facadeCompositions.map(option => option.id)),
+    plasterProfile: house.plasterProfile === undefined ? undefined : choice(house.plasterProfile, ['smooth', 'fine', 'comb-vertical']),
     woodTone, woodProfile: choice(house.woodProfile, woodProfiles.map(option => option.id)), entryCanopy: house.entryCanopy === undefined ? true : boolean(house.entryCanopy),
     ...(windows && Object.keys(windows).length ? { windows } : {}),
     timber: { surface: timber.surface === undefined ? 'fresh' : choice(timber.surface, ['fresh', 'oiled', 'weathered']), windows: timber.windows === undefined ? 'none' : choice(timber.windows, ['none', 'reveals', 'screen']), ...(timber.areas === undefined ? {} : { areas }) },
@@ -101,7 +102,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
   const dgDrempel = record(settings.dgDrempel ?? {})
   if (Object.keys(lights).length > 500) throw new Error('Zu viele Lichtkreise.')
   return {
-    ...readHouse(settings), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
+    ...readHouse(settings), entryRecess: settings.entryRecess === undefined ? undefined : boolean(settings.entryRecess), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
     showSolar: settings.showSolar === undefined ? initialSettings.showSolar : boolean(settings.showSolar),
     dgDrempel: { north: boolean(dgDrempel.north ?? true), south: boolean(dgDrempel.south ?? true) },
     interiorCeiling: settings.interiorCeiling === undefined ? initialSettings.interiorCeiling : choice(settings.interiorCeiling, ceilingFinishes.map(finish => finish.id)),

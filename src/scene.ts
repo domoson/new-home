@@ -34,8 +34,8 @@ import { roofTileGeometry } from './roofTiles'
 import { drempelSide, drempelSides } from './model'
 import type { DrempelSide, DrempelVisibility, FloorId, Furniture, Rect, Solid, WindowEdits } from './model'
 import { finishes, initialAppearance, initialSettings, partner, partnerEnvelope, siteBoundary, siteHouseRect } from './context'
-import type { FacadeComposition, FinishKey, WestHouseView, WoodProfile } from './context'
-import { createFacadeMaterial } from './facade'
+import type { FacadeComposition, FinishKey, WestHouseView, WoodProfile, PlasterProfile } from './context'
+import { createFacadeMaterial, layFacadeTexture, plasterTexture } from './facade'
 import { createTimberCladding } from './timberCladding'
 import type { TimberOptions } from './timberCladding'
 import { raffstores } from './raffstore'
@@ -49,7 +49,7 @@ import type { ParkingId } from './parkingPaths'
 
 export type ColliderShape = { position: THREE.Vector3; size: THREE.Vector3; rotation: THREE.Quaternion }
 export type DoorModel = { id: string; label: string; kind: 'door' | 'window'; pivot: THREE.Group; closedAngle: number; closedPitch?: number; direction?: number; amount: number; open: boolean; size: THREE.Vector3; center: THREE.Vector3; position: THREE.Vector3; object: THREE.Mesh; sliding: boolean }
-export type SceneModel = { setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; activateVehicleId: (id: ParkingId) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number) => void; setInteriorCeiling: (finish: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
+export type SceneModel = { setPlasterProfile: (profile: PlasterProfile, house?: 'east' | 'west') => void; setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; activateVehicleId: (id: ParkingId) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number) => void; setInteriorCeiling: (finish: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
 
 function oakTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512
@@ -96,7 +96,7 @@ function floorTexture() {
   return texture
 }
 
-export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits } = {}, westHouseView: WestHouseView = initialSettings.westHouseView): SceneModel {
+export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits } = {}, westHouseView: WestHouseView = initialSettings.westHouseView, entryRecess = false): SceneModel {
   const group = new THREE.Group(), colliders: ColliderShape[] = [], triangles: SceneModel['triangles'] = [], doors: DoorModel[] = []
   const siteGroup = new THREE.Group(), siteTriangles: SceneModel['triangles'] = []
   const textures: THREE.Texture[] = [], materials: THREE.Material[] = []
@@ -109,6 +109,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   transitionFinish.metalness = .28
   const coordinates = includeSite ? new THREE.Matrix4().makeTranslation(-housePlacement.x, 0, -housePlacement.z) : new THREE.Matrix4().makeScale(-1, 1, 1).setPosition(-housePlacement.x, 0, -partner.z - housePlacement.z)
   const facadeFinish = createFacadeMaterial(oak, false, coordinates), facade = facadeFinish.material; materials.push(facade)
+  const recessFacade = mat(initialAppearance.facade, .85)
+  const plasterMaps = { fine: plasterTexture('fine'), 'comb-vertical': plasterTexture('comb-vertical') }
+  textures.push(...Object.values(plasterMaps))
   const canopyFinish = createFacadeMaterial(oak, true, coordinates); materials.push(canopyFinish.material)
   facade.color.set(initialAppearance.facade)
   facadeFinish.setComposition(initialAppearance.composition, initialAppearance.woodTone, initialAppearance.woodProfile)
@@ -150,6 +153,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const size = new THREE.Vector3(bounds.width, height, bounds.depth)
     const geometry = round ? new RoundedBoxGeometry(size.x, size.y, size.z, 2, Math.min(.035, size.x / 6, size.y / 6, size.z / 6)) : new THREE.BoxGeometry(size.x, size.y, size.z)
     const mesh = new THREE.Mesh(geometry, material); mesh.position.set(bounds.x + bounds.width / 2, bottom + height / 2, bounds.z + bounds.depth / 2); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh)
+    if (material === facade || material === recessFacade || Array.isArray(material) && (material.includes(facade) || material.includes(recessFacade))) layFacadeTexture(geometry, mesh.position)
     if (material === glass) { mesh.castShadow = false; mesh.userData.glazing = true }
     if (collide) colliders.push({ position: mesh.position.clone(), size, rotation: mesh.quaternion.clone() })
     return mesh
@@ -165,6 +169,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const indices = new Uint32Array([0,1,2,0,2,3, 4,6,5,4,7,6, 0,4,5,0,5,1, 3,2,6,3,6,7, 0,3,7,0,7,4, 1,5,6,1,6,2])
     const geometry = flatGeometry(vertices, indices)
     if (Array.isArray(material)) { for (let face = 0; face < 6; face++) geometry.addGroup(face * 6, 6, material.length === 6 ? face : face === 1 ? 1 : 0) }
+    if (material === facade || Array.isArray(material) && material.includes(facade)) layFacadeTexture(geometry)
     const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.castShadow = true; group.add(mesh)
     if (collide) triangles.push({ vertices, indices, drempel })
     return mesh
@@ -582,8 +587,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     plasterCeilings.visible = finish === 'plaster'
     plasterCeilings.children.forEach(mesh => plasterCeilings.visible ? mesh.layers.enable(0) : mesh.layers.disable(0))
   }
-  const canopy = (doubleStudy&&includeSite || Boolean(entryCanopies.east)) && (walk || showRoof || floorId === 'EG') ? entryCanopy(makeFloor('EG', includeSite ? 'east' : 'west')) : undefined
-  const cladding = createTimberCladding(renderedFloors, cutWalls && !walk && !showRoof, includeSite ? 'east' : 'west', canopy, windowEdits.east)
+  const recess = includeSite && entryRecess ? makeFloor('EG', 'east', windowEdits.east, true).entryRecess : undefined
+  const canopy = !recess && (doubleStudy&&includeSite || Boolean(entryCanopies.east)) && (walk || showRoof || floorId === 'EG') ? entryCanopy(makeFloor('EG', includeSite ? 'east' : 'west')) : undefined
+  const cladding = createTimberCladding(renderedFloors, cutWalls && !walk && !showRoof, includeSite ? 'east' : 'west', canopy, windowEdits.east, recess)
   group.add(cladding.group)
   cladding.set(initialAppearance.composition, initialAppearance.woodTone, initialAppearance.woodProfile)
   const envelope = houseEnvelope()
@@ -592,7 +598,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const party = furnished && includeSite && renderedFloors.includes('KG') && makeFloor('KG').furniture.some(item => item.id === 'party-sofa') ? createPartyRoom(materials) : undefined
   if (party) group.add(party.group)
   for (const id of renderedFloors) {
-    const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east), base = floor.elevation
+    const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east, Boolean(recess)), base = floor.elevation
     for (const detail of raffstores(floor)) {
       const blind = createRaffstore(detail, base, facade, frameMaterial)
       blinds.push(blind); group.add(blind.group)
@@ -674,10 +680,16 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         const mesh = addBox(part, base + .001, .008, ['hall', 'entry'].includes(room.id) ? mat('#e7e4d9') : mat('#ced9d5'), false); mesh.userData.floorRoom = room.id; mesh.userData.floorLevel = id
       }
     }
+    if (id === 'EG' && recess) {
+      // Outdoor threshold occupies the same structural base, but is no
+      // longer counted as the heated hall. The OG slab stays continuous.
+      addBox(recess, base + .002, .018, stone, true).name = 'entry-recess-paving'
+      if (!cut) addBox(recess, base + floor.height - .02, .02, recessFacade, false).name = 'entry-recess-soffit'
+    }
     for (const wall of floor.walls) {
-      const exteriorFace = { east: 0, west: 1, south: 4, north: 5 }[wall.id]
-      const interiorFace = { east: 1, west: 0, south: 5, north: 4 }[wall.id]
-      const wallMaterials = Array.from({ length: 6 }, (_, index) => exteriorFace !== undefined && index !== interiorFace ? facade : plaster)
+      const exteriorFace = { east: 0, west: 1, south: 4, north: 5, 'entry-recess-back': 0, 'entry-recess-north': 4, 'entry-recess-south': 5 }[wall.id]
+      const interiorFace = { east: 1, west: 0, south: 5, north: 4, 'entry-recess-back': 1, 'entry-recess-north': 1, 'entry-recess-south': 4 }[wall.id]
+      const wallMaterials = Array.from({ length: 6 }, (_, index) => exteriorFace !== undefined && index !== interiorFace ? (wall.id.startsWith('entry-recess-') ? recessFacade : facade) : plaster)
       const drempel = includeSite && id === 'DG' ? drempelSide(wall.id) : undefined
       const legacyWestPartition = !includeSite && exteriorFace === undefined
       const height = cut ? 1.05 : id === 'DG' ? legacyWestPartition ? atticCeiling.height : atticRidgeHeight : floor.height
@@ -1162,6 +1174,16 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       if (mesh.visible) mesh.layers.enable(0)
       else mesh.layers.disable(0)
     }
+  }, setPlasterProfile(profile, house = 'east') {
+    if (house === 'west') { west?.setPlasterProfile(profile); return }
+    const map = profile === 'smooth' ? null : plasterMaps[profile]
+    for (const material of [facade, recessFacade]) {
+      if (material.map !== map) {
+        material.map = material.bumpMap = map
+        material.bumpScale = profile === 'comb-vertical' ? .003 : .0006
+        material.needsUpdate = true
+      }
+    }
   }, setInteriorCeiling(finish) { setCeilingMeshes(finish) }, setRaffstores(extension, tilt) { if (Number.isFinite(extension) && extension > 0) for (const door of doors.filter(door => door.closedPitch !== undefined)) model.setOpening(door.id, 0); for (const blind of blinds) blind.set(extension, tilt); west?.setRaffstores(extension, tilt) }, activateVehicle(object) { return surroundings?.activateVehicle(object) ?? false }, activateVehicleId(id) { return surroundings?.activateVehicleId(id) ?? false }, updateVehicle(delta, reducedMotion = false) { return surroundings?.updateVehicle(delta, reducedMotion) ?? false }, setDaylight(strength) { indirectLighting.setDaylight(strength); west?.setDaylight(strength) }, group, colliders, triangles, doors, setLighting(states, activeFloor) { roomLighting.update(states, activeFloor); indirectLighting.update(states, activeFloor); party?.setEnabled(states['KG-party-effects'] ?? true, activeFloor === 'KG'); west?.setLighting(Object.fromEntries(Object.entries(states).filter(([id]) => id.startsWith('west-')).map(([id, value]) => [id.slice(5), value])), activeFloor) }, updateAnimations(seconds) { party?.update(seconds); const westActive = west?.updateAnimations(seconds); return !!party || !!westActive }, setCladding(composition, tone, profile = 'boards', house = 'east', options) { surroundings?.setWoodTone(house, tone); if (house === 'west') { west?.setCladding(composition, tone, profile, 'east', options); return } facadeFinish.setComposition('plaster', tone, profile); cladding.set(composition, tone, profile, options); canopyFinish.setComposition(composition, tone, 'boards') }, toggleOpening(id) {
     const door = doors.find(door => door.id === id); if (!door) return false
     return model.setOpening(id, door.amount > 0 ? 0 : 1)
@@ -1178,9 +1200,12 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     if (house === 'west') { west?.setFinish(key, color); return }
     const material = ({ facade, roof: roofMaterial, roofTrim: roofTrimMaterial, entryDoor: entryDoorMaterial, interiorDoor: doorMaterial, frame: frameMaterial, frameInside: frameInsideMaterial })[key]
     material.color.set(color)
+    if (key === 'facade') recessFacade.color.set(color)
     if (key === 'roof') roofCourseMaterial.color.copy(roofMaterial.color).multiplyScalar(.72)
     if (key === 'entryDoor') {
-      const map = color === finishes.entryDoor[0].color ? oak : null
+      const studyWood = color === '#a69479' || color === '#b99c76'
+      const map = color === finishes.entryDoor[0].color || studyWood ? oak : null
+      entryDoorMaterial.metalness = studyWood ? 0 : .35; entryDoorMaterial.roughness = studyWood ? .72 : .45
       if (entryDoorMaterial.map !== map) { entryDoorMaterial.map = map; entryDoorMaterial.needsUpdate = true }
     }
     if (key === 'interiorDoor') {

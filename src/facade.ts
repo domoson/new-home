@@ -41,3 +41,32 @@ export function createFacadeMaterial(texture: THREE.Texture, alwaysWood = false,
   material.customProgramCacheKey = () => 'facade-profiles-v4'
   return { material, setComposition(composition: FacadeComposition, tone: number, profile: WoodProfile = 'boards') { uniforms.claddingMode.value = facadeCompositions.findIndex(option => option.id === composition); uniforms.claddingColor.value.set(woodTones[tone]?.color ?? woodTones[0].color); uniforms.claddingProfile.value = profile === 'slats' ? 1 : profile === 'open-slats' ? 2 : 0 } }
 }
+// Real repeatable map, not a screen-space filter: the same texture is also
+// available to the photo/path-traced renderer. Ten shallow vertical ridges
+// per 20 cm texture tile, with low-contrast mineral grain.
+export function plasterTexture(profile: 'fine' | 'comb-vertical') {
+  const size = 128, bytes = new Uint8Array(size * size * 4)
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const noise = ((Math.imul(x + 19, 0x45d9f3b) ^ Math.imul(y + 97, 0x27d4eb2d)) >>> 0) % 17
+    const groove = profile === 'comb-vertical' ? Math.pow((1 + Math.cos(x * Math.PI * 2 * 10 / size)) / 2, 4) * 29 : 0
+    const shade = Math.round(251 - groove - noise * .32)
+    const offset = (y * size + x) * 4
+    bytes.set([shade, shade, shade, 255], offset)
+  }
+  const texture = new THREE.DataTexture(bytes, size, size, THREE.RGBAFormat)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.magFilter = THREE.LinearFilter; texture.minFilter = THREE.LinearMipmapLinearFilter
+  texture.generateMipmaps = true; texture.colorSpace = THREE.SRGBColorSpace; texture.needsUpdate = true
+  return texture
+}
+
+export function layFacadeTexture(geometry: THREE.BufferGeometry, centre = new THREE.Vector3()) {
+  const pos = geometry.getAttribute('position'), normals = geometry.getAttribute('normal')
+  const uv = new Float32Array(pos.count * 2)
+  for (let i = 0; i < pos.count; i++) {
+    const east = pos.getX(i) + centre.x, south = pos.getZ(i) + centre.z
+    uv[i * 2] = (Math.abs(normals.getX(i)) > Math.abs(normals.getZ(i)) ? south : east) / .20
+    uv[i * 2 + 1] = (pos.getY(i) + centre.y) / .20
+  }
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+}

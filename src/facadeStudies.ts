@@ -4,7 +4,7 @@ import type { TimberArea } from './timberCladding'
 
 /** Only east-house finish keys. Do not copy window edits, roof geometry, site,
  * neighbour, lighting, or interior preferences from another design. */
-export type FacadeStudyAppearance = Pick<HouseAppearance, 'facade' | 'roof' | 'roofTrim' | 'entryDoor' | 'frame' | 'composition' | 'woodTone' | 'woodProfile' | 'timber'>
+export type FacadeStudyAppearance = Pick<HouseAppearance, 'facade' | 'roof' | 'roofTrim' | 'entryDoor' | 'frame' | 'composition' | 'woodTone' | 'woodProfile' | 'timber' | 'plasterProfile'>
 export type FacadeStudy = {
   id: string; label: string; note: string; source: string; appearance: FacadeStudyAppearance
 }
@@ -18,11 +18,11 @@ function woodArea(id: string, face: TimberArea['face'], floor: TimberArea['floor
 }
 const crisp = '#eeeae0', charcoal = '#3b4243', terra = '#b66b52', greyTrim = '#c4c7c4'
 const base = {
-  facade: crisp, frame: charcoal, roof: terra, roofTrim: greyTrim, entryDoor: '#686c70',
+  facade: crisp, frame: charcoal, roof: terra, roofTrim: greyTrim, entryDoor: '#686c70', plasterProfile: 'smooth' as const,
 } as const
 const brown = tone('Lärche graubraun')
 const weathered = tone('Vorvergraut · warm')
-const mutedSand = tone('Sand-Taupe')
+const mutedSand = tone('Sand-Taupe · HomeCB64')
 const warmGrey = tone('Rhombus graubraun')
 export const facadeStudies: readonly FacadeStudy[] = [
   {
@@ -50,8 +50,8 @@ export const facadeStudies: readonly FacadeStudy[] = [
   },
   {
     id: 'rk-next', label: '04 · RK NEXT', source: 'https://www.rk-next.de/portfolio/homecb64/',
-    note: 'Sand-Taupe Ton-in-Ton. Ein zusammenhängendes Holzband im Garten-EG, passend zum Putz; vertikale Schattenfugen.',
-    appearance: { ...base, facade: '#b7ab96', roof: terra, roofTrim: '#756f65', frame: '#756f65', entryDoor: '#8b7760',
+    note: 'Sandkalk/Taupe, fein strukturierter Putz und vertikale Leisten am Garten-EG; taupegraue Dachziegel und bronzene Rahmen nach der Fotostudie.',
+    appearance: { ...base, facade: '#c4b8a4', plasterProfile: 'fine', roof: '#6f6356', roofTrim: '#80705a', frame: '#80705a', entryDoor: '#a69479',
       composition: 'custom', woodTone: mutedSand, woodProfile: 'slats',
       timber: { surface: 'fresh', windows: 'none', areas: [
         woodArea('rk-next-s-eg', 'south', 'EG'),
@@ -86,18 +86,25 @@ export const facadeStudies: readonly FacadeStudy[] = [
       composition: 'timber', woodTone: tone('Lärche natur'), woodProfile: 'slats', timber: { surface: 'fresh', windows: 'none' },
     },
   },
+  {
+    id: 'r6', label: '09 · R6 – Leben am Burgberg', source: 'https://www.weid-immobilien.de/immobilien/4734870',
+    note: 'Warmer graubrauner Lärchenleistenmantel über cremeweißem, senkrecht gekämmtem Strukturputz. Graubraunes Dach, Bronze-Taupe-Rahmen und natürliche Holztür nach Fotostudie.',
+    appearance: { ...base, facade: '#eae2d4', plasterProfile: 'comb-vertical', roof: '#75685e', roofTrim: '#80705a', frame: '#80705a', entryDoor: '#b99c76',
+      composition: 'upper', woodTone: tone('R6 · Lärche warmgrau'), woodProfile: 'slats', timber: { surface: 'fresh', windows: 'none' },
+    },
+  },
 ]
 export function facadeStudyById(id: string | null | undefined) {
   return facadeStudies.find(study => study.id === id)
 }
 export function facadeStudyAppearance(value: HouseAppearance): FacadeStudyAppearance {
-  const { facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, timber } = value
-  return { facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, timber: timber ? structuredClone(timber) : undefined }
+  const { facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, timber, plasterProfile } = value
+  return { facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, plasterProfile, timber: timber ? structuredClone(timber) : undefined }
 }
 export function facadeStudyId(appearance: HouseAppearance): string {
   const signature = (value: HouseAppearance | FacadeStudyAppearance) => {
-    const { facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, timber } = value
-    return JSON.stringify([facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, timber?.surface ?? 'fresh', timber?.windows ?? 'none', composition === 'custom' ? (timber?.areas ?? []).map(area => [area.id, area.face, area.floor, area.from, area.to, area.bottom, area.top, area.material, area.enabled !== false]) : []])
+    const { facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, timber, plasterProfile } = value
+    return JSON.stringify([facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, plasterProfile ?? 'smooth', timber?.surface ?? 'fresh', timber?.windows ?? 'none', composition === 'custom' ? (timber?.areas ?? []).map(area => [area.id, area.face, area.floor, area.from, area.to, area.bottom, area.top, area.material, area.enabled !== false]) : []])
   }
   return facadeStudies.find(study => signature(study.appearance) === signature(appearance))?.id ?? ''
 }

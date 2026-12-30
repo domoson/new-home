@@ -124,9 +124,9 @@ export const gardenAreaTotal = gardenAreas.reduce((area, zone) => ({
 }), { gross: 0, net: 0 })
 export const squareMetres = (value: number) => `${value.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} m²`
 
-export function doubleStudyBalance(){
+export function doubleStudyBalance(entryRecess = false){
   const lot=siteParcels.east, total=polygonArea(lot)
-  const primary=[siteHouseEnvelope(),...terraceParts.map(r=>siteHouseRect(r)),siteHouseRect(entryCanopy(makeFloor('EG')))].map(rectCorners)
+  const primary=[siteHouseEnvelope(),...terraceParts.map(r=>siteHouseRect(r)),...(entryRecess ? [] : [siteHouseRect(entryCanopy(makeFloor('EG')))])].map(rectCorners)
   const main=total-remainingGardenArea(lot,primary)
   const full=total-remainingGardenArea(lot,[...primary,...gardenObstacles])
   const platesOnly=total-remainingGardenArea(lot,[...primary,...gardenObstacles.filter(p=>p!==doubleHousePath),...(doubleCarport?doubleHousePlates:[])])
