@@ -96,7 +96,7 @@ export function applyFamilyStudy(settings: SceneSettings, study: FamilyStudy): S
   return { ...settings, ...danishExterior, entryRecess: true, entryCanopy: false,
     frame: study === 'band' ? finishes.frame[0].color : danishExterior.frame,
     entryDoor: study === 'band' ? danishExterior.frame : danishExterior.entryDoor,
-    familyStudy: study, bathPlan: old ? undefined : study === 'paar' ? 'ost' : 'quer',
+    familyStudy: study, bathPlan: old ? undefined : 'quer',
     windows: old ? structuredClone(danishWindows) : familyWindows(study),
   }
 }
@@ -119,7 +119,7 @@ export function exteriorStyleId(appearance: HouseAppearance) {
   return exteriorStyles.find(style => (Object.keys(style.appearance) as (keyof ExteriorAppearance)[]).every(key => key === 'timber' ? (appearance.timber?.surface ?? 'fresh') === (style.appearance.timber?.surface ?? 'fresh') && (appearance.timber?.windows ?? 'none') === (style.appearance.timber?.windows ?? 'none') : appearance[key] === style.appearance[key]))?.id ?? 'custom'
 }
 export const initialSettings: SceneSettings = { ...initialAppearance, showSolar: !architectStudy,
-  ...(danishStandard ? { entryRecess:true, windows:familyWindows('paar'),familyStudy:'paar',bathPlan:'ost' } : {}),
+  ...(danishStandard ? { entryRecess:true, windows:familyWindows('paar'),familyStudy:'paar',bathPlan:'quer' } : {}),
   ...(architectStudy ? {
     composition: 'timber', woodProfile: 'boards', woodTone: 0, entryCanopy: false,
     frame: finishes.frame[1].color, frameInside: finishes.frame[1].color,

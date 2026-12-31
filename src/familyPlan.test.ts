@@ -5,7 +5,7 @@ import { applyFamilyStudy, initialSettings } from './context'
 import { familyBath } from './familyPlan'
 import { furnitureVolumes, housePlacement, makeFloor, roomArea, wallSolids, type Rect } from './model'
 import { buildScene } from './scene'
-import { readSceneSettings } from './sceneDesigns'
+import { emptyDesignLibrary, readSceneSettings, savedSnapshot, startupScene } from './sceneDesigns'
 import { windowEditError } from './windowEdits'
 import { windowPanels } from './windowLayout'
 
@@ -25,8 +25,12 @@ beforeAll(() => {
 })
 
 test('fresh start, mixed studies and unversioned snapshots are distinct', () => {
-  expect(initialSettings).toMatchObject({familyStudy:'paar',bathPlan:'ost'})
-  const saved = {...initialSettings,bathPlan:'quer'}
+  expect(initialSettings).toMatchObject({familyStudy:'paar',bathPlan:'quer'})
+  expect(applyFamilyStudy(initialSettings,'paar')).toMatchObject({familyStudy:'paar',bathPlan:'quer'})
+  expect(applyFamilyStudy(initialSettings,'band')).toMatchObject({familyStudy:'band',bathPlan:'quer'})
+  expect(startupScene(emptyDesignLibrary())).toMatchObject({familyStudy:'paar',bathPlan:'quer'})
+  const saved = {...initialSettings,bathPlan:'ost' as const}
+  expect(startupScene(savedSnapshot(emptyDesignLibrary(),'Meine Ostdusche',saved))).toMatchObject({familyStudy:'paar',bathPlan:'ost'})
   expect(readSceneSettings(JSON.parse(JSON.stringify(saved)))).toMatchObject(saved)
   const {familyStudy, bathPlan, ...old} = applyFamilyStudy(initialSettings,'daenisch')
   expect(familyStudy).toBe('daenisch')
@@ -39,8 +43,9 @@ function overlap(a: Rect,b: Rect) {
          Math.min(a.z+a.depth,b.z+b.depth)-Math.max(a.z,b.z) > 1e-6
 }
 
-for (const name of ['paar','band'] as const) {
-  const s = applyFamilyStudy(initialSettings,name)
+for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['band','quer']] as const) {
+  const name = study+' / '+bathPlan
+  const s = {...applyFamilyStudy(initialSettings,study),bathPlan}
   const floors = (['EG','OG','DG'] as const).map(id => makeFloor(id,'east',s.windows,true,s.bathPlan))
 
   test(name+' · actual openings, gable axes and room boundaries', () => {
@@ -68,9 +73,9 @@ for (const name of ['paar','band'] as const) {
     for(const [i,a] of items.entries()) for(const b of items.slice(i+1)) expect(overlap(a,b),a.id+' / '+b.id).toBe(false)
     const byId = (id:string) => items.find(i=>i.id===id)!
     const glass = byId('og_bath_glass'), wc = byId('bath-wc'), tub=byId('bath-tub')
-    const entry = name==='paar' ? glass.z-tub.z-tub.depth : glass.z-byId('og_bath_privacy').z-byId('og_bath_privacy').depth
+    const entry = bathPlan==='ost' ? glass.z-tub.z-tub.depth : glass.z-byId('og_bath_privacy').z-byId('og_bath_privacy').depth
     expect(entry).toBeGreaterThan(.79)
-    expect(name==='paar' ? glass.x-wc.x-wc.width : glass.z-wc.z-wc.depth).toBeGreaterThan(1)
+    expect(bathPlan==='ost' ? glass.x-wc.x-wc.width : glass.z-wc.z-wc.depth).toBeGreaterThan(1)
     expect(roomArea(og.rooms.find(r=>r.id==='bath')!,'OG').floor).toBeGreaterThan(10.5)
     expect(og.walls.find(w=>w.id==='og_bath_store')).toEqual(makeFloor('OG').walls.find(w=>w.id==='og_bath_store'))
   })
