@@ -121,6 +121,17 @@ export const roofWindows: (Rect & { id: string; name: string; length: number })[
   { ...rect(4.15, 1.615, .94, 1.147), id: 'DG-north-skylight', name: 'Dachfenster Nord (D03)', length: 1.4 },
   { ...rect(2.7, 7.828, .94, 1.147), id: 'DG-south-skylight', name: 'Dachfenster S\u00fcd (D04)', length: 1.4 },
 ]
+// The family studies move the north light into the low north-west work zone.
+// Keep the original roof geometry for the historical Danish and architect studies.
+export function roofWindowsFor(bathPlan?: BathPlan): typeof roofWindows {
+  if (!bathPlan || architectStudy || doubleStudy) return roofWindows
+  const depth = 1.40 * Math.cos(house.pitch * Math.PI / 180)
+  return [
+    { ...rect(.85, 1.75, .94, depth), id: 'DG-north-skylight', name: 'Dachfenster Nord-West (D03a)', length: 1.40 },
+    { ...rect(1.91, 1.75, .94, depth), id: 'DG-north-skylight-pair', name: 'Dachfenster Nord-West (D03b)', length: 1.40 },
+    roofWindows.find(w => w.id === 'DG-south-skylight')!,
+  ]
+}
 export const roofEdgeDetail = { vergeOverhang: .1, eavesOverhang: .11, thickness: .055, ventilationGap: .015, flashingHeight: .065, flashingThickness: .004 } as const
 export function roofEnvelope(): Rect {
   const envelope = houseEnvelope('DG')

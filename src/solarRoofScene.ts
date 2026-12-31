@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { roofOuterElevation } from './model'
-import { pitchRad, roofZ, solarModule, solarPanels } from './solarRoof'
+import { pitchRad, roofZ, solarModule, solarPanelsFor } from './solarRoof'
 
 // Batched frame and glass; the cell pattern is a small texture rather than 2,208 extra meshes.
-export function makeSolarRoof(materials: THREE.Material[], textures: THREE.Texture[]) {
+export function makeSolarRoof(materials: THREE.Material[], textures: THREE.Texture[], bathPlan?: import('./familyWindows').BathPlan) {
+  const solarPanels = solarPanelsFor(bathPlan)
   const group = new THREE.Group()
   group.name = 'solar-roof-east'
   const canvas = document.createElement('canvas')

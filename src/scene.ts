@@ -13,7 +13,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { createMirrorSet } from './planarMirror'
 import { entryShoeScraper, entryStorageBench } from './entryRecess'
-import { atticCeiling, atticCeilingPanels, atticRidgeHeight, atticWallProfile, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids, westCeilingHeight } from './model'
+import { atticCeiling, atticCeilingPanels, atticRidgeHeight, atticWallProfile, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindowsFor, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids, westCeilingHeight } from './model'
 import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStarts, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
 import { e3KitchenSink, sinkBowlOpening, sinkWorktopParts } from './kitchenFixtures'
@@ -1009,7 +1009,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
     const thickness = roofVerticalThickness
     const roofAt = roofInnerElevation
-    const skylights = includeSite ? roofWindows : []
+    const skylights = includeSite ? roofWindowsFor(windowEdits.bathPlan) : []
     const panels = roofPanels(skylights)
     const outline = roofEnvelope(), outerEast = outline.x + outline.width
     for (const part of panels) {
@@ -1066,7 +1066,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         beam(new THREE.Vector3(pipeX + .04, height, wallZ), new THREE.Vector3(pipeX + .04, height, wallSouth), .008, roofEdge).name = `main-downpipe-${side}-fixing`
       }
     }
-    if (includeSite) { solarRoof = makeSolarRoof(materials, textures); group.add(solarRoof) }
+    if (includeSite) { solarRoof = makeSolarRoof(materials, textures, windowEdits.bathPlan); group.add(solarRoof) }
     for (const skylight of skylights) {
       const southSlope = skylight.z >= house.depth / 2
       const border = .04, end = skylight.z + skylight.depth

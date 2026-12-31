@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { area, makeFloor, roofWindows, stairOpeningParts } from './model'
+import { area, makeFloor, roofWindowsFor, stairOpeningParts } from './model'
 import type { FloorId, Rect, WindowEdits } from './model'
 
 export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false) {
@@ -9,7 +9,7 @@ export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'eas
     south: wall.axis === 'z' ? wall.z + opening.start + opening.width / 2 : wall.id === 'north' ? wall.z + wall.depth + .2 : wall.z - .2,
     area: opening.width * opening.height,
   })))
-  if (floorId === 'DG') for (const window of roofWindows) apertures.push({ east: window.x + window.width / 2, south: window.z + window.depth / 2, area: window.width * window.length })
+  if (floorId === 'DG') for (const window of roofWindowsFor(houseSide === 'east' ? bathPlan : undefined)) apertures.push({ east: window.x + window.width / 2, south: window.z + window.depth / 2, area: window.width * window.length })
   const rooms = [...floor.rooms, { id: 'stairs', parts: stairOpeningParts }]
   const contains = (parts: Rect[], east: number, south: number) => parts.some(part => east >= part.x && east <= part.x + part.width && south >= part.z && south <= part.z + part.depth)
   return rooms.map(room => {

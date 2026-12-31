@@ -4,7 +4,7 @@ import { cookitDetails, cookitLabel, isBoschCookit } from './boschCookit'
 import { coffeeDetails } from './coffeeStation'
 import { isTesoroLowboard, tesoroDescription, tesoroLabel } from './tesoroLowboard'
 import { isSamsungFrame, samsungFrameDescription, samsungFrameLabel } from './samsungFrame'
-import { basementEnvelope, ceilingHeight, house, houseEnvelope, lightWells, rect, roofWindows, roomArea, stairFor, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
+import { basementEnvelope, ceilingHeight, house, houseEnvelope, lightWells, rect, roofWindowsFor, roomArea, stairFor, stairInnerWall, stairSolids, storeyRise, wallSolids } from './model'
 import type { Floor, Furniture, Rect } from './model'
 import { terraceArea, terraceFurniture, terraceParts } from './terrace'
 import { kitchenModules } from './kitchenStorage'
@@ -70,7 +70,7 @@ export function planObjects(floor: Floor, furnished: boolean): Measurable[] {
       objects.push(...kitchenModules(item).map(module => ({ ...module, label: { dishwasher: 'Geschirrspüler', sink: 'Spülenunterschrank', drawers: 'Auszugsschrank', cupboard: 'Geschirrschrank' }[module.use], details: `Nennmaß ${metres(module.width)} × ${metres(module.depth)} · Einbau ungeprüft` })))
     }
   }
-  if (floor.id === 'DG') objects.push(...roofWindows.map(window => ({ ...window, label: window.name, details: `Dachflächenmaß ${metres(window.width)} × ${metres(window.depth / Math.cos(35 * Math.PI / 180))} · Grundrissprojektion` })))
+  if (floor.id === 'DG') objects.push(...roofWindowsFor(floor.bathPlan).map(window => ({ ...window, label: window.name, details: `Dachflächenmaß ${metres(window.width)} × ${metres(window.depth / Math.cos(35 * Math.PI / 180))} · Grundrissprojektion` })))
   return objects
 }
 export function snapPoint(point: PlanPoint, objects: (Rect & { footprint?: [number, number][] })[], tolerance: number, origin?: PlanPoint, axisLock = false): PlanPoint {

@@ -116,3 +116,47 @@ for (const name of ['paar','band'] as const) {
     } finally { scene.dispose() }
   },60000)
 }
+
+test('north-west twin roof lights preserve south light, 23 PV modules and an ergonomic work bay', async () => {
+  const {roofWindows,roofWindowsFor,roofPanels,roofHeight,roofEnvelope,area}=await import('./model')
+  const {solarPanelsFor,solarRoofWindowsFor,roofAreaGap,solarKwFor,roofSlopeLength}=await import('./solarRoof')
+  const {roomDaylight}=await import('./roomDaylight')
+  const {openingLabels}=await import('./openingDimensions')
+  const s=applyFamilyStudy(initialSettings,'paar')
+  const f=makeFloor('DG','east',s.windows,true,s.bathPlan)
+  const windows=roofWindowsFor(s.bathPlan)
+  const [a,b,south]=windows
+  expect(windows).toHaveLength(3)
+  expect(south).toEqual(roofWindows[1])
+  expect(b.x-a.x-a.width).toBeCloseTo(.12)
+  expect((a.x+b.x+b.width)/2).toBeLessThan(2)
+  expect(a.z).toEqual(b.z)
+  expect(a.width).toEqual(.94)
+  expect(a.length).toEqual(1.4)
+  expect(area(roofPanels(windows))+area(windows)).toBeCloseTo(area([roofEnvelope()]))
+  for(const panel of roofPanels(windows)) for(const w of windows) expect(overlap(panel,w)).toBe(false)
+  const pv=solarPanelsFor(s.bathPlan)
+  expect(pv.filter(p=>p.side==='north')).toHaveLength(11)
+  expect(pv.filter(p=>p.side==='south')).toHaveLength(12)
+  expect(solarKwFor(s.bathPlan)).toBeCloseTo(10.58)
+  for(const p of pv) {
+    for(const w of solarRoofWindowsFor(s.bathPlan).filter(w=>w.side===p.side)) expect(roofAreaGap(p,w)).toBeGreaterThan(.20)
+    expect(p.t+p.length).toBeLessThan(roofSlopeLength(p.side)-.2)
+  }
+  const desk=f.furniture.find(x=>x.id==='child1-desk')!,chair=f.furniture.find(x=>x.id==='child1-chair')!
+  expect(desk.x).toBeLessThan(a.x)
+  expect(desk.x+desk.width).toBeGreaterThan(b.x+b.width)
+  expect(chair.z).toBeGreaterThan(desk.z+desk.depth)
+  expect(roofHeight(chair.z+chair.depth)).toBeGreaterThan(2)
+  expect(roomDaylight('DG','east',s.windows,s.bathPlan).find(r=>r.id==='DG-child-north')!.glazing)
+    .toBeCloseTo(2*.94*1.4+1.12*1.72)
+  expect(openingLabels(f).filter(o=>o.id.includes('skylight'))).toHaveLength(3)
+  const scene=buildScene('DG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
+  try {
+    for(const w of windows) {
+      expect(scene.doors.some(d=>d.id===w.id)).toBe(true)
+      expect(scene.group.getObjectByName(w.id+'-roller')).toBeDefined()
+    }
+    expect((scene.group.getObjectByName('solar-module-black-frames') as import('three').InstancedMesh).count).toBe(23)
+  } finally {scene.dispose()}
+})

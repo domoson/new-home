@@ -1,4 +1,4 @@
-import { solarCount, solarKw } from './solarRoof'
+import { solarCount, solarKwFor } from './solarRoof'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleCarport,doubleBikes} from './doubleStudy'
 import { lazy, Suspense, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
@@ -947,7 +947,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </div>
       <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
       {mode === 'orbit' && roof && settings.landscaping && <fieldset className="finish-settings"><legend>Parken · Haus Ost</legend><div className="lighting-mode"><button onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');commands.current?.park('carport')}}>{doubleCarport?'Pkw 1 · links':'Blau · Carport'}</button>{!doubleBikes && <button onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');commands.current?.park('parallel')}}>{doubleCarport?'Pkw 2 · rechts':'Rot · Querplatz'}</button>}</div><output>{doubleCarport?'Modell-Rangierdemo, kein Nachweis der Zufahrt.':'Autos antippen oder hier ein- und ausparken. Die gemeinsame Zufahrt wird nacheinander benutzt.'}</output></fieldset>}
-      <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>{architectStudy ? `${solarKw.toLocaleString('de-DE')} kWp · ${solarCount('south')} Module Süd, ${solarCount('north')} Nord · E3-Raster mit Aussparungen für vier Dachfenster.` : '10,58 kWp · 12 Module Süd, 11 Nord · Entwurf nach EG-Musterangebot, Dachfenster unverändert.'}</output></fieldset>
+      <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>{`${solarKwFor(settings.bathPlan).toLocaleString('de-DE')} kWp · ${solarCount('south',settings.bathPlan)} Module Süd, ${solarCount('north',settings.bathPlan)} Nord · ${architectStudy ? 'Aussparungen für vier Dachfenster' : settings.bathPlan ? 'Nordbelegung mit Platz für Doppel-Dachfenster im Nordwesten' : 'Entwurf nach EG-Musterangebot'}.`}</output></fieldset>
       <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
       <fieldset className="finish-settings"><legend>Fassadenfavoriten · Haus Ost</legend>
         <label htmlFor="facade-study">Fassadenstudie</label>

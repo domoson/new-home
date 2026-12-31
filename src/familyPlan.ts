@@ -81,8 +81,10 @@ export function furnishFamilyFloor(floor: Floor, plan: BathPlan) {
     south.z += delta
     south.depth -= delta
     adjust('child1-bed',{x:4.85,width:1.99})
-    adjust('child1-desk',{z:partition.z-.80,depth:.79})
-    adjust('child1-chair',{z:partition.z-1.40})
+    // The twin roof windows light a broad desk in the low north-west bay.
+    // The chair faces north; there is standing room on its south side.
+    adjust('child1-desk',{x:.82,z:1.75,width:2.06,depth:.80,angle:0})
+    adjust('child1-chair',{x:1.61,z:2.65,angle:Math.PI})
     adjust('child2-desk',{z:south.z+.01})
     adjust('child2-chair',{z:south.z+.88})
     adjust('child2-plant',{x:.52,z:8.05,width:.35,depth:.35})
@@ -109,7 +111,7 @@ export function describeFamilyRooms(floor: Floor, modern: boolean) {
       case 'hall': if(floor.id==='DG') room.note='Beide Kinderzimmer sind direkt vom Treppenaustritt erreichbar.'; else if(floor.id==='OG') room.note = 'Galerie mit 150 cm offener Verbindung zur Treppe, 90 cm zwischen den Einbauten und '+(modern ? 43 : 48)+' cm hoher Bank mit 5,5 cm Sitzauflage. Ostfenster '+info('o03a-gallery-east')+'. Absturzsichernde Verglasung ab Sitzbank nachweisen.'; break
       case 'bedroom': room.note = (modern ? 'Schrankwand 393 × 60 cm, 111 cm frei am Bettende. ' : 'Doppelbett und Schrankwand im Südwesten. ')+'Südfenster '+info('o04-sleep-south')+'.'; break
       case 'office': room.note = 'Schreibtisch '+(modern ? 140 : 133)+' × 79 cm südlich des Ostfensters ('+info('o03-study-east')+'). Südfenster '+info('o05-study-south')+(modern ? '. Gästesofa als Längsschläfer für eine Person.' : '.'); break
-      case 'child-north': case 'child-south': room.note = 'Dachflächenfenster und Giebelfenster ('+info(room.id==='child-north'?'d01-child1-east':'d02-child2-east')+'). Absturzsicherung und Rettungsweg in der Werkplanung klären.'; break
+      case 'child-north': case 'child-south': room.note = (modern && room.id === 'child-north' ? 'Zwei nebeneinander liegende Dachflächenfenster je 94 × 140 cm mit 12 cm Zwischenraum im Nordwesten, Schreibtisch 206 × 80 cm darunter. Blend- und Wärmeschutz, Dachwechsel und Absturzsicherung abstimmen. ' : 'Dachflächenfenster und ') + 'Giebelfenster ('+info(room.id==='child-north'?'d01-child1-east':'d02-child2-east')+'). Absturzsicherung und Rettungsweg in der Werkplanung klären.'; break
     }
   }
   return floor

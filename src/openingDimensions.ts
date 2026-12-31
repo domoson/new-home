@@ -1,4 +1,4 @@
-import { roofWindows } from './model'
+import { roofWindowsFor } from './model'
 import type { Floor, Opening, Wall } from './model'
 import { frenchBalconyTop, windowPanels } from './windowLayout'
 
@@ -41,7 +41,7 @@ export function openingLabels(floor: Floor): OpeningLabel[] {
       }
     })
   })
-  if (floor.id === 'DG') labels.push(...roofWindows.map(window => ({ id: window.id, side: window.id.includes('north') ? 'north' as const : 'south' as const, x: window.x + window.width / 2, z: window.z + window.depth / 2, title: window.name, size: openingSize(window.width, window.length), execution: ['Klapp-/Schwingfenster'] })))
+  if (floor.id === 'DG') labels.push(...roofWindowsFor(floor.bathPlan).map(window => ({ id: window.id, side: window.id.includes('north') ? 'north' as const : 'south' as const, x: window.x + window.width / 2, z: window.z + window.depth / 2, title: window.name, size: openingSize(window.width, window.length), execution: ['Klapp-/Schwingfenster'] })))
   return labels
 }
 

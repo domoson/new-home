@@ -14,7 +14,7 @@ import type { PointerEvent } from 'react'
 import { Ruler, Trash2, X } from 'lucide-react'
 import type { Floor, Furniture, Wall } from './model'
 import { entryShoeScraper, entryStorageBench } from './entryRecess'
-import { atticLivingArea, basement, basementEnvelope, construction, entryCanopy, house, houseEnvelope, format, heightLine, lightWellBars, lightWells, roofWindows, roomArea, stairFor, stairInnerWall, stairOpeningPartsFor, stairSolids, storeyRise } from './model'
+import { atticLivingArea, basement, basementEnvelope, construction, entryCanopy, house, houseEnvelope, format, heightLine, lightWellBars, lightWells, roofWindowsFor, roomArea, stairFor, stairInnerWall, stairOpeningPartsFor, stairSolids, storeyRise } from './model'
 import { stairWalkingLine } from './winderStair'
 import { contains, distance, metres, planObjects, snapPoint } from './measure'
 import type { Measurable, PlanPoint } from './measure'
@@ -378,7 +378,7 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
       <text data-clear-depth-label="true" x={envelope.x - .92} y={(clearNorth + clearSouth) / 2} fontSize=".14" textAnchor="middle" stroke="none" transform={`rotate(-90 ${envelope.x - .92} ${(clearNorth + clearSouth) / 2})`}>{(clearSouth - clearNorth).toLocaleString('de-DE', { minimumFractionDigits: 3 })} m lichte Länge</text>
     </g>{floor.walls.filter(wall => ['north', 'east', 'south', 'west'].includes(wall.id)).map(wall => <OpeningDimensionChain key={wall.id} wall={wall} />)}</>}
     {floor.id === 'KG' && furnished && floor.furniture.some(item => item.id === 'party-sofa') && <g data-party-room="true" pointerEvents="none"><circle cx={partyRoom.x} cy={partyRoom.z} r={partyRoom.radius} fill="#dce8e8" stroke="#697f85" strokeWidth=".025" /></g>}
-    {floor.id === 'DG' && roofWindows.map(window => <rect key={window.id} data-roof-window={window.id} x={window.x} y={window.z} width={window.width} height={window.depth} fill="#d6edee" fillOpacity=".35" stroke="#42858c" strokeDasharray=".06 .04" strokeWidth=".025" pointerEvents="none" />)}
+    {floor.id === 'DG' && roofWindowsFor(floor.bathPlan).map(window => <rect key={window.id} data-roof-window={window.id} x={window.x} y={window.z} width={window.width} height={window.depth} fill="#d6edee" fillOpacity=".35" stroke="#42858c" strokeDasharray=".06 .04" strokeWidth=".025" pointerEvents="none" />)}
     {dimensions && <g data-opening-labels="true" pointerEvents="none">{openingLabels(floor).map(label => {
       const east = label.side === 'east'
       const x = east ? envelope.x + envelope.width + 1.3 : label.id === 'service' ? -.24 : label.x
