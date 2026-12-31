@@ -1,14 +1,16 @@
 import * as THREE from 'three'
 import { makeFloor } from './model'
 import type { FloorId } from './model'
+import type { BathPlan } from './familyWindows'
+import { crossShower as q } from './crossShower'
 
 export const familySizes = [1.76, 1.69, 1.17, 1.04] as const
 const family = ['adult1', 'adult2', 'child6', 'child4'] as const
 type Pose = 'standing' | 'sitting'
-type Placement = { height: number; x: number; z: number; angle: number; pose: Pose; seat?: number }
+type Placement = { height: number; x: number; z: number; angle: number; pose: Pose; seat?: number; showerScale?: true; floorOffset?: number }
 
-export function peoplePlacements(id: FloorId, furnished: boolean): Placement[] {
-  const floor = makeFloor(id)
+export function peoplePlacements(id: FloorId, furnished: boolean, bathPlan?: BathPlan): Placement[] {
+  const floor = makeFloor(id, 'east', {}, false, bathPlan)
   const stand = (index: number, x: number, z: number, angle: number): Placement =>
     ({ height: familySizes[index], x, z, angle, pose: 'standing' })
   const sit = (index: number, itemId: string, seat: number, angle: number, dx = 0, dz = 0): Placement => {
@@ -28,7 +30,9 @@ export function peoplePlacements(id: FloorId, furnished: boolean): Placement[] {
   ]
   if (id === 'OG') return [
     stand(0, 2.87, 8.22, -.45),
-    sit(1, 'study-chair', .45, Math.PI / 2, -.06),
+    floor.bathPlan === 'quer' && floor.furniture.some(item => item.showerLayout === 'cross-seat')
+      ? { ...stand(1, q.x + .90, q.z + q.depth / 2, Math.PI / 2), showerScale: true, floorOffset: .004 }
+      : sit(1, 'study-chair', .45, Math.PI / 2, -.06),
     stand(2, 3.10, 4.45, .55),
     stand(3, 4.54, 1.57, -.33),
   ]
@@ -42,6 +46,71 @@ export function peoplePlacements(id: FloorId, furnished: boolean): Placement[] {
     stand(0, 2.6, 2.1, 0), stand(1, 3.3, 5, 0),
     stand(2, 3.9, 7.4, .45), stand(3, 5.2, 8.2, -.4),
   ]
+}
+
+// A deliberately anonymous architectural scale figure. No personal likeness,
+// source photograph or skin texture is included in the public build. The
+// sporty opaque swim top and shorts remain recognizable from any viewpoint.
+export function createShowerScaleFigure() {
+  const figure = new THREE.Group()
+  figure.name = 'anonymous-shower-scale-169cm'
+  const skin = new THREE.MeshStandardMaterial({ color: '#b9a593', roughness: .88 })
+  const fabric = new THREE.MeshStandardMaterial({ color: '#38534d', roughness: .92 })
+  const stripe = new THREE.MeshStandardMaterial({ color: '#c4c6b8', roughness: .92 })
+  const hair = new THREE.MeshStandardMaterial({ color: '#665b52', roughness: .94 })
+  function ellipsoid(name: string, x: number, y: number, z: number, sx: number, sy: number, sz: number, material = skin) {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), material)
+    mesh.name = name; mesh.position.set(x,y,z); mesh.scale.set(sx,sy,sz)
+    mesh.castShadow = true; mesh.receiveShadow = true; figure.add(mesh)
+    return mesh
+  }
+  function limb(name: string, from: [number,number,number], to: [number,number,number], r0: number, r1: number, material = skin) {
+    const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), axis = b.clone().sub(a)
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r1,r0,axis.length(),20), material)
+    mesh.name=name; mesh.position.copy(a.add(b).multiplyScalar(.5)); mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),axis.normalize())
+    mesh.castShadow=true; mesh.receiveShadow=true; figure.add(mesh)
+  }
+  function torso(name: string, outline: number[][], depthRatio: number, material: THREE.MeshStandardMaterial) {
+    const mesh = new THREE.Mesh(new THREE.LatheGeometry(outline.map(([r,y])=>new THREE.Vector2(r,y)),32),material)
+    mesh.name=name; mesh.scale.z=depthRatio; mesh.castShadow=true; mesh.receiveShadow=true; figure.add(mesh)
+    if (material === fabric) {
+      // Small woven bands, following the original surface rather than intersecting it.
+      const min = outline[0][1], max = outline.at(-1)![1]
+      const radius = (y:number) => {
+        const i = outline.findIndex((p,j) => j > 0 && p[1] >= y && outline[j-1][1] <= y && p[1] > outline[j-1][1])
+        if (i < 0) return 0
+        const a = outline[i-1], b = outline[i]
+        return a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+.0008
+      }
+      for(let y=min+.012;y+.006<max-.012;y+=.03){
+        const band = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(radius(y),y),new THREE.Vector2(radius(y+.006),y+.006)],32),stripe)
+        band.name='swimwear-woven-band'; band.scale.z=depthRatio; band.receiveShadow=true; figure.add(band)
+      }
+    }
+  }
+  // Height is from bare soles to crown. Neutral head has no face detail.
+  ellipsoid('head',0,1.583,0,.081,.107,.087)
+  // Abstract tied hair silhouette, with the crown still below 169 cm.
+  ellipsoid('tied-hair',0,1.623,-.041,.080,.067,.067,hair)
+  ellipsoid('hair-bun',0,1.62,-.102,.045,.045,.043,hair)
+  limb('neck',[0,1.377,0],[0,1.510,0],.053,.052)
+  torso('opaque-sport-swim-top',[[0,1.166],[.126,1.166],[.143,1.208],[.153,1.294],[.172,1.377],[.119,1.425],[.058,1.439],[0,1.439]],.63,fabric)
+  torso('waist',[[0,.99],[.143,.99],[.128,1.052],[.124,1.113],[.13,1.18],[0,1.18]],.66,skin)
+  torso('opaque-high-waist-swim-shorts',[[0,.87],[.171,.87],[.164,.95],[.144,1.02],[0,1.02]],.67,fabric)
+  for (const sign of [-1,1]) {
+    const x = (n: number) => sign*n
+    ellipsoid('shoulder',x(.166),1.355,0,.049,.062,.047)
+    limb('upper-arm',[x(.17),1.35,0],[x(.205),1.11,.004],.044,.034)
+    ellipsoid('elbow',x(.205),1.11,.004,.035,.038,.034)
+    limb('forearm',[x(.205),1.12,.004],[x(.202),.908,.016],.035,.023)
+    ellipsoid('hand',x(.202),.865,.021,.028,.052,.022)
+    limb('shorts-leg',[x(.087),.918,0],[x(.09),.766,.003],.083,.067,fabric)
+    limb('lower-thigh',[x(.09),.768,.003],[x(.092),.474,.008],.066,.046)
+    ellipsoid('knee',x(.092),.476,.008,.047,.049,.044)
+    limb('calf',[x(.092),.474,.008],[x(.095),.08,-.012],.048,.027)
+    ellipsoid('bare-foot',x(.095),.038,.052,.045,.038,.104)
+  }
+  return figure
 }
 
 function releaseAssets(scene: THREE.Object3D) {
@@ -69,6 +138,7 @@ function releaseAssets(scene: THREE.Object3D) {
 export function createScalePeople(
   floors: FloorId[], furnished: boolean,
   onAssetState?: (state: 'loading' | 'ready' | 'error') => void,
+  bathPlan?: BathPlan,
 ) {
   const group = new THREE.Group()
   group.name = 'scale-people'
@@ -78,13 +148,14 @@ export function createScalePeople(
   const members: { root: THREE.Group; floor: FloorId; index: number; placement: Placement }[] = []
   for (const floor of floors) {
     const elevation = makeFloor(floor).elevation
-    for (const [index, placement] of peoplePlacements(floor, furnished).entries()) {
+    for (const [index, placement] of peoplePlacements(floor, furnished, bathPlan).entries()) {
       const root = new THREE.Group()
       root.name = `${floor}-person-${index}`
       root.userData.person = { floor, ...placement }
-      root.position.set(placement.x, elevation + (placement.seat ?? 0), placement.z)
+      root.position.set(placement.x, elevation + (placement.seat ?? 0) + (placement.floorOffset ?? 0), placement.z)
       root.rotation.y = placement.angle
       root.visible = floor === activeFloor
+      if (placement.showerScale) root.add(createShowerScaleFigure())
       group.add(root)
       members.push({ root, floor, index, placement })
     }
@@ -100,11 +171,13 @@ export function createScalePeople(
       if (disposed) { releaseAssets(gltf.scene); return }
       assets = gltf.scene
       const sources = members.map(({ index, placement }) => {
+        if (placement.showerScale) return undefined
         const source = assets!.getObjectByName(`${family[index]}_${placement.pose}`)
         if (!source) throw new Error('Figurenpose fehlt')
         return source
       })
       for (const [i, source] of sources.entries()) {
+        if (!source) continue
         const model = source.clone(true)
         model.traverse(node => {
           if (node instanceof THREE.Mesh) { node.castShadow = true; node.receiveShadow = true }
@@ -140,7 +213,7 @@ export function createScalePeople(
     update(seconds: number) {
       if (!group.visible || !moving || !assets) return false
       for (const { root, floor, index, placement } of members) {
-        if (floor !== activeFloor) continue
+        if (floor !== activeFloor || placement.showerScale) continue
         // Small stance changes. The model stays planted instead of sliding across the floor.
         const phase = seconds * .85 + index * 1.47
         root.rotation.y = placement.angle + Math.sin(phase * .73) * .039
@@ -150,6 +223,7 @@ export function createScalePeople(
     },
     dispose() {
       disposed = true
+      for (const { root, placement } of members) if (placement.showerScale) releaseAssets(root)
       group.clear()
       if (assets) releaseAssets(assets)
       assets = undefined

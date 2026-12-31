@@ -3,6 +3,8 @@ import { expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createScalePeople, familySizes, peoplePlacements } from './scalePeople'
 import { floorIds, makeFloor } from './model'
+import { Box3, Vector3 } from 'three'
+import { crossShower as q } from './crossShower'
 
 test('family sizes and per-floor furniture anchors', () => {
   for (const id of floorIds) {
@@ -47,4 +49,33 @@ test('shipped, self-contained GLB encodes real standing heights and seat variant
     expect(Math.min(...accessors.map((accessor: { min: number[] }) => accessor.min[1]))).toBeCloseTo(0, 4)
     if (i > 0) expect(gltf.nodes.some((node: { name: string }) => node.name === role + '_sitting')).toBe(true)
   }
+})
+
+
+test('B shower scale replaces the adult2 placement with one anonymous upright 169 cm figure, inside the clear wet-room floor', () => {
+  const people = createScalePeople(floorIds, true, undefined, 'quer')
+  const member = people.group.getObjectByName('OG-person-1')!
+  const figure = member.getObjectByName('anonymous-shower-scale-169cm')!
+  const floor = makeFloor('OG', 'east', {}, false, 'quer')
+  people.group.updateMatrixWorld(true)
+  const bounds = new Box3().setFromObject(figure)
+  const size = bounds.getSize(new Vector3())
+  expect(size.y).toBeCloseTo(1.69, 5)
+  expect(bounds.min.y).toBeCloseTo(floor.elevation+.004,5)
+  expect(bounds.min.x).toBeGreaterThan(q.x+q.seat.depth)
+  expect(bounds.max.x).toBeLessThan(q.x+q.width)
+  expect(bounds.min.z).toBeGreaterThan(q.z)
+  expect(bounds.max.z).toBeLessThan(q.z+q.depth-.08)
+  expect(bounds.max.y).toBeLessThan(floor.elevation+q.rain.height)
+  expect(figure.getObjectByName('opaque-sport-swim-top')).toBeDefined()
+  expect(figure.getObjectByName('opaque-high-waist-swim-shorts')).toBeDefined()
+  expect(people.group.children.filter(m=>m.name.startsWith('OG-'))).toHaveLength(4)
+  expect(peoplePlacements('OG', true, 'ost')[1].showerScale).toBeUndefined()
+  expect(peoplePlacements('OG', true)[1].showerScale).toBeUndefined()
+  people.set(true, false); people.setFloor('OG')
+  expect(member.visible).toBe(true)
+  expect(people.group.visible).toBe(true)
+  people.set(false,false)
+  expect(people.group.visible).toBe(false)
+  people.dispose()
 })

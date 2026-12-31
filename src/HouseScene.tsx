@@ -321,7 +321,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           renderer.shadowMap.needsUpdate = true
           studio?.invalidate()
         }
-      })
+      }, latestSettings.current.bathPlan)
       people.setFloor(floorId)
       people.group.position.set(housePlacement.x, 0, housePlacement.z)
       scene.add(people.group)
