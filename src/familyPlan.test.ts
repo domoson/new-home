@@ -57,13 +57,13 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
       const editable = makeFloor(id,'east',s.windows,false,s.bathPlan)
       for (const wall of editable.walls) for (const o of wall.openings) if (o.kind==='window') {
         expect(windowEditError(editable,wall,o),o.id).toBe('')
-        expect(o.sill+o.height,o.id).toBeCloseTo(2.22,5)
+        expect(o.sill+o.height,o.id).toBeCloseTo(study==='paar' && o.id==='d02-child2-east' ? 2 : 2.22,5)
         for (const p of windowPanels(o)) if (!p.fixed) expect(p.width,o.id).toBeGreaterThan(o.width <= .62 ? .47 : .57)
       }
     }
     const [,og,dg] = floors
     const axes = (floor: typeof og) => floor.walls.find(w=>w.id==='east')!.openings.map(o=>o.start+o.width/2)
-    axes(dg).forEach((a,i)=>expect(a).toBeCloseTo(axes(og)[i],5))
+    axes(dg).forEach((a,i)=>{if(study!=='paar'||i!==1) expect(a).toBeCloseTo(axes(og)[i],5)})
     const kids = dg.rooms.filter(r=>r.id.startsWith('child-')).map(r=>roomArea(r,'DG').living)
     expect(Math.abs(kids[0]-kids[1])).toBeLessThan(.02)
     for (const f of floors) for (const item of f.furniture) {
@@ -134,7 +134,7 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
           }
         }
       }
-      expect(checked.size).toBe(20) // Nine doors plus eleven operable facade leaves.
+      expect(checked.size).toBe(study==='paar'?22:20) // Nine doors plus eleven operable facade leaves.
       expect([...hits]).toEqual([])
     } finally { scene.dispose() }
   },60000)
@@ -287,14 +287,23 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
     expect(p[1].width).toBeCloseTo(.82)
     expect(windowDraft(o).windowLayout.split3).toEqual(o.windowLayout?.split3)
   }
-  for(const [id,width] of [['d01-child1-east',.82],['d02-child2-east',1.12]] as const) {
+  for(const [id,width] of [['d01-child1-east',.82],['d02-child2-east',1.55]] as const) {
     const o=opening(dg,id)
     expect(o.sill).toBe(0)
-    expect(o.height).toBeCloseTo(2.22)
+    expect(o.height).toBeCloseTo(id==='d02-child2-east'?2:2.22)
     expect(o.width).toBeCloseTo(width)
     expect(frenchBalconyTop(o)).toBe(1.05)
   }
+  const north=opening(dg,'d01-child1-east'), gallery=opening(og,'o03a-gallery-east'), child=opening(dg,'d02-child2-east'), office=opening(og,'o03-study-east')
+  expect([gallery.start,gallery.width,gallery.sill,gallery.height]).toEqual([north.start,north.width,north.sill,north.height])
+  expect(frenchBalconyTop(gallery)).toBe(1.05)
+  expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)
+  expect(og.furniture.filter(f=>f.id.startsWith('gallery-')).map(f=>f.id)).toEqual(['gallery-cabinet-n','gallery-sideboard-s'])
+  expect(child.start+child.width).toBeCloseTo(office.start+office.width,6)
+  expect(child.start-(dg.walls.find(w=>w.id==='dg_child_separator')!.z+dg.walls.find(w=>w.id==='dg_child_separator')!.depth)).toBeGreaterThan(.09)
+  expect(windowPanels(child).map(p=>p.fixed)).toEqual([false,false])
   const old=applyFamilyStudy(s,'paar-alt')
+  expect(makeFloor('OG','east',old.windows,true,old.bathPlan).furniture.some(f=>f.id==='gallery-window-seat')).toBe(true)
   const oldEg=makeFloor('EG','east',old.windows,true,old.bathPlan)
   expect(opening(oldEg,'e06-terrace').width+opening(oldEg,'e06w-living-south').width).toBeCloseTo(3.62)
   expect(oldEg.furniture.find(f=>f.id==='tv-lowboard')!.x).toBeCloseTo(.762)

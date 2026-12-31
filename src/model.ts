@@ -1,4 +1,4 @@
-import { describeFamilyRooms, furnishFamilyFloor, fitFamilyTerraceFurniture } from './familyPlan'
+import { describeFamilyRooms, furnishFamilyFloor, fitFamilyTerraceFurniture, fitFamilyGalleryFurniture } from './familyPlan'
 import type { BathPlan } from './familyWindows'
 import { architectFloor, architectSkylights } from './architectFloor'
 import { architectStudy, longOpening } from './architectStair'
@@ -209,6 +209,7 @@ export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', wind
   if (family) furnishFamilyFloor(floor, family)
   applyWindowEdits(floor, windows)
   if (family && id === 'EG') fitFamilyTerraceFurniture(floor)
+  if (family && id === 'OG') fitFamilyGalleryFurniture(floor)
   if (houseSide === 'east' && !doubleStudy && id !== 'KG') describeFamilyRooms(floor, Boolean(family))
   return entryRecess && houseSide === 'east' ? withEntryRecess(floor) : floor
 }

@@ -97,6 +97,14 @@ export function furnishFamilyFloor(floor: Floor, plan: BathPlan) {
 // Move the television and its board as a pair when a family terrace opening
 // reduces the usable south-wall segment, not based on a preset label. Older
 // user-saved widths retain the original furniture position.
+// Remove the small gallery seat only if it physically conflicts with the
+// floor-level glazing; raised historical windows and saved drafts retain it.
+export function fitFamilyGalleryFurniture(floor: Floor) {
+  const opening = floor.walls.find(w=>w.id==='east')?.openings.find(o=>o.id==='o03a-gallery-east')
+  if (opening && opening.sill < .43)
+    floor.furniture = floor.furniture.filter(f=>f.id!=='gallery-window-seat')
+}
+
 export function fitFamilyTerraceFurniture(floor: Floor) {
   const south = floor.walls.find(w => w.id === 'south')!
   const starts = south.openings.filter(o => ['e06-terrace','e06w-living-south'].includes(o.id)).map(o => south.x + o.start)
@@ -124,7 +132,7 @@ export function describeFamilyRooms(floor: Floor, modern: boolean) {
       case 'wc': room.note = 'Gäste-WC mit 18 cm tiefer Vorwand, Kompakt-WC, Handwaschplatz, Spiegelschrank und Handtuchheizung. Nordfenster '+info('e02-wc')+'.'; break
       case 'tech': if(floor.id==='EG') room.note = 'Haustechnik unter dem Treppenlauf mit Wärmepumpe, Trinkwasserspeicher, Wasserzähler, Elektroverteilung und PV-Speicher.'; else if(floor.id==='OG') room.note = 'Wäsche und Lüftung im OG mit Waschmaschine und Trockner nebeneinander. Nordfenster '+info('o01-hwr')+'.'; break
       case 'bath': if (!modern) room.note='Waschtisch 168 × 45 cm, Wanne 178 × 79 cm und Dusche 109 × 104 cm mit abgetrenntem WC.'; room.note += ' Nordfenster '+info('o02-bath')+'.'; break
-      case 'hall': if(floor.id==='DG') room.note='Beide Kinderzimmer sind direkt vom Treppenaustritt erreichbar.'; else if(floor.id==='OG') room.note = 'Galerie mit 150 cm offener Verbindung zur Treppe, 90 cm zwischen den Einbauten und '+(modern ? 43 : 48)+' cm hoher Bank mit 5,5 cm Sitzauflage. Ostfenster '+info('o03a-gallery-east')+'. Absturzsichernde Verglasung ab Sitzbank nachweisen.'; break
+      case 'hall': if(floor.id==='DG') room.note='Beide Kinderzimmer sind direkt vom Treppenaustritt erreichbar.'; else if(floor.id==='OG') room.note = 'Galerie mit 150 cm offener Verbindung zur Treppe und 90 cm zwischen den Einbauten. '+(floor.furniture.some(f=>f.id==='gallery-window-seat') ? (modern ? 43 : 48)+' cm hohe Bank mit 5,5 cm Sitzauflage. Absturzsichernde Verglasung ab Sitzbank nachweisen. ' : 'Freier Zugang zum bodentiefen Ostfenster; Absturzsicherung nachweisen. ')+'Ostfenster '+info('o03a-gallery-east')+'.'; break
       case 'bedroom': room.note = (modern ? 'Schrankwand 393 × 60 cm, 111 cm frei am Bettende. ' : 'Doppelbett und Schrankwand im Südwesten. ')+'Südfenster '+info('o04-sleep-south')+'.'; break
       case 'office': room.note = 'Schreibtisch '+(modern ? 140 : 133)+' × 79 cm südlich des Ostfensters ('+info('o03-study-east')+'). Südfenster '+info('o05-study-south')+(modern ? '. Gästesofa als Längsschläfer für eine Person.' : '.'); break
       case 'child-north': case 'child-south': room.note = (modern && room.id === 'child-north' ? 'Zwei nebeneinander liegende Dachflächenfenster je 94 × 140 cm mit 12 cm Zwischenraum im Nordwesten, Schreibtisch 206 × 80 cm darunter. Blend- und Wärmeschutz, Dachwechsel und Absturzsicherung abstimmen. ' : 'Dachflächenfenster und ') + 'Giebelfenster ('+info(room.id==='child-north'?'d01-child1-east':'d02-child2-east')+'). Absturzsicherung und Rettungsweg in der Werkplanung klären.'; break
