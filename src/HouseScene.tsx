@@ -391,8 +391,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         model.setSolarVisible(value.showSolar)
         model.setDrempel(value.dgDrempel)
         walker?.setDrempel(value.dgDrempel)
-        model.setInteriorCeiling(value.interiorCeiling)
-        studio?.setCeiling(value.interiorCeiling)
+        model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG)
+        studio?.setCeiling(value.interiorCeiling,value.interiorCeilingOG)
         model.setRaffstores(value.raffstoreExtension, value.raffstoreTilt)
         model.setGroundOpacity(value.transparentGround ? .2 : 1)
         const neighborhood = model.group.getObjectByName('neighborhood'), garden = model.group.getObjectByName('landscaping')
@@ -770,7 +770,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
             renderRequested = true
             people.freeze()
             studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure)
-            studio.setCeiling(latestSettings.current.interiorCeiling)
+            studio.setCeiling(latestSettings.current.interiorCeiling,latestSettings.current.interiorCeilingOG)
           }).catch(photoFailure).finally(() => { importing = false })
         }
         if (!photo.enabled && studio) { studio.dispose(); studio = undefined; renderRequested = true }
@@ -976,11 +976,15 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         {(['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const).map(key => <div className="finish-row" key={key}><span>{{ facade: 'Putzfarbe', roof: 'Dach', roofTrim: 'Dachunterbau', entryDoor: 'Haustür', frame: 'Fenster außen', frameInside: 'Fenster innen' }[key]}</span><div>{finishes[key === 'frameInside' ? 'frame' : key].map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`${{ facade: 'Fassade', roof: 'Dach', roofTrim: 'Dachunterbau', entryDoor: 'Haustür', frame: 'Fenster außen', frameInside: 'Fenster innen' }[key]} ${finish.name}`} aria-pressed={appearance[key] === finish.color} onClick={() => updateAppearance({ [key]: finish.color })} />)}</div></div>)}
       </fieldset>
       <fieldset className="finish-settings"><legend>Innendecken · Haus Ost</legend>
-        <label htmlFor="interior-ceiling">Deckenoberfläche · EG und OG</label>
-        <select id="interior-ceiling" value={settings.interiorCeiling} onChange={event => update({ interiorCeiling: event.target.value as SceneSettings['interiorCeiling'] })}>
+        <label htmlFor="interior-ceiling">Deckenoberfläche · EG</label>
+        <select id="interior-ceiling" value={settings.interiorCeiling} onChange={event => update({ interiorCeiling: event.target.value as SceneSettings['interiorCeiling'], interiorCeilingOG: settings.interiorCeilingOG ?? settings.interiorCeiling })}>
           {ceilingFinishes.map(finish => <option key={finish.id} value={finish.id}>{finish.label}</option>)}
         </select>
-        <output>Am besten im Rundgang ansehen. Das DG bleibt bis unter die Dachschrägen offen.</output>
+        <label htmlFor="interior-ceiling-og">Deckenoberfläche · OG</label>
+        <select id="interior-ceiling-og" value={settings.interiorCeilingOG ?? settings.interiorCeiling} onChange={event => update({ interiorCeilingOG: event.target.value as SceneSettings['interiorCeiling'] })}>
+          {ceilingFinishes.map(finish => <option key={finish.id} value={finish.id}>{finish.label}</option>)}
+        </select>
+        <output>EG und OG unabhängig einstellen. Das DG bleibt bis unter die weiß verkleideten Dachschrägen offen.</output>
       </fieldset>
       <fieldset className="finish-settings"><legend>Drempelwände · DG</legend>
         <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.north} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, north: event.target.checked } })} />Drempelwand Nord</label>

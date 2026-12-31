@@ -114,8 +114,8 @@ export function createStudio(
     return true
   }
   return {
-    setCeiling(value: CeilingFinish) {
-      if (rig.setCeiling(value)) { dirty = true; readyAt = performance.now() + 220; cancelDenoise() }
+    setCeiling(value: CeilingFinish, upper?: CeilingFinish) {
+      if (rig.setCeiling(value,upper)) { dirty = true; readyAt = performance.now() + 220; cancelDenoise() }
     },
     display,
     invalidate() { dirty = true; reset() },

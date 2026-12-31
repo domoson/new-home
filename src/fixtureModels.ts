@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import fixtures from './photoFixtures.json'
 import { roofInnerElevation } from './model'
 import type { FloorId } from './model'
-import { ceilingBeams, exposedMountRise, isTimberCeiling } from './interiorCeiling'
+import { ceilingBeams, ceilingForFloor, exposedMountRise, isTimberCeiling } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 
 type Fixture = Omit<typeof fixtures[number], 'ceilingY'> & { ceilingY?: number }
@@ -50,8 +50,8 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
   const box = new THREE.BoxGeometry(1, 1, 1)
   const models: { spec: Fixture; fixture: THREE.Group; beamRise: number; diffuser: THREE.MeshStandardMaterial; position: THREE.Vector3; rotation: THREE.Quaternion; color: THREE.Color; globe: boolean; strip: boolean }[] = []
   const beams = { EG: ceilingBeams('EG'), OG: ceilingBeams('OG') }
-  const adjustCables: ((exposed: boolean) => void)[] = []
-  let ceilingFinish: CeilingFinish = 'plaster'
+  const adjustCables: {floor:FloorId; adjust:(exposed:boolean)=>void}[] = []
+  let groundFinish: CeilingFinish = 'plaster', upperFinish: CeilingFinish = 'plaster'
   for (const original of lamps) {
     const id = original.id, south = original.position[2]
     const openDg = id === 'DG-north' || id === 'DG-south' || id === 'DG-hall'
@@ -179,7 +179,7 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
       stem(baseY, baseY + .018, width * .36, brass)
       stem(baseY, y - (globe ? width * .46 : .02), .009, brass)
     }
-    adjustCables.push((exposed) => {
+    adjustCables.push({floor:spec.floor as FloorId,adjust:(exposed) => {
       // Only local transforms, no new geometry or lighting resources.
       for (const { wire, canopy, reach } of cableMounts) {
         const step = exposed ? reach : -reach
@@ -187,20 +187,23 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
         wire.scale.y += step
         canopy.position.y += step
       }
-    })
+    }})
     models.push({ spec, fixture, diffuser, beamRise, position: aim.position, rotation: aim.quaternion, color, globe, strip })
   }
   return {
     group, models,
-    setCeiling(next: CeilingFinish) {
-      if (next === ceilingFinish) return false
-      const exposed = isTimberCeiling(next)
-      const changedMount = exposed !== isTimberCeiling(ceilingFinish)
-      ceilingFinish = next
+    setCeiling(ground: CeilingFinish, upper: CeilingFinish = ground) {
+      if (ground === groundFinish && upper === upperFinish) return false
       for (const model of models) {
+        const exposed = isTimberCeiling(ceilingForFloor(model.spec.floor as FloorId,ground,upper))
         model.fixture.position.y = exposed ? model.beamRise : 0
       }
-      if (changedMount) adjustCables.forEach(adjust => adjust(exposed))
+      for (const cable of adjustCables) {
+        const exposed=isTimberCeiling(ceilingForFloor(cable.floor,ground,upper))
+        const before=isTimberCeiling(ceilingForFloor(cable.floor,groundFinish,upperFinish))
+        if (exposed!==before) cable.adjust(exposed)
+      }
+      groundFinish=ground; upperFinish=upper
       return true
     },
     dispose() {

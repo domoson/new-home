@@ -114,7 +114,9 @@ export function readSceneSettings(value: unknown): SceneSettings {
     entryRecess: settings.entryRecess === undefined ? undefined : boolean(settings.entryRecess), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
     showSolar: settings.showSolar === undefined ? initialSettings.showSolar : boolean(settings.showSolar),
     dgDrempel: { north: boolean(dgDrempel.north ?? true), south: boolean(dgDrempel.south ?? true) },
-    interiorCeiling: settings.interiorCeiling === undefined ? initialSettings.interiorCeiling : choice(settings.interiorCeiling, ceilingFinishes.map(finish => finish.id)),
+    // A legacy single ceiling selection applied to both storeys. Missing meant plaster.
+    interiorCeiling: settings.interiorCeiling === undefined ? 'plaster' : choice(settings.interiorCeiling, ceilingFinishes.map(finish => finish.id)),
+    ...(settings.interiorCeilingOG === undefined ? {} : { interiorCeilingOG: choice(settings.interiorCeilingOG, ceilingFinishes.map(finish => finish.id)) }),
     westHouseView: settings.westHouseView !== undefined ? choice(settings.westHouseView, ['shell', 'detailed', 'hidden'])
       : settings.showWestHouse === undefined ? initialSettings.westHouseView : boolean(settings.showWestHouse) ? 'detailed' : 'hidden',
     people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: boolean(settings.landscaping), transparentGround: boolean(settings.transparentGround),

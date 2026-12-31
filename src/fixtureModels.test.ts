@@ -61,3 +61,24 @@ test('all storeys use surface, pendant or furniture lighting instead of recessed
   expect(kid.spec.position[1] - kid.spec.width / 2).toBeGreaterThan(8.1)
   visual.dispose()
 })
+
+test('ceiling fixtures and cable mounts independently follow EG and OG',()=>{
+  const models=createFixtureModels(['EG','OG','DG'],true)
+  try {
+    expect(models.setCeiling('beams','plaster')).toBe(true)
+    const eg=models.models.filter(m=>m.spec.floor==='EG'&&m.beamRise>0)
+    const og=models.models.filter(m=>m.spec.floor==='OG'&&m.beamRise>0)
+    expect(eg.length).toBeGreaterThan(0)
+    expect(og.length).toBeGreaterThan(0)
+    expect(eg.every(m=>m.fixture.position.y===m.beamRise)).toBe(true)
+    expect(og.every(m=>m.fixture.position.y===0)).toBe(true)
+    const egBounds=eg.map(m=>new THREE.Box3().setFromObject(m.fixture).max.y)
+    expect(models.setCeiling('beams','beams-whitewashed')).toBe(true)
+    expect(eg.map(m=>new THREE.Box3().setFromObject(m.fixture).max.y)).toEqual(egBounds)
+    expect(og.every(m=>m.fixture.position.y===m.beamRise)).toBe(true)
+    expect(models.setCeiling('plaster','beams-whitewashed')).toBe(true)
+    expect(eg.every(m=>m.fixture.position.y===0)).toBe(true)
+    expect(og.every(m=>m.fixture.position.y===m.beamRise)).toBe(true)
+    expect(models.models.filter(m=>m.spec.floor==='DG').every(m=>m.fixture.position.y===0)).toBe(true)
+  } finally {models.dispose()}
+})

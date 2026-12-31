@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Box3, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { initialSettings } from './context'
-import { ceilingBeams, createInteriorCeiling, exposedBeam, exposedMountRise, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
+import { ceilingBeams, ceilingForFloor, createInteriorCeiling, exposedBeam, exposedMountRise, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
 import { area, elevations, floorSlabs, house, houseEnvelope, slabThickness, stairOpeningPartsFor } from './model'
 import { emptyDesignLibrary, parseDesignLibrary, readSceneSettings, savedSnapshot, startupScene } from './sceneDesigns'
 
@@ -101,15 +101,25 @@ describe('exposed timber ceiling', () => {
   })
 
   it('persists in designs and falls back to plaster when missing in older files', () => {
-    const { interiorCeiling, ...legacy } = initialSettings
-    expect(interiorCeiling).toBe('plaster')
+    const { interiorCeiling, interiorCeilingOG, ...legacy } = initialSettings
+    expect(interiorCeiling).toBe('beams')
+    expect(interiorCeilingOG).toBe('plaster')
+    expect(ceilingForFloor('EG',interiorCeiling,interiorCeilingOG)).toBe('beams')
+    expect(ceilingForFloor('OG',interiorCeiling,interiorCeilingOG)).toBe('plaster')
+    expect(ceilingForFloor('DG',interiorCeiling,interiorCeilingOG)).toBe('plaster')
     expect(readSceneSettings(legacy).interiorCeiling).toBe('plaster')
-    const library = savedSnapshot(emptyDesignLibrary(), 'Sichtholz', { ...initialSettings, interiorCeiling: 'beams' }, 'a', '2026-12-18T12:00:00Z')
-    expect(startupScene(parseDesignLibrary(JSON.stringify(library))).interiorCeiling).toBe('beams')
+    expect(readSceneSettings(legacy).interiorCeilingOG).toBeUndefined()
+    const library = savedSnapshot(emptyDesignLibrary(), 'Sichtholz', { ...legacy, interiorCeiling: 'beams' }, 'a', '2026-12-18T12:00:00Z')
+    const saved = startupScene(parseDesignLibrary(JSON.stringify(library)))
+    expect(saved.interiorCeiling).toBe('beams')
+    expect(saved.interiorCeilingOG).toBeUndefined()
+    expect(ceilingForFloor('OG',saved.interiorCeiling,saved.interiorCeilingOG)).toBe('beams')
+    expect(startupScene(savedSnapshot(library,'Nur EG',initialSettings)).interiorCeilingOG).toBe('plaster')
     for (const interiorCeiling of ['beams-whitewashed', 'beams-white'] as const) {
       const current = savedSnapshot(library, 'Holzvariante', { ...initialSettings, interiorCeiling }, interiorCeiling, '2026-12-18T12:00:00Z')
       expect(startupScene(parseDesignLibrary(JSON.stringify(current))).interiorCeiling).toBe(interiorCeiling)
     }
     expect(() => readSceneSettings({ ...legacy, interiorCeiling: 'invalid' })).toThrow()
+    expect(() => readSceneSettings({ ...legacy, interiorCeilingOG: 'invalid' })).toThrow()
   })
 })

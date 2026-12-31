@@ -28,8 +28,8 @@ export function photoRig(floor: FloorId | null, furnished: boolean) {
   preview.add(...pool)
   return {
     preview, group, lamps,
-    setCeiling(next: CeilingFinish) {
-      if (!models.setCeiling(next)) return false
+    setCeiling(next: CeilingFinish, upper?: CeilingFinish) {
+      if (!models.setCeiling(next,upper)) return false
       for (const lamp of lamps) lamp.light.position.y = lamp.nominalY + lamp.fixture.position.y
       return true
     },

@@ -12,6 +12,8 @@ export const ceilingFinishes = [
 export type CeilingFinish = typeof ceilingFinishes[number]['id']
 type TimberFinish = Exclude<CeilingFinish, 'plaster'>
 export const isTimberCeiling = (finish: CeilingFinish): finish is TimberFinish => finish !== 'plaster'
+// A missing OG override is the legacy shared setting. DG and KG remain as built.
+export const ceilingForFloor = (floor: FloorId, ground: CeilingFinish, upper: CeilingFinish = ground): CeilingFinish => floor === 'EG' ? ground : floor === 'OG' ? upper : 'plaster'
 export const exposedBeam = { width: .12, plasterBuildUp: .04, height: .25, pitch: .63, chamfer: .0035 } as const
 export type CeilingBeam = Rect & { row: number; top: number; bottom: number; floor: 'EG' | 'OG' }
 
@@ -218,6 +220,7 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
     for (const beam of beams) {
       const mesh = new THREE.Mesh(beamGeometry(beam), choices.beams.joist)
       mesh.name = `${beam.floor}-exposed-joist-${beam.row}`
+      mesh.userData.ceilingFloor = beam.floor
       mesh.position.set(beam.x, beam.bottom, beam.z)
       mesh.castShadow = mesh.receiveShadow = true
       mesh.layers.disable(0)
@@ -237,6 +240,7 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
       for (let i = 0; i < uv.count; i++) uv.setXY(i, (x + position.getX(i)) / 3.12, (z + position.getZ(i)) / .60)
       const mesh = new THREE.Mesh(geometry, choices.beams.bay)
       mesh.name = `${floor}-exposed-bay-lining`
+      mesh.userData.ceilingFloor = floor
       mesh.position.set(x, underside, z)
       mesh.receiveShadow = true
       mesh.userData.mirrorOccluder = true
@@ -244,14 +248,22 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
       group.add(mesh)
       bays.push(mesh)
     },
-    set(finish: CeilingFinish) {
-      group.visible = isTimberCeiling(finish)
-      if (choices && isTimberCeiling(finish)) {
-        const { joist, bay } = choices[finish]
-        for (const mesh of joists) mesh.material = joist
-        for (const mesh of bays) mesh.material = bay
+    set(ground: CeilingFinish, upper: CeilingFinish = ground) {
+      group.visible = isTimberCeiling(ground) || isTimberCeiling(upper)
+      if (choices) {
+        for (const mesh of joists) {
+          const finish=ceilingForFloor(mesh.userData.ceilingFloor,ground,upper)
+          if (isTimberCeiling(finish)) mesh.material=choices[finish].joist
+        }
+        for (const mesh of bays) {
+          const finish=ceilingForFloor(mesh.userData.ceilingFloor,ground,upper)
+          if (isTimberCeiling(finish)) mesh.material=choices[finish].bay
+        }
       }
-      for (const mesh of group.children) group.visible ? mesh.layers.enable(0) : mesh.layers.disable(0)
+      for (const mesh of group.children) {
+        mesh.visible=isTimberCeiling(ceilingForFloor(mesh.userData.ceilingFloor,ground,upper))
+        mesh.visible ? mesh.layers.enable(0) : mesh.layers.disable(0)
+      }
     },
   }
 }

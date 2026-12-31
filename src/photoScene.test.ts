@@ -67,3 +67,21 @@ test('Leuchten folgen Hausplatzierung, offener Dachschräge und sichtbaren Balke
   expect(underBeam.light.position.y).toBe(underBeam.nominalY)
   rig.dispose()
 })
+
+test('photo lights respect separate ground and upper ceiling settings',()=>{
+  const rig=photoRig(null,true)
+  try {
+    const eg=rig.lamps.find(l=>l.spec.floor==='EG'&&l.beamRise>0)!
+    const og=rig.lamps.find(l=>l.spec.floor==='OG'&&l.beamRise>0)!
+    const dg=rig.lamps.find(l=>l.spec.floor==='DG')!
+    expect(rig.setCeiling('beams','plaster')).toBe(true)
+    expect(eg.light.position.y).toBeCloseTo(eg.nominalY+eg.beamRise)
+    expect(og.light.position.y).toBe(og.nominalY)
+    expect(dg.light.position.y).toBe(dg.nominalY)
+    expect(rig.setCeiling('plaster','beams-whitewashed')).toBe(true)
+    expect(eg.light.position.y).toBe(eg.nominalY)
+    expect(og.light.position.y).toBeCloseTo(og.nominalY+og.beamRise)
+    expect(dg.light.position.y).toBe(dg.nominalY)
+    expect(rig.setCeiling('plaster','beams-whitewashed')).toBe(false)
+  } finally {rig.dispose()}
+})
