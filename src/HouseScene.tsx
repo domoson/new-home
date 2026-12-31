@@ -484,7 +484,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         camera.position.copy(savedView.current.position); controls.target.copy(savedView.current.target); controls.update()
         const previous = JSON.parse(savedView.current.windows), current = JSON.parse(windowSignature)
         for (const opening of savedView.current.openings) {
-          const side = opening.id.startsWith('west-') ? 1 : 0, key = opening.id.replace(/^west-/, '').replace(/-secondary$/, '')
+          const side = opening.id.startsWith('west-') ? 1 : 0, key = opening.id.replace(/^west-/, '').replace(/-(secondary|tertiary)$/, '')
           if (JSON.stringify(previous[side]?.[key]) === JSON.stringify(current[side]?.[key])) model.setOpening(opening.id, opening.amount)
         }
       }
@@ -538,7 +538,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         let object: THREE.Object3D | null = hit.object, house: House = 'east', id = ''
         while (object) { if (object.userData.windowEdit) id = object.userData.windowEdit; if (object.name === 'house-west') house = 'west'; object = object.parent }
         const door = doorOf(hit)
-        if (!id && door?.kind === 'window') id = door.id.replace(/^west-/, '').replace(/-secondary$/, '')
+        if (!id && door?.kind === 'window') id = door.id.replace(/^west-/, '').replace(/-(secondary|tertiary)$/, '')
         const level = floorIds.find(floor => id.startsWith(`${floor}-`))
         if (!id || !level) return null
         const floor = makeFloor(level, house, (house === 'east' ? latestSettings.current : latestSettings.current.west).windows)
@@ -954,7 +954,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           <option value="" disabled>Individuelle Fassade</option>
           {facadeStudies.map(study => <option key={study.id} value={study.id}>{study.label}</option>)}
         </select>
-        {selectedFacadeStudy && <output>{selectedFacadeStudy.note} <a href={selectedFacadeStudy.source} target="_blank" rel="noreferrer">Originalreferenz ↗</a></output>}
+        {selectedFacadeStudy && <output>{selectedFacadeStudy.note} <a href={selectedFacadeStudy.source} target="_blank" rel="noreferrer">{selectedFacadeStudy.id === 'danish' ? 'Farbmuster ↗' : 'Originalreferenz ↗'}</a></output>}
         <output>Die Fassadenwahl ändert nur Materialien und Farben des Hauses Ost. Fenstermaße und Satteldach bleiben unverändert.</output>
         {canEntryRecess && <><label className="check-setting"><input type="checkbox" checked={hasEntryRecess} onChange={event => update({ entryRecess: event.target.checked })} />Eingang · Rücksprung 65 cm mit Sitzbank</label><output>Optionale E3.1-Studie: 2,20 m breit, nach Norden offen unter dem OG; Truhenbank an der Südlaibung, Tür nach innen, ca. 7,9 m² Diele. Tragwerk, Wärmeschutz und Entwässerung noch prüfen.</output></>}
         <button className="timber-compare-button" onClick={restoreFacade}><RotateCcw size={15} />Vorherige / gespeicherte Fassade</button>

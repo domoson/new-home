@@ -23,6 +23,24 @@ describe('optional NE recessed entrance', () => {
     Object.assign(globalThis, { document: { createElement: () => ({ width: 0, height: 0, getContext: () => context }) } })
   })
 
+  it('uses the compact high northern hall window with and without the entry recess', () => {
+    for (const recess of [false,true]) {
+      const eg=makeFloor('EG','east',{},recess)
+      const north=eg.walls.find(w=>w.id==='north')!
+      const hall=north.openings.find(o=>o.id==='e03-hall-fixed')!
+      const wc=north.openings.find(o=>o.id==='e02-wc')!
+      expect([hall.width,hall.height,hall.sill]).toEqual([1.22,.52,1.69])
+      expect(hall.sill+hall.height).toBeCloseTo(wc.sill+wc.height)
+      const upper=makeFloor('OG').walls.find(w=>w.id==='north')!
+      const bath=upper.openings.find(o=>o.id==='o02-bath')!
+      expect(north.x+hall.start+hall.width/2).toBeCloseTo(upper.x+bath.start+bath.width/2,6)
+      expect(hall.windowLayout?.fixed).toBe(true)
+      expect(north.x+hall.start+hall.width).toBeLessThan(north.x+north.width)
+    }
+    const west=makeFloor('EG','west').walls.find(w=>w.id==='north')!.openings.find(o=>o.id==='e03-hall-fixed')!
+    expect([west.width,west.height,west.sill]).toEqual([1.82,.52,1.69])
+  })
+
   it('moves the east entrance in by 65 cm without moving other openings or upper floors', () => {
     const base = makeFloor('EG')
     const inset = makeFloor('EG', 'east', {}, true)

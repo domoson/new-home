@@ -22,7 +22,7 @@ describe('saved scene designs', () => {
     const library = savedSnapshot(emptyDesignLibrary(), 'Fenster', settings)
     expect(startupScene(parseDesignLibrary(JSON.stringify(library))).windows).toEqual(settings.windows)
     expect(startupScene(library).west.windows).toBeUndefined()
-    expect(readSceneSettings(initialSettings).windows).toBeUndefined()
+    expect(Object.keys(readSceneSettings(initialSettings).windows!)).toHaveLength(7)
     settings.windows['OG-o05-study-south'].width = 1.3
     expect(startupScene(library).windows!['OG-o05-study-south'].width).toBe(1.4)
     expect(() => readSceneSettings({ ...settings, windows: { 'OG-unknown': windowDraft(original) } })).toThrow()
@@ -65,7 +65,7 @@ describe('saved scene designs', () => {
     expect(parseDesignLibrary(JSON.stringify(library))).toEqual(library)
   })
   it('normalizes optional defaults and light key order for dirty detection', () => {
-    expect(settingsSignature({ ...initialSettings, windows: {}, west: { ...initialSettings.west, windows: {} } })).toBe(settingsSignature(initialSettings))
+    expect(settingsSignature({ ...initialSettings, west: { ...initialSettings.west, windows: {} } })).toBe(settingsSignature(initialSettings))
     expect(readSceneSettings(initialSettings).timber?.areas).toBeUndefined()
     expect(readSceneSettings({ ...initialSettings, timber: { areas: [] } }).timber?.areas).toEqual([])
     expect(settingsSignature(initialSettings)).toBe(settingsSignature(readSceneSettings(initialSettings)))

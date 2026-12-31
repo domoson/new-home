@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Download, Pencil, Save, Trash2, Upload } from 'lucide-react'
-import { initialSettings } from './context'
+import { danishStandard, initialSettings } from './context'
 import type { SceneSettings } from './context'
 import { downloadBlob } from './exportImage'
 import { deleteDesign, mergeDesigns, parseDesignLibrary, readSceneSettings, savedSnapshot, settingsSignature, writeDesignStorage } from './sceneDesigns'
@@ -73,7 +73,7 @@ export default function SceneDesignControls({ library, onLibrary, selectedId, on
     <div className="settings-heading"><Save size={16} /><strong>Meine Entwürfe</strong></div>
     <label htmlFor="scene-design">Gespeicherter Entwurf</label>
     <select id="scene-design" value={selectedId} onChange={event => load(event.target.value)}>
-      <option value="">{dirty ? 'Ungespeicherter Entwurf' : 'Grundeinstellung'}</option>
+      <option value="">{dirty ? 'Ungespeicherter Entwurf' : danishStandard ? 'Dänischer Standard' : 'Grundeinstellung'}</option>
       {[...library.designs].reverse().map(design => <option key={design.id} value={design.id}>{design.name}{design.id === library.lastSavedId ? ' · Start' : ''} · {new Date(design.savedAt).toLocaleString('de-DE')}</option>)}
     </select>
     <output className={`scene-design-state${dirty ? ' is-dirty' : ''}`}>{dirty ? 'Ungespeicherte Änderungen' : selected ? selected.id === library.lastSavedId ? 'Gespeichert · Startentwurf' : 'Gespeichert' : 'Noch kein Entwurf gespeichert'}</output>

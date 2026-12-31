@@ -114,6 +114,7 @@ function presetRegions(composition: FacadeComposition, face: TimberArea['face'],
   const regions: Bounds[] = [], upper = elevations.OG - slabThickness('OG'), attic = elevations.DG - slabThickness('DG')
   if (composition === 'timber' || composition === 'custom') regions.push(extent)
   if (composition === 'upper') regions.push({ ...extent, bottom: Math.max(extent.bottom, timberSplitElevation) })
+  if (composition === 'lower') regions.push({ ...extent, top: Math.min(extent.top, timberSplitElevation) })
   if (composition === 'gable' && face === 'east') regions.push({ ...extent, bottom: Math.max(base, elevations.DG) })
   if (composition === 'og' || composition === 'og-entry') regions.push({ ...extent, bottom: Math.max(extent.bottom, upper), top: Math.min(extent.top, attic) })
   if ((composition === 'entry' || composition === 'og-entry') && face === 'east' && base === 0) regions.push({ left: .05, right: 2.25, bottom: 0, top: Math.min(timberSplitElevation, extent.top) })

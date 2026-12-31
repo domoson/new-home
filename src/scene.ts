@@ -14,7 +14,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createMirrorSet } from './planarMirror'
 import { entryShoeScraper, entryStorageBench } from './entryRecess'
 import { atticCeiling, atticCeilingPanels, atticRidgeHeight, atticWallProfile, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids, westCeilingHeight } from './model'
-import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
+import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStarts, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
 import { e3KitchenSink, sinkBowlOpening, sinkWorktopParts } from './kitchenFixtures'
 import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture'
@@ -768,7 +768,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           if (opening.cornerGlazing && wall.axis === 'z') addBox(rect(east - .04, south + glazing.width - .04, .08, .08), base + opening.sill, openHeight, frameFaces(1, 5)).name = `${id}-glazing-corner-coupling`
           const columns = opening.windowLayout?.columns ?? 1, lowerFixed = opening.windowLayout?.lowerFixed
           const mullionBottom = lowerFixed ? lowerFixed + windowJoint / 2 : windowFrame
-          if (columns === 2 && openHeight - windowFrame > mullionBottom) fixedBox(windowMullionStart(glazing), mullionBottom, windowJoint, openHeight - windowFrame - mullionBottom, frameMaterial).name = `${id}-${opening.id}-mullion`
+          if (openHeight - windowFrame > mullionBottom) for (const [i,start] of windowMullionStarts(glazing).entries()) fixedBox(start, mullionBottom, windowJoint, openHeight - windowFrame - mullionBottom, frameMaterial).name = `${id}-${opening.id}-mullion${i ? '-'+(i+1) : ''}`
           if (lowerFixed) fixedBox(windowFrame, lowerFixed - windowJoint / 2, glazing.width - 2 * windowFrame, windowJoint, frameMaterial).name = `${id}-${opening.id}-transom-0`
           for (const panel of windowPanels(glazing)) {
             if (panel.fixed) {
@@ -790,7 +790,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             for (const bottom of [0, height - .035]) addBox(rect(.035, -.03, width - .07, .06), bottom, .035, sashMaterials, false, false, pivot).userData.windowFrame = `${id}-${opening.id}`
             const direction = (['north', 'east'].includes(wall.id) ? -1 : 1) * (reverseHinge ? -1 : 1)
             addBox(rect(width - .03, direction < 0 ? .033 : -.045, .018, .012), Math.max(.12, height / 2 - .08), .16, dark, false, false, pivot)
-            const leafId = `${id}-${opening.id}${panel.column ? '-secondary' : ''}`
+            const leafId = `${id}-${opening.id}${panel.column === 2 ? '-tertiary' : panel.column ? '-secondary' : ''}`
             pivot.name = `${leafId}-sash`
             const name = ({
               'e02-wc': 'Gäste-WC / Nord (E02)',
@@ -809,7 +809,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
               'd01-child1-east': 'Kind 1 / Ostgiebel (D01)',
               'd02-child2-east': 'Kind 2 / Ostgiebel (D02)',
             } as Record<string, string>)[opening.id] ?? opening.id
-            doors.push({ id: leafId, label: `${id} · Fenster ${name}${columns === 2 ? ` · Flügel ${panel.column + 1}` : ''}`, kind: 'window', pivot, closedAngle: pivot.rotation.y, direction, amount: 0, open: false, size: new THREE.Vector3(width, height, .06), center: new THREE.Vector3(width / 2, height / 2, 0), position: pivot.position.clone(), object: mesh, sliding: false })
+            doors.push({ id: leafId, label: `${id} · Fenster ${name}${columns > 1 ? ` · Flügel ${panel.column + 1}` : ''}`, kind: 'window', pivot, closedAngle: pivot.rotation.y, direction, amount: 0, open: false, size: new THREE.Vector3(width, height, .06), center: new THREE.Vector3(width / 2, height / 2, 0), position: pivot.position.clone(), object: mesh, sliding: false })
           }
           const balconyTop = frenchBalconyTop(opening)
           if (balconyTop) {

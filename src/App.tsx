@@ -14,7 +14,7 @@ import ProviderDetails from './ProviderDetails'
 import { siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { deedParcelArea, siteArea, siteHalfArea } from './context'
-import { readDesignStorage, startupScene } from './sceneDesigns'
+import { readStartupDesignStorage, startupScene } from './sceneDesigns'
 import { applyFacadeStudy, facadeStudyById } from './facadeStudies'
 import type { FacadeStudyAppearance } from './facadeStudies'
 import { downloadBlob, planPng } from './exportImage'
@@ -39,7 +39,7 @@ export default function App() {
   const house = houseEnvelope(floorId)
   const [exterior, setExterior] = useState(()=>doubleStudy || new URLSearchParams(location.search).get('ansicht')==='aussen')
   const [siteItem, setSiteItem] = useState<SiteItem>(siteItems.find(item => item.id === 'carport-east')!)
-  const [designStartup] = useState(() => readDesignStorage({ getItem: key => window.localStorage.getItem(key) }))
+  const [designStartup] = useState(() => readStartupDesignStorage({ getItem: key => window.localStorage.getItem(key), setItem:(key,value)=>window.localStorage.setItem(key,value) }))
   const [designLibrary, setDesignLibrary] = useState(designStartup.library)
   const [designId, setDesignId] = useState(designStartup.library.lastSavedId ?? '')
   const requestedFacadeStudy = facadeStudyById(new URLSearchParams(location.search).get('fassade'))

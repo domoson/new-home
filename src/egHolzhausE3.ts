@@ -165,15 +165,16 @@ function e3Shell(id: 'EG' | 'OG' | 'DG', side: 'east' | 'west'): Wall[] {
         height: 1.02,
         windowLayout: { columns: 1, fields: [{ fixed: false, hinge: 'start' }] },
       },
-      // E03: Diele in der Osthälfte als ruhiges, großformatiges Festfenster.
-      // Gleiche Rohbauachse, Brüstung und Sturzhöhe wie O02 darüber.
+      // E03: Hochliegendes Festfenster 1.22 × .52 m in der Osthälfte.
+      // Gleiche Mittelachse wie O02 darüber und Sturzhöhe wie E02; darunter Stauraum und Sichtschutz.
+      // Die Westhälfte bleibt im bisherigen Stand.
       {
         id: 'e03-hall-fixed',
         kind: 'window',
-        start: 4.235 - westInner,
-        width: 1.82,
-        sill: side === 'east' ? .89 : 1.69,
-        height: side === 'east' ? 1.32 : .52,
+        start: (side === 'east' ? 4.535 : 4.235) - westInner,
+        width: side === 'east' ? 1.22 : 1.82,
+        sill: 1.69,
+        height: .52,
         windowLayout: { columns: 1, fixed: true, fields: [{ fixed: true, hinge: 'start' }] },
       },
     ]
@@ -445,7 +446,7 @@ export function buildEgHolzhausE3Floor(id: 'EG' | 'OG' | 'DG', side: 'east' | 'w
         entryParts,
         [4.5, 1.2],
         '#e8e4d8',
-        'Diele Variante B+ mit einflügeliger Haustür 112 × 219 cm im Osten und großem Festfenster 182 × 132 cm im Norden (Fassadenstudie). Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC sitzt der 60 cm breite Putzschrank mit bodentiefer Wischroboter-Ausfahrt; die dunkelgraue Tylko-Kommode (86 × 123 × 40 cm) bleibt.',
+        'Diele Variante B+ mit einflügeliger Haustür 112 × 219 cm im Osten und hochliegendem Festfenster 122 × 52 cm im Norden (Brüstungshöhe 169 cm; Sturz fluchtet mit WC-Fenster). Neben der Haustür hängt ein Ganzkörperspiegel. An der Küchenwand folgen eine schwebende Sitzbank mit Schuhauszügen, Eichenlamellen mit Haken und zwei deckenhohe Jackenschränke mit zusammen 1,45 m Breite. Neben dem Gäste-WC sitzt der 60 cm breite Putzschrank mit bodentiefer Wischroboter-Ausfahrt; die dunkelgraue Tylko-Kommode (86 × 123 × 40 cm) bleibt.',
         entryParts,
       ),
       roomSpec(

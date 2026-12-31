@@ -1,4 +1,4 @@
-import { woodTones } from './context'
+import { danishExterior, woodTones } from './context'
 import type { HouseAppearance, SceneSettings } from './context'
 import type { TimberArea } from './timberCladding'
 
@@ -25,6 +25,8 @@ const weathered = tone('Vorvergraut · warm')
 const mutedSand = tone('Sand-Taupe · HomeCB64')
 const warmGrey = tone('Rhombus graubraun')
 export const facadeStudies: readonly FacadeStudy[] = [
+  { id: 'danish', label: '00 · Dänischer Standard', source: 'https://www.keim.com/documents/de-DE/724/Prospekt_Lignosil-Verano-Farbtonuebersicht_DE-DE.pdf#page=3',
+    note: 'Vorvergraute Lärche nur im EG, warmes Greige (KEIM 9298), salbeigraue Rahmen, rote Haustür und naturrote Ziegel. Digitale Farbannäherung an Verano 4470; Originalmuster auf Lärche beim Anbieter prüfen.', appearance: danishExterior },
   {
     id: 'lenkersheim', label: '01 · Lenkersheim', source: 'https://www.eg-holzhaus.de/hausprojekte/einfamilienhaus-carport-lenkersheim/',
     note: 'Vertikale graubraune Lärche über einem hellen Putzsockel. Rote Dachziegel; dunkle Fensterrahmen.',

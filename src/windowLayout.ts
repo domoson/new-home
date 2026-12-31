@@ -12,6 +12,16 @@ export const outwardSign = (wallId: string) => wallId === 'east' || wallId === '
 
 export const windowMullionStart = (opening: Opening) => (opening.windowLayout?.split !== undefined ? opening.width * opening.windowLayout.split : opening.windowLayout?.ventilationSide === 'start' ? opening.windowLayout.ventilationWidth ?? opening.width / 2 : opening.width - (opening.windowLayout?.ventilationWidth ?? opening.width / 2)) - windowJoint / 2
 
+export function windowMullionStarts(opening: Opening): number[] {
+  const columns = opening.windowLayout?.columns ?? 1
+  if (columns === 3) {
+    const clear = opening.width - 2*windowFrame - 2*windowJoint
+    const width = clear / 3
+    return [windowFrame+width, windowFrame+2*width+windowJoint]
+  }
+  return columns === 2 ? [windowMullionStart(opening)] : []
+}
+
 export function windowPanels(opening: Opening) {
   const columns = opening.windowLayout?.columns ?? 1
   const lowerFixed = opening.windowLayout?.lowerFixed ?? 0
@@ -20,6 +30,11 @@ export function windowPanels(opening: Opening) {
   const equalWidth = (opening.width - 2 * windowFrame - (columns - 1) * windowJoint) / columns
   const upper = Array.from({ length: columns }, (_, column) => {
     const field = opening.windowLayout?.fields?.[column]
+    if (columns === 3) {
+      const start = windowFrame + column * (equalWidth + windowJoint)
+      const bottom = lowerFixed ? lowerFixed + windowJoint / 2 : windowFrame
+      return [{ column, start, bottom, width: equalWidth, height: opening.height - windowFrame - bottom, fixed: field?.fixed ?? true, hinge: field?.hinge ?? 'start' as const }]
+    }
     if (field) {
       const start = column === 0 ? windowFrame : windowMullionStart(opening) + windowJoint
       const end = columns === 2 && column === 0 ? windowMullionStart(opening) : opening.width - windowFrame

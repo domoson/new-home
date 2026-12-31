@@ -1,4 +1,5 @@
 import { architectStudy } from './architectStair'
+import { doubleStudy } from './doubleStudy'
 import * as SunCalc from 'suncalc'
 import { basementEnvelope, defaultDrempel, houseEnvelope, housePlacement } from './model'
 import type { DrempelVisibility, Rect, WindowEdits } from './model'
@@ -33,16 +34,16 @@ export const partnerEnvelope = (): Rect => ({ x: -partner.width - housePlacement
 export const siteBasementEnvelope = (side: 'east' | 'west' = 'east') => side === 'east' ? siteHouseRect(basementEnvelope()) : partnerEnvelope()
 export const finishes = {
   interiorDoor: [{ name: 'Eiche natur', color: '#dfd6c2' }, { name: 'Reinweiß', color: '#ffffff' }, { name: 'Gebrochenes Weiß', color: '#f2efe6' }, { name: 'Hellgrau', color: '#c4c7c4' }],
-  facade: [{ name: 'Kreideweiß', color: '#fafafa' }, { name: 'Lichtgrau', color: '#d3d7d6' }, { name: 'Salbeigrau', color: '#bfc9bd' }, { name: 'Muschelweiß', color: '#eeeae0' }, { name: 'Nebelblau', color: '#bdcdd3' }, { name: 'Mineralgrün', color: '#9eaea4' }, { name: 'Steingrau', color: '#b4b4b0' }, { name: 'Kohle', color: '#666b68' }, { name: 'Cremeweiß', color: '#eee8d8' }, { name: 'Warmweiß', color: '#f4f2eb' }, { name: 'Sand-Taupe', color: '#b7ab96' }, { name: 'Sandkalk (04)', color: '#c4b8a4' }, { name: 'Warmweiß (09)', color: '#eae2d4' }],
+  facade: [{ name: 'Kreideweiß', color: '#fafafa' }, { name: 'Lichtgrau', color: '#d3d7d6' }, { name: 'Salbeigrau', color: '#bfc9bd' }, { name: 'Muschelweiß', color: '#eeeae0' }, { name: 'Nebelblau', color: '#bdcdd3' }, { name: 'Mineralgrün', color: '#9eaea4' }, { name: 'Steingrau', color: '#b4b4b0' }, { name: 'Kohle', color: '#666b68' }, { name: 'Cremeweiß', color: '#eee8d8' }, { name: 'Warmweiß', color: '#f4f2eb' }, { name: 'Sand-Taupe', color: '#b7ab96' }, { name: 'Sandkalk (04)', color: '#c4b8a4' }, { name: 'Warmweiß (09)', color: '#eae2d4' }, { name: 'KEIM 9298 · warmes Greige', color: '#ece5da' }, { name: 'KEIM 9870 · warmes Steinweiß', color: '#e9e6e0' }, { name: 'KEIM 9437 · Grünweiß', color: '#e7e6dc' }],
   roof: [{ name: 'Graphit', color: '#424749' }, { name: 'Ziegelrot', color: '#99584c' }, { name: 'Zinkgrau', color: '#89928f' }, { name: 'Schwarz', color: '#252927' }, { name: 'Naturrot', color: '#b66b52' }, { name: 'Warmes Schiefergrau', color: '#747a78' }, { name: 'Basaltgrau', color: '#686f6e' }, { name: 'Kaffeebraun', color: '#5b493f' }, { name: 'Umbra', color: '#665247' }, { name: 'Mangan', color: '#4c4641' }, { name: 'Schieferanthrazit', color: '#353b43' }, { name: 'Taupegrau (04)', color: '#6f6356' }, { name: 'Warm-Graubraun (09)', color: '#75685e' }],
-  frame: [{ name: 'Weiß', color: '#f7f7f4' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Eiche', color: '#b79a70' }, { name: 'Aluminium', color: '#a8b1b0' }, { name: 'Moosgrün', color: '#536b5d' }, { name: 'Bronze', color: '#8b7760' }, { name: 'Warmgrau', color: '#756f65' }, { name: 'Hellgrau', color: '#bcbdb7' }, { name: 'Mittelgrau (E3)', color: '#7a7a7a' }, { name: 'Bronze-Taupe', color: '#80705a' }],
+  frame: [{ name: 'Weiß', color: '#f7f7f4' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Eiche', color: '#b79a70' }, { name: 'Aluminium', color: '#a8b1b0' }, { name: 'Moosgrün', color: '#536b5d' }, { name: 'Bronze', color: '#8b7760' }, { name: 'Warmgrau', color: '#756f65' }, { name: 'Hellgrau', color: '#bcbdb7' }, { name: 'Mittelgrau (E3)', color: '#7a7a7a' }, { name: 'Bronze-Taupe', color: '#80705a' }, { name: 'Salbeigrau · dänisch', color: '#8b978b' }, { name: 'Salbeigrau hell', color: '#a7b0a3' }],
   roofTrim: [{ name: 'Weiß', color: '#ffffff' }, { name: 'Hellgrau', color: '#c4c7c4' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Eiche natur', color: '#b79a70' }, { name: 'Warmgrau', color: '#756f65' }, { name: 'Bronze-Taupe', color: '#80705a' }],
-  entryDoor: [{ name: 'Eiche natur', color: '#dfd6c2' }, { name: 'Hellgrau', color: '#bcbdb7' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Weiß', color: '#f7f7f4' }, { name: 'Moosgrün', color: '#536b5d' }, { name: 'Bronze', color: '#8b7760' }, { name: 'Schiefergrau (E3)', color: '#686c70' }, { name: 'Holz natur', color: '#b79a70' }, { name: 'Sand-Eiche (04)', color: '#a69479' }, { name: 'Lärche warm (09)', color: '#b99c76' }],
+  entryDoor: [{ name: 'Eiche natur', color: '#dfd6c2' }, { name: 'Hellgrau', color: '#bcbdb7' }, { name: 'Anthrazit', color: '#3b4243' }, { name: 'Weiß', color: '#f7f7f4' }, { name: 'Moosgrün', color: '#536b5d' }, { name: 'Bronze', color: '#8b7760' }, { name: 'Schiefergrau (E3)', color: '#686c70' }, { name: 'Holz natur', color: '#b79a70' }, { name: 'Sand-Eiche (04)', color: '#a69479' }, { name: 'Lärche warm (09)', color: '#b99c76' }, { name: 'Dänisches Ziegelrot', color: '#963f30' }, { name: 'Salbeigrau · dänisch', color: '#8b978b' }, { name: 'Salbeigrau hell', color: '#a7b0a3' }],
 } as const
 export type FinishKey = keyof typeof finishes | 'frameInside'
-export const facadeCompositions = [{ id: 'plaster', name: 'Putz durchgehend' }, { id: 'timber', name: 'Holzfassade ab EG' }, { id: 'upper', name: 'Putz + Holz OG und DG' }, { id: 'gable', name: 'Putz + Holzgiebelfeld' }, { id: 'entry', name: 'Putz + Holz am Eingang' }, { id: 'og', name: 'Nur OG in Holz' }, { id: 'og-entry', name: 'OG + Eingang in Holz' }, { id: 'panels', name: 'Vertikale Holzfelder' }, { id: 'custom', name: 'Freie Holzflächen' }] as const
+export const facadeCompositions = [{ id: 'plaster', name: 'Putz durchgehend' }, { id: 'timber', name: 'Holzfassade ab EG' }, { id: 'upper', name: 'Putz + Holz OG und DG' }, { id: 'gable', name: 'Putz + Holzgiebelfeld' }, { id: 'entry', name: 'Putz + Holz am Eingang' }, { id: 'og', name: 'Nur OG in Holz' }, { id: 'og-entry', name: 'OG + Eingang in Holz' }, { id: 'panels', name: 'Vertikale Holzfelder' }, { id: 'custom', name: 'Freie Holzflächen' }, { id: 'lower', name: 'Holz nur im EG · heller Putz darüber' }] as const
 export type FacadeComposition = typeof facadeCompositions[number]['id']
-export const woodTones = [{ name: 'Lärche natur', color: '#b99e74' }, { name: 'Silbergrau', color: '#92968f' }, { name: 'Dunkel lasiert', color: '#514f48' }, { name: 'Eiche hell', color: '#d2bb91' }, { name: 'Thermoesche', color: '#88644c' }, { name: 'Zeder', color: '#b97b5b' }, { name: 'Gekälkt', color: '#ddd7c8' }, { name: 'Verkohlt', color: '#303330' }, { name: 'Fichte', color: '#d7c39c' }, { name: 'Douglasie', color: '#bc8d70' }, { name: 'Thermofichte', color: '#876b53' }, { name: 'Lärche graubraun', color: '#827060' }, { name: 'Vorvergraut · warm', color: '#9b9383' }, { name: 'Sand-Taupe', color: '#b7ab96' }, { name: 'Schiefergrau', color: '#646868' }, { name: 'Rhombus graubraun', color: '#8b7b6e' }, { name: 'Sand-Taupe · HomeCB64', color: '#b0a18a' }, { name: 'R6 · Lärche warmgrau', color: '#9b8977' }] as const
+export const woodTones = [{ name: 'Lärche natur', color: '#b99e74' }, { name: 'Silbergrau', color: '#92968f' }, { name: 'Dunkel lasiert', color: '#514f48' }, { name: 'Eiche hell', color: '#d2bb91' }, { name: 'Thermoesche', color: '#88644c' }, { name: 'Zeder', color: '#b97b5b' }, { name: 'Gekälkt', color: '#ddd7c8' }, { name: 'Verkohlt', color: '#303330' }, { name: 'Fichte', color: '#d7c39c' }, { name: 'Douglasie', color: '#bc8d70' }, { name: 'Thermofichte', color: '#876b53' }, { name: 'Lärche graubraun', color: '#827060' }, { name: 'Vorvergraut · warm', color: '#9b9383' }, { name: 'Sand-Taupe', color: '#b7ab96' }, { name: 'Schiefergrau', color: '#646868' }, { name: 'Rhombus graubraun', color: '#8b7b6e' }, { name: 'Sand-Taupe · HomeCB64', color: '#b0a18a' }, { name: 'R6 · Lärche warmgrau', color: '#9b8977' }, { name: 'Lärche vorvergraut · 4470 (Farbmuster)', color: '#a6998a' }, { name: 'ECOGRIS · Silbergrau (Farbmuster)', color: '#909397' }, { name: 'Lärche vorvergraut · 4870 (Farbmuster)', color: '#b0a79d' }] as const
 export const woodProfiles = [
   { id: 'boards', name: 'A · Nut und Feder · 135 mm' },
   { id: 'board-batten', name: 'B · Boden-Deckel · 115 / 40 mm' },
@@ -63,10 +64,37 @@ export type HouseAppearance = { plasterProfile?: PlasterProfile; facade: string;
 export type WestHouseView = 'shell' | 'detailed' | 'hidden'
 export type { CeilingFinish } from './interiorCeiling'
 export type SceneSettings = HouseAppearance & { entryRecess?: boolean; showSolar: boolean; dgDrempel: DrempelVisibility; interiorCeiling: import('./interiorCeiling').CeilingFinish; people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; season: 'summer' | 'spring' | 'winter'; west: HouseAppearance; westHouseView: WestHouseView; surroundings: boolean; landscaping: boolean; transparentGround: boolean; lights: Record<string, boolean>; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number }
-export const initialAppearance: HouseAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, frameInside: finishes.frame[0].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', entryCanopy: true, timber: { surface: 'fresh', windows: 'reveals' } }
+export const previousStandardAppearance: HouseAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, frameInside: finishes.frame[0].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', entryCanopy: true, timber: { surface: 'fresh', windows: 'reveals' } }
+// Material studies are digital color approximations, not a manufacturer's
+// guaranteed finish on larch. The rendering series used Verano 4470 as a guide.
+export const danishExterior = {
+  facade: '#ece5da', roof: '#b66b52', roofTrim: '#c4c7c4',
+  entryDoor: '#963f30', frame: '#8b978b', composition: 'lower',
+  woodTone: woodTones.findIndex(tone=>tone.name.startsWith('Lärche vorvergraut · 4470')),
+  woodProfile: 'boards', plasterProfile: 'fine', timber: { surface: 'fresh', windows: 'none' },
+} satisfies Omit<HouseAppearance,'frameInside'>
+export const danishStandard = !architectStudy && !doubleStudy
+const fixed = {fixed:true,hinge:'start'} as const
+const left = {fixed:false,hinge:'start'} as const
+const right = {fixed:false,hinge:'end'} as const
+// The facade-study window sizes remain editable and do not alter the original
+// E3.1 reference floor geometry used by other saved designs.
+export const danishWindows: WindowEdits = {
+  'EG-e06w-living-south': {start:3.08-.348,width:.59,sill:0,height:2.22,windowLayout:{columns:1,fields:[fixed]}},
+  'OG-o04-sleep-south': {start:1.285-.347,width:1.65,sill:0,height:2.22,windowLayout:{columns:2,split:.5,frenchBalcony:1,fields:[left,right]}},
+  'OG-o05-study-south': {start:4.88-.347,width:1.82,sill:.90,height:1.32,windowLayout:{columns:3,fields:[fixed,left,fixed]}},
+  'OG-o03-study-east': {start:5.873,width:1.219,sill:.90,height:1.32,windowLayout:{columns:3,fields:[fixed,fixed,right]}},
+  'OG-o03a-gallery-east': {start:3.7185,width:.82,sill:.50,height:1.72,windowLayout:{columns:1,fields:[fixed]}},
+  'DG-d01-child1-east': {start:3.519,width:1.219,sill:.50,height:1.72,windowLayout:{columns:1,frenchBalcony:1,fields:[left]}},
+  'DG-d02-child2-east': {start:5.873,width:1.219,sill:.50,height:1.72,windowLayout:{columns:1,frenchBalcony:1,fields:[left]}},
+}
+export const initialAppearance: HouseAppearance = danishStandard
+  ? {...previousStandardAppearance,...danishExterior,frameInside:finishes.frame[0].color,entryCanopy:false}
+  : previousStandardAppearance
 type ExteriorAppearance = Omit<HouseAppearance, 'frameInside'>
 const originalExterior: ExteriorAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', timber: { surface: 'fresh', windows: 'reveals' } }
 export const exteriorStyles: { id: string; name: string; appearance: ExteriorAppearance }[] = [
+  { id: 'danish-standard', name: 'Dänisch · Lärche & warmes Greige', appearance: danishExterior },
   { id: 'e3-standard', name: 'EG Holzhaus E3 (Original)', appearance: originalExterior },
   { id: 'cream-grey', name: 'Kiesel & Creme', appearance: { ...originalExterior, facade: finishes.facade[8].color, frame: finishes.frame[7].color, entryDoor: finishes.entryDoor[1].color, roofTrim: finishes.roofTrim[1].color, composition: 'plaster' } },
   { id: 'bronze-slate', name: 'Bronze & Schiefer', appearance: { ...originalExterior, frame: finishes.frame[5].color, entryDoor: finishes.entryDoor[5].color, roof: finishes.roof[10].color, roofTrim: finishes.roofTrim[2].color, composition: 'plaster' } },
@@ -79,12 +107,13 @@ export function exteriorStyleId(appearance: HouseAppearance) {
   return exteriorStyles.find(style => (Object.keys(style.appearance) as (keyof ExteriorAppearance)[]).every(key => key === 'timber' ? (appearance.timber?.surface ?? 'fresh') === (style.appearance.timber?.surface ?? 'fresh') && (appearance.timber?.windows ?? 'none') === (style.appearance.timber?.windows ?? 'none') : appearance[key] === style.appearance[key]))?.id ?? 'custom'
 }
 export const initialSettings: SceneSettings = { ...initialAppearance, showSolar: !architectStudy,
+  ...(danishStandard ? { entryRecess:true, windows:danishWindows } : {}),
   ...(architectStudy ? {
     composition: 'timber', woodProfile: 'boards', woodTone: 0, entryCanopy: false,
     frame: finishes.frame[1].color, frameInside: finishes.frame[1].color,
     roofTrim: finishes.roofTrim[3].color, entryDoor: finishes.entryDoor[0].color,
     timber: { surface: 'fresh', windows: 'none' },
-  } as Partial<HouseAppearance> : {}), dgDrempel: defaultDrempel, interiorCeiling: 'plaster', people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...initialAppearance }, westHouseView: 'shell', hour: 13.5, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lightingMode: 'global', raffstoreExtension: 0, raffstoreTilt: 30 }
+  } as Partial<HouseAppearance> : {}), dgDrempel: defaultDrempel, interiorCeiling: 'plaster', people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...previousStandardAppearance }, westHouseView: 'shell', hour: 13.5, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lightingMode: 'global', raffstoreExtension: 0, raffstoreTilt: 30 }
 export function sunPosition(hour: number, season: SceneSettings['season']) {
   const [month, day, offset] = { summer: [5, 21, 2], spring: [2, 20, 1], winter: [11, 21, 1] }[season]
   const date = new Date(Date.UTC(2026, month, day, 0, Math.round((hour - offset) * 60)))

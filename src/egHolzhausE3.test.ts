@@ -626,9 +626,9 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
 it('harmonizes the east-half window axes without changing the west-half design', () => {
   const wall=(id:'EG'|'OG'|'DG',face:string, side:'east'|'west'='east')=>makeFloor(id,side).walls.find(w=>w.id===face)!.openings
   const lower=wall('EG','north')[1], upper=wall('OG','north')[1]
-  expect(lower.width).toBe(upper.width)
-  expect(lower.sill).toBe(upper.sill)
-  expect(lower.height).toBe(upper.height)
+  expect([lower.width,lower.sill,lower.height]).toEqual([1.22,1.69,.52])
+  expect(lower.start+lower.width/2).toBeCloseTo(upper.start+upper.width/2)
+  expect(lower.sill+lower.height).toBeCloseTo(upper.sill+upper.height)
   expect(wall('EG','north','west')[1].height).toBe(.52)
   const south=wall('OG','south')
   expect(south.map(o=>[o.width,o.height,o.sill])).toEqual([[1.22,2.22,0],[1.22,2.22,0]])

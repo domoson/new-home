@@ -1,5 +1,5 @@
 import { architectStudy, architectV2 } from './architectStair'
-import { facadeCompositions, initialSettings, woodProfiles, woodTones } from './context'
+import { danishStandard, facadeCompositions, initialSettings, woodProfiles, woodTones } from './context'
 import type { HouseAppearance, SceneSettings } from './context'
 import type { TimberArea } from './timberCladding'
 import { floorIds, makeFloor } from './model'
@@ -52,11 +52,11 @@ function readWindows(value: unknown, side: 'east' | 'west'): WindowEdits {
   if (entries.length > 40) throw new Error('Zu viele Fensteränderungen.')
   const windows = Object.fromEntries(entries.sort(([left], [right]) => left.localeCompare(right)).map(([key, value]) => {
     if (!/^(EG|OG|DG)-[a-z0-9-]+$/.test(key)) throw new Error('Unbekannte Fenster-ID.')
-    const edit = record(value), layout = record(edit.windowLayout), columns = number(layout.columns, 1, 2)
+    const edit = record(value), layout = record(edit.windowLayout), columns = number(layout.columns, 1, 3)
     if (!Number.isInteger(columns) || !Array.isArray(layout.fields) || layout.fields.length !== columns) throw new Error('Ungültige Fensteraufteilung.')
     const result: WindowEdit = {
       start: number(edit.start, 0, 20), width: number(edit.width, .3, 10), height: number(edit.height, .3, 4), sill: number(edit.sill, 0, 4),
-      windowLayout: { columns: columns as 1 | 2, split: number(layout.split ?? .5, .05, .95), lowerFixed: number(layout.lowerFixed ?? 0, 0, 4), frenchBalcony: number(layout.frenchBalcony ?? 0, 0, 4), fields: layout.fields.map(value => { const field = record(value); return { fixed: boolean(field.fixed), hinge: choice(field.hinge, ['start', 'end']) } }) },
+      windowLayout: { columns: columns as 1 | 2 | 3, split: number(layout.split ?? .5, .05, .95), lowerFixed: number(layout.lowerFixed ?? 0, 0, 4), frenchBalcony: number(layout.frenchBalcony ?? 0, 0, 4), fields: layout.fields.map(value => { const field = record(value); return { fixed: boolean(field.fixed), hinge: choice(field.hinge, ['start', 'end']) } }) },
     }
     return [key, result]
   }))
@@ -138,6 +138,26 @@ export function readDesignStorage(storage: Pick<Storage, 'getItem'>): { library:
     return { library: value ? parseDesignLibrary(value) : emptyDesignLibrary(), error: '' }
   } catch {
     return { library: emptyDesignLibrary(), error: 'Gespeicherte Entwürfe konnten nicht gelesen werden. Die vorhandenen Browserdaten wurden nicht verändert.' }
+  }
+}
+// One-time migration: the new standard opens immediately even when the browser
+// remembered an earlier saved starting scene. Named work is preserved verbatim
+// and can be selected again. Do not clear the user's localStorage.
+export const standardRevisionKey = sceneDesignStorageKey + '.standard-revision'
+export const standardRevision = 'danish-2026-12-31'
+export function readStartupDesignStorage(storage: Pick<Storage,'getItem'|'setItem'>) {
+  const result = readDesignStorage(storage)
+  if (!danishStandard || result.error) return result
+  try {
+    if (storage.getItem(standardRevisionKey) === standardRevision) return result
+    const library = {...result.library,lastSavedId:null}
+    if (result.library.lastSavedId !== null) writeDesignStorage(storage,library)
+    storage.setItem(standardRevisionKey,standardRevision)
+    return {...result,library}
+  } catch {
+    // If updating storage fails, still provide the new starting scene without
+    // discarding the readable library or mutating any saved settings.
+    return {...result,library:{...result.library,lastSavedId:null}}
   }
 }
 export function writeDesignStorage(storage: Pick<Storage, 'setItem'>, library: SceneDesignLibrary): SceneDesignLibrary {

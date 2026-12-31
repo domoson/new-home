@@ -23,7 +23,7 @@ import { e3ReserveBath } from './egHolzhausE3'
 import { partner } from './context'
 import { partyRoom } from './partyRoomData'
 import { kitchenModules, moduleFront } from './kitchenStorage'
-import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowMullionStart, windowPanels } from './windowLayout'
+import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowMullionStarts, windowPanels } from './windowLayout'
 import { raffstores } from './raffstore'
 import { openingDimensions, openingLabels } from './openingDimensions'
 import { usePlanGestures } from './planGestures'
@@ -319,11 +319,11 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
       const length = (wall.axis === 'x' ? wall.width : wall.depth) - opening.start + (wall.axis === 'x' ? construction.exteriorWall / 2 : -construction.exteriorWall / 2)
       return <g key={opening.id} data-corner-glazing={opening.id} stroke="#739d9e" strokeWidth=".04">{wall.axis === 'z' && <rect x={wall.x} y={south} width={wall.width} height={wall.depth - opening.start} fill="#dbe9e8" stroke="none" />}<line x1={east} y1={south} x2={east + (wall.axis === 'x' ? length : 0)} y2={south + (wall.axis === 'z' ? length : 0)} />{wall.axis === 'z' && <rect data-corner-coupling="true" x={east - .04} y={south + length - .04} width=".08" height=".08" fill="#526963" stroke="none" />}</g>
     }))}
-    {floor.walls.flatMap(wall => wall.openings.filter(opening => opening.kind === 'window' && opening.windowLayout?.columns === 2).map(opening => {
-      const east = wall.x + (wall.axis === 'x' ? opening.start + windowMullionStart(opening) : wall.width / 2 - .04)
-      const south = wall.z + (wall.axis === 'z' ? opening.start + windowMullionStart(opening) : wall.depth / 2 - .04)
-      return <rect key={`${wall.id}-${opening.id}`} data-window-mullion={opening.id} x={east} y={south} width={wall.axis === 'x' ? .06 : .08} height={wall.axis === 'x' ? .08 : .06} fill="#739d9e" />
-    }))}
+    {floor.walls.flatMap(wall => wall.openings.filter(opening => opening.kind === 'window').flatMap(opening => windowMullionStarts(opening).map((start,i) => {
+      const east = wall.x + (wall.axis === 'x' ? opening.start + start : wall.width / 2 - .04)
+      const south = wall.z + (wall.axis === 'z' ? opening.start + start : wall.depth / 2 - .04)
+      return <rect key={`${wall.id}-${opening.id}-${i}`} data-window-mullion={opening.id} x={east} y={south} width={wall.axis === 'x' ? .06 : .08} height={wall.axis === 'x' ? .08 : .06} fill="#739d9e" />
+    })))}
       <g pointerEvents="none" fill="none" stroke="#756f65" strokeWidth=".016">{raffstores(floor).map(blind => <g key={blind.id} data-raffstore={blind.id} data-sunshade-kind={blind.kind}><rect data-raffstore-box="true" x={blind.box.x} y={blind.box.z} width={blind.box.width} height={blind.box.depth} strokeDasharray=".05 .035" /><path d={`M${blind.x} ${blind.z} ${blind.axis === 'x' ? `h${blind.width}` : `v${blind.width}`}`} /></g>)}</g>
     {floor.id === 'EG' && showCanopy && (() => { const canopy = entryCanopy(floor); return <g data-entry-canopy="true" pointerEvents="none" stroke="#8a6b48" strokeWidth=".018"><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.depth} fill="none" strokeDasharray=".08 .04" /><rect x={canopy.x} y={canopy.z} width={canopy.width} height={canopy.sideThickness} fill="#c8a87e" /></g> })()}
     {!architectStudy && floor.id === 'DG' && <g data-reserve-bath="true" pointerEvents="none" fill="none" stroke="#6d827c"><rect x={e3ReserveBath.x} y={e3ReserveBath.z} width={e3ReserveBath.width} height={e3ReserveBath.depth} strokeWidth=".02" strokeDasharray=".1 .07" /><path d="M2.75 3.861 V4.72 A.86 .86 0 0 0 3.61 3.861" strokeWidth=".016" strokeDasharray=".07 .05" /><text x={e3ReserveBath.x + e3ReserveBath.width / 2} y={e3ReserveBath.z + .38} textAnchor="middle" fontSize=".135" fill="#526963" stroke="none">mögl. Badezimmer (Reserve)</text></g>}

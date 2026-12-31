@@ -9,7 +9,7 @@ describe('optional reference facade studies', () => {
   it('only applies east-house finish keys; an absent or unknown link does not change anything', () => {
     expect(applyFacadeStudy(initialSettings, null)).toBe(initialSettings)
     expect(applyFacadeStudy(initialSettings, 'typo')).toBe(initialSettings)
-    expect(facadeStudyId(initialSettings)).toBe('')
+    expect(facadeStudyId(initialSettings)).toBe('danish')
     const baseline = structuredClone(initialSettings)
     for (const study of facadeStudies) {
       const current = applyFacadeStudy(initialSettings, study.id)
@@ -30,8 +30,8 @@ describe('optional reference facade studies', () => {
       if (current.timber?.areas) current.timber.areas[0].to = 23
       expect(initialSettings).toEqual(baseline)
     }
-    expect(facadeStudies).toHaveLength(9)
-    expect(new Set(facadeStudies.map(s => s.id)).size).toBe(9)
+    expect(facadeStudies).toHaveLength(10)
+    expect(new Set(facadeStudies.map(s => s.id)).size).toBe(10)
   })
   it('keeps selective south cladding / white gable and a separate, small entrance panel for Ljubljana', () => {
     const s = applyFacadeStudy(initialSettings, 'ljubljana')

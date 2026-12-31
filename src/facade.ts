@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { elevations, house, slabThickness } from './model'
+import { elevations, house, slabThickness, timberSplitElevation } from './model'
 import { facadeCompositions, woodTones } from './context'
 import type { FacadeComposition, WoodProfile } from './context'
 
@@ -16,7 +16,7 @@ export function createFacadeMaterial(texture: THREE.Texture, alwaysWood = false,
       bool eastFace = claddingPosition.x >= ${house.east.toFixed(4)};
       bool entry = eastFace && claddingPosition.y <= ${(elevations.OG - slabThickness('OG')).toFixed(4)} && claddingPosition.z >= 0.25 && claddingPosition.z <= 2.38;
       bool og = claddingPosition.y >= ${(elevations.OG - slabThickness('OG')).toFixed(4)} && claddingPosition.y < ${(elevations.DG - slabThickness('DG')).toFixed(4)};
-      bool timber = alwaysWood || (aboveGround && (claddingMode == 1 || (claddingMode == 2 && claddingPosition.y >= ${(elevations.OG - slabThickness('OG')).toFixed(4)}) || (claddingMode == 3 && eastFace && claddingPosition.y >= ${elevations.DG.toFixed(4)}) || (claddingMode == 4 && entry) || (claddingMode == 5 && og) || (claddingMode == 6 && (og || entry)) || (claddingMode == 7 && ((eastFace && claddingPosition.z > 2.7 && claddingPosition.z < 4.9) || (!eastFace && claddingPosition.x > 4.2 && claddingPosition.x < 6.4)))));
+      bool timber = alwaysWood || (aboveGround && (claddingMode == 1 || (claddingMode == 9 && claddingPosition.y <= ${timberSplitElevation.toFixed(4)}) || (claddingMode == 2 && claddingPosition.y >= ${(elevations.OG - slabThickness('OG')).toFixed(4)}) || (claddingMode == 3 && eastFace && claddingPosition.y >= ${elevations.DG.toFixed(4)}) || (claddingMode == 4 && entry) || (claddingMode == 5 && og) || (claddingMode == 6 && (og || entry)) || (claddingMode == 7 && ((eastFace && claddingPosition.z > 2.7 && claddingPosition.z < 4.9) || (!eastFace && claddingPosition.x > 4.2 && claddingPosition.x < 6.4)))));
       if (!exterior && !alwaysWood) diffuseColor.rgb = vec3(1.0);
       if (timber && (exterior || alwaysWood)) {
         float horizontal = claddingPosition.x >= ${house.east.toFixed(4)} || claddingPosition.x <= 0.4 ? claddingPosition.z : claddingPosition.x;
