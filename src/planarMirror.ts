@@ -3,12 +3,12 @@ import * as THREE from 'three'
 // Planar mirrors after three's Reflector, with three changes for interiors:
 // the reflection is rendered only for the mirror's screen rectangle at native
 // resolution (MSAA), mirrors hidden behind walls or closed doors are skipped,
-// and desktop mirrors share a render target. Phones instead reuse small
-// per-mirror textures between staggered render passes.
+// and desktop mirrors share a render target. Phones use smaller targets,
+// but every visible live mirror is updated on every rendered frame.
 
 export type MirrorSet = { create: (geometry: THREE.BufferGeometry) => THREE.Mesh; setEnabled: (enabled: boolean) => void; dispose: () => void }
-type Options = { range?: number; maxSize?: number; samples?: number; tint?: THREE.ColorRepresentation; mobile?: boolean; enabled?: boolean; now?: () => number }
-export const mobileMirrorQuality = { range: 8, maxSize: 384, samples: 0, scale: .45, refreshMs: 84, passSpacingMs: 34 } as const
+type Options = { range?: number; maxSize?: number; samples?: number; tint?: THREE.ColorRepresentation; mobile?: boolean; enabled?: boolean }
+export const mobileMirrorQuality = { range: 8, maxSize: 384, samples: 0, scale: .45 } as const
 
 export const isMobileMirrorDevice = () => typeof window !== 'undefined' && (
   window.matchMedia?.('(pointer: coarse)').matches ||
@@ -63,7 +63,7 @@ const drawingBuffer = new THREE.Vector2(), raycaster = new THREE.Raycaster(), hi
 
 const shown = (object: THREE.Object3D | null) => { for (; object; object = object.parent) if (!object.visible) return false; return true }
 
-export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mobile, range = mobile ? mobileMirrorQuality.range : 12, maxSize = mobile ? mobileMirrorQuality.maxSize : 2048, samples = mobile ? mobileMirrorQuality.samples : 4, tint = '#f2f6f3', now = () => performance.now() }: Options = {}): MirrorSet {
+export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mobile, range = mobile ? mobileMirrorQuality.range : 12, maxSize = mobile ? mobileMirrorQuality.maxSize : 2048, samples = mobile ? mobileMirrorQuality.samples : 4, tint = '#f2f6f3' }: Options = {}): MirrorSet {
   const targets: THREE.WebGLRenderTarget[] = []
   const makeTarget = () => {
     const target = new THREE.WebGLRenderTarget(1, 1, { samples, type: THREE.HalfFloatType })
@@ -78,7 +78,6 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
     for (const target of targets.splice(0)) target.dispose()
     desktopTarget = undefined
   }
-  let nextMobilePass = 0
   const camera = new THREE.PerspectiveCamera(), materials: THREE.ShaderMaterial[] = []
   const occluders = new WeakMap<THREE.Object3D, THREE.Mesh[]>()
   const fit = (current: number, needed: number) => needed > current || needed < current * .5 ? Math.min(maxSize, Math.ceil(needed * 1.15 / 64) * 64) : current
@@ -101,13 +100,7 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
     })
     materials.push(material)
     const mesh = new THREE.Mesh<THREE.BufferGeometry, THREE.Material>(geometry, material), uniforms = material.uniforms
-    let mobileTarget: THREE.WebGLRenderTarget | undefined, cached = false, nextRefresh = 0
-    const useCache = () => {
-      if (cached && mobileTarget) {
-        uniforms.live.value = 1
-        uniforms.tDiffuse.value = mobileTarget.texture
-      }
-    }
+    let mobileTarget: THREE.WebGLRenderTarget | undefined
     geometry.computeBoundingBox()
     const { min, max } = geometry.boundingBox!
     const corners = [[min.x, min.y], [max.x, min.y], [max.x, max.y], [min.x, max.y]].map(([x, y]) => new THREE.Vector3(x, y, 0))
@@ -119,15 +112,9 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
       mirrorPosition.setFromMatrixPosition(mesh.matrixWorld); cameraPosition.setFromMatrixPosition(active.matrixWorld)
       normal.set(0, 0, 1).transformDirection(mesh.matrixWorld)
       view.subVectors(mirrorPosition, cameraPosition)
-      if (view.dot(normal) > 0 || view.lengthSq() > range * range) { cached = false; nextRefresh = 0; return }
-      const time = mobile ? now() : 0
-      if (mobile && (time < nextRefresh || time < nextMobilePass)) { useCache(); return }
+      if (view.dot(normal) > 0 || view.lengthSq() > range * range) return
       const list = blockers(scene)
-      if (!probes.some(probe => sightline(cameraPosition, point.copy(probe).applyMatrix4(mesh.matrixWorld), list))) {
-        cached = false
-        if (mobile) nextRefresh = time + mobileMirrorQuality.passSpacingMs
-        return
-      }
+      if (!probes.some(probe => sightline(cameraPosition, point.copy(probe).applyMatrix4(mesh.matrixWorld), list))) return
 
       view.reflect(normal).negate().add(mirrorPosition)
       rotation.extractRotation(active.matrixWorld)
@@ -188,11 +175,6 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
         renderer.xr.enabled = xr; renderer.shadowMap.autoUpdate = shadows
         mesh.visible = true; reflecting = false
       }
-      if (mobile) {
-        cached = true
-        nextRefresh = time + mobileMirrorQuality.refreshMs
-        nextMobilePass = time + mobileMirrorQuality.passSpacingMs
-      }
       uniforms.live.value = 1; uniforms.tDiffuse.value = target.texture
     }
     const setMeshMode = (live: boolean) => {
@@ -200,7 +182,6 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
       mesh.onBeforeRender = live ? reflect : THREE.Object3D.prototype.onBeforeRender
       if (!live) {
         mobileTarget = undefined
-        cached = false; nextRefresh = 0
         uniforms.live.value = 0; uniforms.tDiffuse.value = null
       }
     }
@@ -214,7 +195,7 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
       if (live === enabled) return
       enabled = live
       for (const setMeshMode of configure) setMeshMode(enabled)
-      if (!enabled) { nextMobilePass = 0; releaseTargets() }
+      if (!enabled) releaseTargets()
     },
     dispose() {
       releaseTargets()
