@@ -839,7 +839,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
               'e03-hall-fixed': 'Diele / Nord (E03)',
               'e04-kitchen': 'Küche / Ost (E04)',
               'e05-living-fixed': 'Wohnen / Ost (E05)',
-              'e06w-living-south': 'Wohnen / Südwest',
+              'e06w-living-south': 'Wohnen / Süd · Festfeld',
               'e06-terrace': 'Terrassenelement / Süd (E06)',
               'garden-fixed': 'Terrasse Festfeld / Süd (E06)',
               'o01-hwr': 'Technik-HWR / Nord (O01)',

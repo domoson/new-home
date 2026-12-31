@@ -10,8 +10,8 @@ import { familyBath } from './familyPlan'
 import { furnitureVolumes, housePlacement, makeFloor, roomArea, wallSolids, type Rect } from './model'
 import { buildScene } from './scene'
 import { emptyDesignLibrary, readSceneSettings, savedSnapshot, startupScene } from './sceneDesigns'
-import { windowEditError } from './windowEdits'
-import { windowPanels } from './windowLayout'
+import { windowDraft, windowEditError } from './windowEdits'
+import { frenchBalconyTop, windowMullionStarts, windowPanels } from './windowLayout'
 
 beforeAll(() => {
   if ('document' in globalThis) return
@@ -47,7 +47,7 @@ function overlap(a: Rect,b: Rect) {
          Math.min(a.z+a.depth,b.z+b.depth)-Math.max(a.z,b.z) > 1e-6
 }
 
-for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['band','quer']] as const) {
+for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer'],['band','quer']] as const) {
   const name = study+' / '+bathPlan
   const s = {...applyFamilyStudy(initialSettings,study),bathPlan}
   const floors = (['EG','OG','DG'] as const).map(id => makeFloor(id,'east',s.windows,true,s.bathPlan))
@@ -172,7 +172,7 @@ test('north-west twin roof lights preserve south light, 23 PV modules and an erg
   expect(chair.z).toBeGreaterThan(desk.z+desk.depth)
   expect(roofHeight(chair.z+chair.depth)).toBeGreaterThan(2)
   expect(roomDaylight('DG','east',s.windows,s.bathPlan).find(r=>r.id==='DG-child-north')!.glazing)
-    .toBeCloseTo(2*.94*1.4+1.12*1.72)
+    .toBeCloseTo(2*.94*1.4+.82*2.22)
   expect(openingLabels(f).filter(o=>o.id.includes('skylight'))).toHaveLength(3)
   const scene=buildScene('DG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
   try {
@@ -252,5 +252,64 @@ test('B cross-shower tiled seat and screen are the same in room area, actual pla
         expect(walker.position().x).toBeCloseTo(pos.x,1)
       }
     } finally {walker.dispose()}
+  } finally {scene.dispose()}
+},60000)
+
+test('revised A is a true uneven three-field study with a broader terrace and floor-height child windows', async () => {
+  const s = readSceneSettings(initialSettings)
+  const eg = makeFloor('EG','east',s.windows,true,s.bathPlan)
+  const og = makeFloor('OG','east',s.windows,true,s.bathPlan)
+  const dg = makeFloor('DG','east',s.windows,true,s.bathPlan)
+  const opening=(f:typeof og,id:string)=>f.walls.flatMap(w=>w.openings).find(o=>o.id===id)!
+  const south=eg.walls.find(w=>w.id==='south')!
+  const terrace=opening(eg,'e06-terrace'), fixed=opening(eg,'e06w-living-south')
+  expect(south.x + terrace.start).toBeCloseTo(2.335,6)
+  expect(terrace.start + terrace.width).toBeCloseTo(fixed.start,6)
+  expect(terrace.width + fixed.width).toBeCloseTo(4.30,6)
+  const door=windowPanels(terrace).find(p=>!p.fixed)!
+  expect(door.hinge).toBe('end')
+  expect(door.width).toBeGreaterThan(.95)
+  expect(windowPanels(fixed).every(p=>p.fixed)).toBe(true)
+  expect(windowMullionStarts(terrace)[0]+.04).toBeCloseTo(1.08)
+  const board=eg.furniture.find(f=>f.id==='tv-lowboard')!,tv=eg.furniture.find(f=>f.id==='tv')!, shelf=eg.furniture.find(f=>f.id==='tylko-living')!
+  expect(board.x).toBeCloseTo(.449,6)
+  expect(board.x+board.width+.10).toBeCloseTo(south.x+terrace.start,6)
+  expect(tv.x+tv.width/2).toBeCloseTo(board.x+board.width/2,6)
+  expect(overlap(board,shelf)).toBe(false)
+  const bedroom=opening(og,'o04-sleep-south'), ogSouth=og.walls.find(w=>w.id==='south')!
+  expect(ogSouth.x+bedroom.start+bedroom.width/2).toBeCloseTo(south.x+terrace.start,6)
+  expect(og.furniture.find(f=>f.id==='sleep-wardrobe')!.x-(ogSouth.x+bedroom.start+bedroom.width)).toBeGreaterThan(.20)
+  for(const id of ['o03-study-east','o05-study-south']) {
+    const o=opening(og,id), p=windowPanels(o), cuts=windowMullionStarts(o)
+    expect(o.width).toBeCloseTo(1.82)
+    expect(cuts.map(c=>c+.04)).toEqual([expect.closeTo(.46),expect.closeTo(1.36)])
+    expect(p.map(p=>p.fixed)).toEqual([true,false,true])
+    expect(p[1].width).toBeCloseTo(.82)
+    expect(windowDraft(o).windowLayout.split3).toEqual(o.windowLayout?.split3)
+  }
+  for(const [id,width] of [['d01-child1-east',.82],['d02-child2-east',1.12]] as const) {
+    const o=opening(dg,id)
+    expect(o.sill).toBe(0)
+    expect(o.height).toBeCloseTo(2.22)
+    expect(o.width).toBeCloseTo(width)
+    expect(frenchBalconyTop(o)).toBe(1.05)
+  }
+  const old=applyFamilyStudy(s,'paar-alt')
+  const oldEg=makeFloor('EG','east',old.windows,true,old.bathPlan)
+  expect(opening(oldEg,'e06-terrace').width+opening(oldEg,'e06w-living-south').width).toBeCloseTo(3.62)
+  expect(oldEg.furniture.find(f=>f.id==='tv-lowboard')!.x).toBeCloseTo(.762)
+  expect(readSceneSettings(old).familyStudy).toBe('paar-alt')
+  expect(readSceneSettings(s).windows!['OG-o05-study-south'].windowLayout.split3).toEqual([.46/1.82,1.36/1.82])
+  const markup=renderToStaticMarkup(createElement(FloorPlan,{floor:og,selected:'office',dimensions:true,showCanopy:false,furnished:true,zoom:1,onZoom:()=>{},onSelect:()=>{}}))
+  expect(markup.match(/data-window-mullion="o03-study-east"/g)).toHaveLength(2)
+  expect(markup.match(/data-window-mullion="o05-study-south"/g)).toHaveLength(2)
+  const scene=buildScene('EG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
+  try {
+    expect(scene.doors.find(d=>d.id==='EG-e06-terrace')!.size.x).toBeGreaterThan(.95)
+    for(const id of ['o03-study-east','o05-study-south']) {
+      expect(scene.group.getObjectByName('OG-'+id+'-mullion')).toBeDefined()
+      expect(scene.group.getObjectByName('OG-'+id+'-mullion-2')).toBeDefined()
+      expect(scene.doors.some(d=>d.id==='OG-'+id+'-secondary')).toBe(true)
+    }
   } finally {scene.dispose()}
 },60000)

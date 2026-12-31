@@ -15,6 +15,10 @@ export const windowMullionStart = (opening: Opening) => (opening.windowLayout?.s
 export function windowMullionStarts(opening: Opening): number[] {
   const columns = opening.windowLayout?.columns ?? 1
   if (columns === 3) {
+    // Shares denote the two mullion centre lines relative to the rough opening.
+    // Old saved 3-panel designs keep the original equal clear-pane widths.
+    const cuts = opening.windowLayout?.split3
+    if (cuts) return cuts.map(share => opening.width * share - windowJoint / 2)
     const clear = opening.width - 2*windowFrame - 2*windowJoint
     const width = clear / 3
     return [windowFrame+width, windowFrame+2*width+windowJoint]
@@ -31,9 +35,11 @@ export function windowPanels(opening: Opening) {
   const upper = Array.from({ length: columns }, (_, column) => {
     const field = opening.windowLayout?.fields?.[column]
     if (columns === 3) {
-      const start = windowFrame + column * (equalWidth + windowJoint)
+      const cuts = windowMullionStarts(opening)
+      const start = column === 0 ? windowFrame : cuts[column - 1] + windowJoint
+      const end = column === columns - 1 ? opening.width - windowFrame : cuts[column]
       const bottom = lowerFixed ? lowerFixed + windowJoint / 2 : windowFrame
-      return [{ column, start, bottom, width: equalWidth, height: opening.height - windowFrame - bottom, fixed: field?.fixed ?? true, hinge: field?.hinge ?? 'start' as const }]
+      return [{ column, start, bottom, width: end - start, height: opening.height - windowFrame - bottom, fixed: field?.fixed ?? true, hinge: field?.hinge ?? 'start' as const }]
     }
     if (field) {
       const start = column === 0 ? windowFrame : windowMullionStart(opening) + windowJoint

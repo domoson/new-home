@@ -94,6 +94,20 @@ export function furnishFamilyFloor(floor: Floor, plan: BathPlan) {
   return floor
 }
 
+// Move the television and its board as a pair when a family terrace opening
+// reduces the usable south-wall segment, not based on a preset label. Older
+// user-saved widths retain the original furniture position.
+export function fitFamilyTerraceFurniture(floor: Floor) {
+  const south = floor.walls.find(w => w.id === 'south')!
+  const starts = south.openings.filter(o => ['e06-terrace','e06w-living-south'].includes(o.id)).map(o => south.x + o.start)
+  const board = floor.furniture.find(f => f.id === 'tv-lowboard')
+  const tv = floor.furniture.find(f => f.id === 'tv')
+  if (!board || !tv || !starts.length) return
+  const newX = Math.max(.398, Math.min(board.x, Math.min(...starts) - .10 - board.width))
+  tv.x += newX - board.x
+  board.x = newX
+}
+
 // Describe the actual editable openings, including saved overrides.
 export function describeFamilyRooms(floor: Floor, modern: boolean) {
   const byId = (id:string) => floor.walls.flatMap(w=>w.openings).find(o=>o.id===id)!

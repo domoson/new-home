@@ -11,6 +11,7 @@ export function windowDraft(opening: Opening): WindowEdit {
     start: opening.start, width: opening.width, height: opening.height, sill: opening.sill,
     windowLayout: {
       columns, split: columns === 2 ? (windowMullionStart(opening) + windowJoint / 2) / opening.width : .5,
+      ...(columns === 3 && opening.windowLayout?.split3 ? { split3: [...opening.windowLayout.split3] as [number,number] } : {}),
       lowerFixed: opening.windowLayout?.lowerFixed ?? 0,
       frenchBalcony: opening.windowLayout?.frenchBalcony ?? 0,
       fields: Array.from({ length: columns }, (_, column) => {
@@ -48,6 +49,8 @@ export function windowEditError(floor: Floor, wall: Wall, opening: Opening): str
   if (!Number.isFinite(lower) || lower < 0 || lower > 0 && (lower < .2 || lower > opening.height - .25)) return 'Das Unterlicht benötigt mindestens 20 cm, das obere Feld mindestens 25 cm.'
   const balcony = opening.windowLayout?.frenchBalcony ?? 0
   if (!Number.isFinite(balcony) || balcony < 0 || balcony > 0 && (balcony < opening.sill + .3 || balcony > opening.sill + opening.height + 1e-6)) return 'Die Glasbrüstung muss mindestens 30 cm über der Brüstung und höchstens auf Höhe der Fensteroberkante enden.'
+  const cuts = opening.windowLayout?.split3
+  if (cuts && (opening.windowLayout?.columns !== 3 || cuts.length !== 2 || !cuts.every(Number.isFinite) || cuts[0] <= 0 || cuts[0] >= cuts[1] || cuts[1] >= 1)) return 'Die Teilungsachsen müssen innerhalb des Fensters liegen.'
   if (windowPanels(opening).some(panel => !Number.isFinite(panel.width) || panel.width < .18 || panel.height < .15)) return 'Die Aufteilung erzeugt ein zu schmales oder zu niedriges Feld.'
   const along = wall.axis === 'x' ? wall.x : wall.z
   const partition = floor.walls.find(other => !['east', 'west', 'north', 'south'].includes(other.id) && other.axis !== wall.axis && (other.height ?? floor.height) > opening.sill && (

@@ -54,9 +54,15 @@ function readWindows(value: unknown, side: 'east' | 'west', bathPlan?: SceneSett
     if (!/^(EG|OG|DG)-[a-z0-9-]+$/.test(key)) throw new Error('Unbekannte Fenster-ID.')
     const edit = record(value), layout = record(edit.windowLayout), columns = number(layout.columns, 1, 3)
     if (!Number.isInteger(columns) || !Array.isArray(layout.fields) || layout.fields.length !== columns) throw new Error('Ungültige Fensteraufteilung.')
+    const split3 = layout.split3 === undefined ? undefined : (() => {
+      if (columns !== 3 || !Array.isArray(layout.split3) || layout.split3.length !== 2) throw new Error('Ungültige Dreiteilung.')
+      const cuts: [number,number] = [number(layout.split3[0], .05, .95), number(layout.split3[1], .05, .95)]
+      if (cuts[0] >= cuts[1]) throw new Error('Ungültige Dreiteilung.')
+      return cuts
+    })()
     const result: WindowEdit = {
       start: number(edit.start, 0, 20), width: number(edit.width, .3, 10), height: number(edit.height, .3, 4), sill: number(edit.sill, 0, 4),
-      windowLayout: { columns: columns as 1 | 2 | 3, split: number(layout.split ?? .5, .05, .95), lowerFixed: number(layout.lowerFixed ?? 0, 0, 4), frenchBalcony: number(layout.frenchBalcony ?? 0, 0, 4), fields: layout.fields.map(value => { const field = record(value); return { fixed: boolean(field.fixed), hinge: choice(field.hinge, ['start', 'end']) } }) },
+      windowLayout: { columns: columns as 1 | 2 | 3, split: number(layout.split ?? .5, .05, .95), ...(split3 ? { split3 } : {}), lowerFixed: number(layout.lowerFixed ?? 0, 0, 4), frenchBalcony: number(layout.frenchBalcony ?? 0, 0, 4), fields: layout.fields.map(value => { const field = record(value); return { fixed: boolean(field.fixed), hinge: choice(field.hinge, ['start', 'end']) } }) },
     }
     return [key, result]
   }))
@@ -103,7 +109,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
   if (Object.keys(lights).length > 500) throw new Error('Zu viele Lichtkreise.')
   return {
     ...readHouse(settings),
-    ...(settings.familyStudy === undefined ? {} : { familyStudy: choice(settings.familyStudy, ['paar','band','daenisch']) }),
+    ...(settings.familyStudy === undefined ? {} : { familyStudy: choice(settings.familyStudy, ['paar','paar-alt','band','daenisch']) }),
     ...(settings.bathPlan === undefined ? {} : { bathPlan: choice(settings.bathPlan, ['ost','quer']) }),
     entryRecess: settings.entryRecess === undefined ? undefined : boolean(settings.entryRecess), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
     showSolar: settings.showSolar === undefined ? initialSettings.showSolar : boolean(settings.showSolar),

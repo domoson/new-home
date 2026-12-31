@@ -1,4 +1,4 @@
-import { describeFamilyRooms, furnishFamilyFloor } from './familyPlan'
+import { describeFamilyRooms, furnishFamilyFloor, fitFamilyTerraceFurniture } from './familyPlan'
 import type { BathPlan } from './familyWindows'
 import { architectFloor, architectSkylights } from './architectFloor'
 import { architectStudy, longOpening } from './architectStair'
@@ -20,7 +20,7 @@ export type Room = { id: string; name: string; parts: Rect[]; color: string; not
 export type WindowField = { fixed: boolean; hinge: 'start' | 'end' }
 export type WindowEdit = Pick<Opening, 'start' | 'width' | 'height' | 'sill'> & { windowLayout: NonNullable<Opening['windowLayout']> }
 export type WindowEdits = Record<string, WindowEdit>
-export type Opening = { start: number; width: number; sill: number; height: number; kind: 'door' | 'window' | 'passage'; id: string; hinge?: 'end'; swing?: 'reverse'; frame?: number; glazed?: boolean; infill?: 'aluminium'; cornerGlazing?: boolean; windowLayout?: { columns: 1 | 2 | 3; fixed?: boolean; lowerFixed?: number; frenchBalcony?: number; ventilationWidth?: number; ventilationSide?: 'start' | 'end'; fields?: WindowField[]; split?: number } }
+export type Opening = { start: number; width: number; sill: number; height: number; kind: 'door' | 'window' | 'passage'; id: string; hinge?: 'end'; swing?: 'reverse'; frame?: number; glazed?: boolean; infill?: 'aluminium'; cornerGlazing?: boolean; windowLayout?: { columns: 1 | 2 | 3; fixed?: boolean; lowerFixed?: number; frenchBalcony?: number; ventilationWidth?: number; ventilationSide?: 'start' | 'end'; fields?: WindowField[]; split?: number; split3?: [number, number] } }
 export type Wall = Rect & { id: string; axis: 'x' | 'z'; openings: Opening[]; height?: number; recesses?: (Rect & { bottom: number; height: number })[] }
 export type Furniture = Rect & { id: string; kind: 'bed' | 'sofa' | 'chaise' | 'bookcase' | 'table' | 'chair' | 'bench' | 'cabinet' | 'coat-rack' | 'mirror' | 'counter' | 'sink' | 'wc' | 'shower' | 'bath' | 'desk' | 'tv' | 'plant' | 'machine' | 'hob' | 'espresso'; height: number; bottom?: number; angle?: number; color?: string; shape?: 'round' | 'oval'; openArm?: 'left' | 'right' | 'both'; sofaLayout?: { seats: number; armWidth: number }; concealedFittings?: boolean; showerLayout?: 'cross-seat'; seatHeight?: number; legHeight?: number; front?: 'north' | 'south' | 'east' | 'west'; frontBottom?: number; niche?: { bottom: number; height: number }; tvModel?: 'samsung-frame-55-2025'; cabinetModel?: 'tesoro-6-oak'; baseInset?: { west: number; south: number } }
 export type DrempelSide = 'north' | 'south'
@@ -208,6 +208,7 @@ export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', wind
   const family = houseSide === 'east' && !doubleStudy && id !== 'KG' && bathPlan
   if (family) furnishFamilyFloor(floor, family)
   applyWindowEdits(floor, windows)
+  if (family && id === 'EG') fitFamilyTerraceFurniture(floor)
   if (houseSide === 'east' && !doubleStudy && id !== 'KG') describeFamilyRooms(floor, Boolean(family))
   return entryRecess && houseSide === 'east' ? withEntryRecess(floor) : floor
 }
