@@ -13,6 +13,7 @@ import { useState } from 'react'
 import type { PointerEvent } from 'react'
 import { Ruler, Trash2, X } from 'lucide-react'
 import type { Floor, Furniture, Wall } from './model'
+import { entryShoeScraper, entryStorageBench } from './entryRecess'
 import { atticLivingArea, basement, basementEnvelope, construction, entryCanopy, house, houseEnvelope, format, heightLine, lightWellBars, lightWells, roofWindows, roomArea, stairFor, stairInnerWall, stairOpeningPartsFor, stairSolids, storeyRise } from './model'
 import { stairWalkingLine } from './winderStair'
 import { contains, distance, metres, planObjects, snapPoint } from './measure'
@@ -104,6 +105,7 @@ function Furnishing({ item }: { item: Furniture }) {
     <rect x={x} y={z} width={width} height={depth} rx=".012" fill={item.id === 'guest-linen-cabinet' ? '#e5d4b8' : '#c6d9d8'} stroke="#667b74" strokeWidth=".012" strokeDasharray=".035 .025" />
   </g>
   if (kind === 'mirror') return <g data-furniture={item.id}><title>Ganzkörperspiegel</title><rect x={x} y={z} width={width} height={depth} rx=".008" fill="#c6d9d8" stroke="#766452" strokeWidth=".012" /></g>
+  if (item.id === entryStorageBench.id) return <g data-furniture={item.id} transform={`translate(${x} ${z})`}><title>Lärchen-Truhensitzbank · 60 × 38 × 45 cm · wettergeschützter Stauraum</title><rect width={width} height={depth} rx=".008" fill="#b39d7f" stroke="#786a57" strokeWidth=".015" />{Array.from({ length: 5 }, (_, i) => <path key={i} d={`M${(i+1)*width/6} .015 V${depth-.015}`} stroke="#887a65" strokeWidth=".009"/>)}<path d={`M.04 .035 H${width-.04}`} stroke="#6f6354" strokeWidth=".012"/></g>
   if (item.id === 'entry-shoe-bench') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".015"><rect width={width} height={depth} fill="#d3bb94" /><rect x=".016" y=".012" width={width - .032} height={depth - .052} rx=".035" fill="#cec4b4" /></g>
   if (item.id === 'entry-hook-panel') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#68766e" strokeWidth=".015"><rect y={depth - .03} width={width} height=".03" fill="#d3bb94" />{Array.from({ length: 5 }, (_, i) => <path key={i} d={`M${(i + .5) * width / 5} ${depth - .03} V.01 h.018`} fill="none" />)}</g>
   if (item.id === 'entry-overhead') return <g data-furniture={item.id} transform={`translate(${x} ${z})`} fill="none" stroke="#777d73" strokeWidth=".012" strokeDasharray=".05 .035"><rect width={width} height={depth} /></g>
@@ -261,8 +263,9 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {floor.entryRecess && <g data-entry-recess="true" pointerEvents="none">
       <rect x={floor.entryRecess.x} y={floor.entryRecess.z} width={floor.entryRecess.width} height={floor.entryRecess.depth} fill="#d8d1c4" stroke="#958571" strokeWidth=".018" strokeDasharray=".07 .04" />
       {Array.from({ length: 5 }, (_, i) => <line key={i} x1={floor.entryRecess!.x} y1={floor.entryRecess!.z + (i + 1) * floor.entryRecess!.depth / 6} x2={floor.entryRecess!.x + floor.entryRecess!.width} y2={floor.entryRecess!.z + (i + 1) * floor.entryRecess!.depth / 6} stroke="#b6a896" strokeWidth=".012" />)}
-      <text x={floor.entryRecess.x + floor.entryRecess.width / 2} y={floor.entryRecess.z + floor.entryRecess.depth / 2} transform={`rotate(-90 ${floor.entryRecess.x + floor.entryRecess.width / 2} ${floor.entryRecess.z + floor.entryRecess.depth / 2})`} fontSize=".12" fontWeight="600" textAnchor="middle" fill="#655441">Rücksprung 70 cm</text>
-      <title>Überdachte Außennische unter dem OG. Kein Vordach; Diele ca. 1,25 m² kleiner.</title>
+      <text x={floor.entryRecess.x + floor.entryRecess.width / 2} y={floor.entryRecess.z - .09} fontSize=".12" fontWeight="600" textAnchor="middle" fill="#655441">65 cm</text>
+      <rect data-entry-scraper="true" x={entryShoeScraper.x} y={entryShoeScraper.z} width={entryShoeScraper.width} height={entryShoeScraper.depth} fill="#777d78" stroke="#555a55" strokeWidth=".012" />
+      <title>65 cm tief, 2,20 m breit, Nordecke offen; Diele ca. 7,9 m², Truhensitzbank an Südlaibung.</title>
     </g>}
     {floor.id === 'DG' && floor.walls.filter(wall => wall.id.startsWith('knee-')).map(wall => { const start = wall.id === 'knee-north' ? house.north : wall.z + wall.depth; const end = wall.id === 'knee-north' ? wall.z : house.south; return <rect key={wall.id} data-closed-eaves="true" x={wall.x} y={start} width={wall.width} height={end - start} fill="url(#closed-eaves)" pointerEvents="none" /> })}
     {floor.rooms.map(room => <g key={room.id} onClick={() => onSelect(room.id)} style={{ cursor: 'pointer' }}>{room.parts.map((part, index) => part.footprint ? <polygon key={index} points={part.footprint.map(point => point.join(',')).join(' ')} fill={room.color} opacity={selected === room.id ? 1 : .65} /> : <rect key={index} x={part.x} y={part.z} width={part.width} height={part.depth} fill={room.color} opacity={selected === room.id ? 1 : .65} />)}</g>)}

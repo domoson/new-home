@@ -12,6 +12,7 @@ import { buildTylkoShelf, tylkoId } from './tylkoShelf'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { createMirrorSet } from './planarMirror'
+import { entryShoeScraper, entryStorageBench } from './entryRecess'
 import { atticCeiling, atticCeilingPanels, atticRidgeHeight, atticWallProfile, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindows, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids, westCeilingHeight } from './model'
 import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStart, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
@@ -251,6 +252,18 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           scarf.castShadow = true; scarf.receiveShadow = true; scarf.userData.furniture = item.id; group.add(scarf)
         }
       }
+    } else if (item.id === entryStorageBench.id) {
+      // Weathered larch, ventilated underside, vertical boards and flush
+      // hinged lid. One collider for the full storage chest, decorative details only.
+      const wood = cladding.materials[0] as THREE.Material
+      box(x + .018, z + .018, width - .036, depth - .036, .034, height - .070, wood)
+      const count = 6, board = width / count
+      for (let i=0; i<count; i++) box(x + i*board+.002, z, board-.004, .018, .038, height-.074, cladding.materials[(i*7)%12])
+      box(x, z + .018, .018, depth-.036, .038, height-.074, wood)
+      box(x+width-.018, z+.018, .018, depth-.036, .038, height-.074, wood)
+      box(x+.025, z+.02, width-.05, depth-.04, 0, .034, dark)
+      surface(height-.027, .027, cladding.materials[1], true).name = 'entry-recess-bench-lift-lid'
+      box(x+width/2-.055, z+.003, .11, .012, height-.064, .010, dark, true).name = 'entry-recess-bench-recessed-pull'
     } else if (item.id === 'entry-shoe-bench') {
       const cap = .063, frontZ = z
       box(x, z + .018, width, depth - .018, 0, height - cap, hallLacquer)
@@ -684,7 +697,15 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       // Outdoor threshold occupies the same structural base, but is no
       // longer counted as the heated hall. The OG slab stays continuous.
       addBox(recess, base + .002, .018, stone, true).name = 'entry-recess-paving'
-      if (!cut) addBox(recess, base + floor.height - .02, .02, recessFacade, false).name = 'entry-recess-soffit'
+      // Thin entry mat embedded in the landing, directly in front of the door.
+      addBox(entryShoeScraper, base + .020, .003, dark, false).name = 'entry-recess-scraper'
+      for (let i=0; i<20; i++) addBox(rect(entryShoeScraper.x, entryShoeScraper.z + .015+i*.05, entryShoeScraper.width, .007), base + .023, .002, steel, false).name = 'entry-recess-scraper-bar'
+      if (!cut) {
+        addBox(recess, base + floor.height - .025, .025, recessFacade, false).name = 'entry-recess-soffit'
+        // A modest downward-facing fitting, not a post or extra canopy.
+        addBox(rect(recess.x + .26, recess.z + recess.depth - .075, .09, .07), base + 1.91, .095, dark, false, true).name = 'entry-recess-wall-light'
+        addBox(rect(recess.x + .27, recess.z + recess.depth - .063, .07, .047), base + 1.907, .004, ceramic, false).name = 'entry-recess-wall-light-diffuser'
+      }
     }
     for (const wall of floor.walls) {
       const exteriorFace = { east: 0, west: 1, south: 4, north: 5, 'entry-recess-back': 0, 'entry-recess-north': 4, 'entry-recess-south': 5 }[wall.id]
@@ -832,7 +853,16 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           const sliding = opening.id === 'terrace'
           const glazed = opening.glazed || sliding || opening.id.startsWith('garden-door')
           let mesh: THREE.Mesh
-          if (!glazed && opening.id === 'entrance') {
+          if (!glazed && opening.id === 'entrance' && wall.id === 'entry-recess-back') {
+            const solidDoorThickness = .068
+            // Leaf local +Z faces outside with the south hinge; update interior finish independently.
+            mesh = addBox(rect(0, -solidDoorThickness / 2, leafWidth, solidDoorThickness), leafBottom, leafHeight, [entryDoorMaterial, entryDoorMaterial, entryDoorMaterial, entryDoorMaterial, entryDoorMaterial, doorMaterial], false, false, pivot)
+            mesh.name = `${id}-${opening.id}-leaf`; mesh.userData.mirrorOccluder = true
+            addBox(rect(leafWidth-.14, .049, .026, .026), .35, Math.min(1.4, leafHeight-.45), steel, false, false, pivot).name = 'entry-recess-door-pull'
+            for (const barY of [.45, Math.min(1.65, leafHeight-.2)]) addBox(rect(leafWidth-.14, .033, .022, .022), barY, .022, steel, false, false, pivot)
+            addBox(rect(leafWidth-.16, -.051, .12, .016), 1.02, .025, steel, false, false, pivot)
+            addBox(rect(east-.09, south, .18, opening.width), base, .014, frameMaterial, false)
+          } else if (!glazed && opening.id === 'entrance') {
             // E3 Haustür E01: dunkler Türflügel mit schmalem hochrechteckigem Glas links der Mitte (von außen) und langem dunklem Stoßgriff rechts
             const doorThick = .068
             const glassU0 = .3, glassU1 = .57, glassY0 = .27, glassY1 = Math.min(1.83, leafHeight - .12)
@@ -1061,7 +1091,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     addBox(rect(envelope.x + envelope.width, .29, .607, 1.599), construction.terrain, .155, stone).name = 'entry-step-lower'
     addBox(rect(envelope.x + envelope.width, .29, .32, 1.599), construction.terrain + .155, -.155 - construction.terrain, stone).name = 'entry-step'
     }
-    if (includeSite && !doubleStudy && !architectStudy) {
+    if (includeSite && !doubleStudy && !architectStudy && !recess) {
       addBox(rect(envelope.x + envelope.width + .04, 1.93, .54, .44), construction.terrain + .015, .32, stone, false).name = 'entry-planter'
       const bush = new THREE.Mesh(new THREE.SphereGeometry(.23, 12, 10), sage)
       bush.scale.set(1.1, .75, .95)

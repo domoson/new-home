@@ -2,7 +2,7 @@ import {doubleCarport,doubleBikes} from './doubleStudy'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { MapPinned, Ruler, Sprout, Trash2 } from 'lucide-react'
-import { boundaryDistance, boundaryZ, partnerEnvelope, siteBasementEnvelope, siteBoundary, siteDivision, siteHouseEnvelope, siteParcels } from './context'
+import { boundaryDistance, boundaryZ, partnerEnvelope, siteBasementEnvelope, siteBoundary, siteHouseRect, siteDivision, siteHouseEnvelope, siteParcels } from './context'
 import { sitePlanSetbacks } from './setbacks'
 import { GardenAreaLayer, GardenAreaPanel } from './GardenAreaView'
 import type { GardenDisplay } from './GardenAreaView'
@@ -14,6 +14,8 @@ import { neighborItems, siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { neighborhoodParcels, neighborhoodRoads } from './neighborhoodLayout'
 import { siteEntrySteps, siteLightWells, splashStripParts } from './splashStrip'
+import { entryRecessStudy, entryStorageBench } from './entryRecess'
+import { house } from './model'
 
 type Point = [number, number]
 
@@ -43,7 +45,7 @@ function Dimension({ start, end, offset = 0, label, labelSize = .34 }: { start: 
   </g>
 }
 
-export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom }: { dimensions: boolean; zoom: number; selected: string; onSelect: (item: SiteItem) => void; onZoom: (zoom: number) => void }) {
+export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom, entryRecess = false }: { dimensions: boolean; zoom: number; selected: string; onSelect: (item: SiteItem) => void; onZoom: (zoom: number) => void; entryRecess?: boolean }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [setbackLabelSize, setSetbackLabelSize] = useState(.34)
   const [pan, setPan] = useState({ x: 0, z: 0 })
@@ -122,6 +124,15 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom 
         {dimensions && item.id==='path-double-east' && <Dimension start={item.points[0]} end={item.points[1]} />}
         {dimensions && item.id.startsWith('path') && item.id!=='path-double-east' && <Dimension start={[(item.points[0][0] + item.points[3][0]) / 2, (item.points[0][1] + item.points[3][1]) / 2]} end={[(item.points[1][0] + item.points[2][0]) / 2, (item.points[1][1] + item.points[2][1]) / 2]} label="0,90 m" />}
       </g>)}
+      {entryRecess && (() => {
+        const niche = siteHouseRect({ x: house.width - entryRecessStudy.depth, z: entryRecessStudy.north, width: entryRecessStudy.depth, depth: entryRecessStudy.south - entryRecessStudy.north })
+        const bench = siteHouseRect(entryStorageBench)
+        return <g data-site-entry-recess="true" pointerEvents="none">
+          <title>Überdachte Außennische im EG · OG bleibt vollständig erhalten; kein zusätzlicher GRZ-Abzug</title>
+          <rect x={niche.x} y={niche.z} width={niche.width} height={niche.depth} fill="#d8d1c4" stroke="#958571" strokeWidth=".025" strokeDasharray=".09 .04"/>
+          <rect x={bench.x} y={bench.z} width={bench.width} height={bench.depth} fill="#b39d7f" stroke="#786a57" strokeWidth=".022"/>
+        </g>
+      })()}
       {doubleCarport && doubleHousePlates.map((plate,i)=><polygon key={i} data-house-path-plate="true" points={plate.map(p=>p.join(',')).join(' ')} fill="#d2d1c5" stroke="#969c8d" strokeWidth=".018" pointerEvents="none"/>)}
       {siteParking.map(({ side, carport, covered, bins, gardenEdge, point, streetZ, open }) => <g key={side}>
         {(side === 'west' ? [covered, open] : []).flatMap((rectangle, index) => [rectangle.width / 2 - .95, rectangle.width / 2 + .5].map(offset => <polygon key={`${index}-${offset}`} points={[[rectangle.x + offset, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, streetZ(rectangle.x + offset + .45)], [rectangle.x + offset, streetZ(rectangle.x + offset)]].map(([x, z]) => point(x, z).join(',')).join(' ')} fill="#d8dfcd" stroke="#b1bba6" strokeWidth=".02" pointerEvents="none" />))}

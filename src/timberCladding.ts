@@ -165,7 +165,9 @@ export function timberPieces(floors: FloorId[], composition: FacadeComposition, 
       if (coverage && coverage.length === 0) continue
       const cover = (polygon: Point[]) => coverage ? coverage.map(bounds => clip(clip(clip(clip(polygon, point => point[0] - bounds.left), point => bounds.right - point[0]), point => point[1] - bounds.bottom), point => bounds.top - point[1])).filter(part => part.length >= 3 && Math.abs(THREE.ShapeUtils.area(part.map(point => new THREE.Vector2(...point)))) > 1e-8) : [polygon]
       const holes = wall.openings.map(opening => ({ left: along + opening.start - .012, right: along + opening.start + opening.width + .012, bottom: base + opening.sill - .012, top: base + opening.sill + opening.height + .012 }))
-      const nicheHole = id === 'EG' && face === 'east' && side === 'east' && recess ? { left: recess.z, right: recess.z + recess.depth, bottom: 0, top: extent.top } : undefined
+      const nicheHole = id === 'EG' && side === 'east' && recess && face !== 'south'
+        ? { left: face === 'east' ? recess.z - .05 : recess.x - .02, right: face === 'east' ? recess.z + recess.depth : recess.x + recess.width + front + .05, bottom: 0, top: extent.top }
+        : undefined
       const roofClip = (polygon: Point[]) => id !== 'DG' ? polygon : face === 'east'
         ? clip(clip(polygon, point => base + house.knee + roofFacadeRise + (point[0] - house.north) * Math.tan(house.pitch * Math.PI / 180) - point[1]), point => base + house.knee + roofFacadeRise + (house.south - point[0]) * Math.tan(house.pitch * Math.PI / 180) - point[1])
         : clip(polygon, point => base + roofHeight(plane) + roofFacadeRise - .1 * Math.tan(house.pitch * Math.PI / 180) - point[1])
