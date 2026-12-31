@@ -59,3 +59,19 @@
 .site-aerial-controls { border-top: 1px solid #dfe6dc; border-bottom: 1px solid #dfe6dc; margin: 4px 0 7px; padding: 3px 0 6px; }
 .site-aerial-controls small { margin-top: 2px; font-size: 10px; }
 .site-aerial-source { color: #245c41; font-size: 11px; }
+
+@media(max-width:700px){
+  .app[data-view-mode]:not([data-view-mode=plan]) .site-compare-launch{
+    top:8px;left:auto;right:58px;width:44px;height:44px;
+    justify-content:center;padding:0;border-radius:9px;background:#fffef9eb
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .site-compare-launch span{display:none}
+  .app[data-view-mode]:not([data-view-mode=plan]) .site-compare-controls{
+    top:8px;left:8px;max-height:calc(100% - 74px);overflow-y:auto;overscroll-behavior:contain
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) :is(.site-compare-tabs,.site-compare-views) button{
+    min-height:44px
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .site-compare-tabs button:last-child{flex-basis:44px}
+  .app[data-view-mode]:not([data-view-mode=plan]) .site-inventory header button{min-width:44px;min-height:44px}
+}

@@ -20,9 +20,9 @@ export default function SiteComparisonPanel({ value, west, aerialStatus, onChang
   const margin = value?.margin ?? 0
   const enabled = !!value, westParking = !!value?.westParking
   const plants = useMemo(() => enabled ? assessPlants(west,margin,westParking) : [], [west,margin,enabled,westParking])
-  if (!value) return <button className="site-compare-launch" onClick={() => {
+  if (!value) return <button className="site-compare-launch" aria-label="Bestand vergleichen" title="Bestand vergleichen" onClick={() => {
     setInventory(false); onChange(initialComparison); onView('garden')
-  }}><Trees size={17} />Bestand vergleichen</button>
+  }}><Trees size={17} /><span>Bestand vergleichen</span></button>
   const update = (patch: Partial<SiteComparison>) => onChange({ ...value, ...patch })
   const field = value.mode === 'field'
   const selected = plants.find(p => p.plant.id === value.selected)

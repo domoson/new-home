@@ -34,6 +34,7 @@ import { timberAreaExtent, timberPresetAreas } from './timberCladding'
 import type { TimberArea, WindowTimber, WoodSurface } from './timberCladding'
 import './scene-controls.css'
 import SiteComparisonPanel from './SiteComparisonPanel'
+import { ExteriorViewPresets, LivingViewPresets } from './ViewPresets'
 import type { ComparisonView } from './SiteComparisonPanel'
 import type { SiteComparison } from './siteComparison'
 import { createSiteComparison } from './siteComparisonScene'
@@ -942,13 +943,12 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         setFacadeTarget(null)
         setComparison(next)
       }} onView={view => compareCommands.current?.view(view)} />}
-    {photo.enabled && !loading && !error && <button className="photo-status" title="Fotomodus beenden" onClick={() => setPhoto({ ...photo, enabled: false })}>Foto · {photoStatus} <X size={13} /></button>}
+    {photo.enabled && !loading && !error && <button className="photo-status" aria-label={`Foto · ${photoStatus} · Fotomodus beenden`} title="Fotomodus beenden" onClick={() => setPhoto({ ...photo, enabled: false })}>Foto · {photoStatus} <X size={13} /></button>}
     {!comparison && mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); const menu = container.current?.parentElement?.querySelector<HTMLDetailsElement>('.scene-settings'); if (menu) menu.open = false }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
     {architectStudy && mode === 'walk' && currentFloor === 'EG' && !loading && !error && !photo.enabled &&
-      <div className="e3-view-presets" style={{left:12}} role="group" aria-label="Blick im Erdgeschoss">
-        {(Object.keys(livingViews) as LivingView[]).map(name => <button key={name} onClick={() => commands.current?.livingView(name)}>{name}</button>)}
-      </div>}
-    {!comparison && mode === 'orbit' && roof && !loading && !error && <div className="e3-view-presets" role="group" aria-label="E3 Perspektiven"><button onClick={() => commands.current?.presetView('se')} title="Südost-Perspektive (Garten & Terrasse)">Südost</button><button onClick={() => commands.current?.presetView('ne')} title="Nordost-Perspektive (Eingang & Wärmepumpe)">Nordost</button><button onClick={() => commands.current?.presetView('east')} title="Ostansicht (Giebel)">Ostansicht</button><button onClick={() => commands.current?.presetView('site')} title="Grundstück & Nachbarschaft">Gesamt</button></div>}
+      <LivingViewPresets views={Object.keys(livingViews) as LivingView[]} onView={name=>commands.current?.livingView(name)}/>}
+    {!comparison && mode === 'orbit' && roof && !loading && !error &&
+      <ExteriorViewPresets onView={view=>commands.current?.presetView(view)}/>}
     {!comparison && !loading && !error && <details className="scene-settings" onToggle={event => { if (!event.currentTarget.open) setFacadeTarget(previous => previous?.overlay ? previous : null) }}><summary title="Sonne, Materialien und Öffnungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary><div className="settings-body">
       <div className="photo-panel">
         <label className="check-setting"><input type="checkbox" checked={photo.enabled} onChange={event => { setPhotoError(''); setPhoto({ ...photo, enabled: event.target.checked }) }} />Fotomodus · automatisch</label>

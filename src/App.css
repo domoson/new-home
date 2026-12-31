@@ -23,3 +23,86 @@
 .family-study label { display: grid; gap: 3px; font-weight: 600; }
 .family-study select { width: 100%; min-width: 0; border: 1px solid #bdccc3; padding: 7px; border-radius: 6px; background: #f8faf6; color: #263d33; font: inherit; }
 .family-study small { font-size: 11px; line-height: 1.35; }
+
+/* Mobile 3D is a view-first canvas. Keep controls in a dedicated bottom rail
+   rather than placing them over the house; the 2D and desktop layouts stay unchanged. */
+.mobile-scene-rooms{display:none}
+@media (max-width:700px){
+  .app[data-view-mode]:not([data-view-mode=plan]){
+    --scene-rail-height:54px;
+    --scene-button-size:44px;
+    --scene-edge:8px;
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .mobile-design-select{
+    min-height:44px;min-width:76px;max-width:106px;font-size:11px
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .header>.icon-button{
+    width:44px!important;height:44px!important
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .toolbar{
+    min-height:48px;height:auto;padding:2px 6px;gap:4px;
+    justify-content:space-between;flex-wrap:wrap
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .floor-tabs{gap:0}
+  .app[data-view-mode]:not([data-view-mode=plan]) .floor-tabs button,
+  .app[data-view-mode]:not([data-view-mode=plan]) .mode-tabs button{
+    width:var(--scene-button-size);height:var(--scene-button-size);
+    padding:0;display:grid;place-items:center;place-content:center;
+    font-size:11px;gap:0
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .mode-tabs{
+    gap:0;padding:0;border-radius:6px
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .mode-tabs button:nth-child(-n+2){
+    display:flex;align-items:center;justify-content:center;gap:3px
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .drawing-title,
+  .app[data-view-mode]:not([data-view-mode=plan]) .drawing-footer{display:none}
+  .app[data-view-mode]:not([data-view-mode=plan]) .scene-container{
+    bottom:var(--scene-rail-height)
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .drawing-controls{
+    bottom:0;left:0;right:0;transform:none;width:100%;height:var(--scene-rail-height);
+    padding:5px 8px;gap:2px;border:0;border-top:1px solid #dfe6d7;
+    border-radius:0;background:#fffefb;box-shadow:none;
+    justify-content:flex-end;z-index:6
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .drawing-controls .icon-button{
+    width:var(--scene-button-size);height:var(--scene-button-size);border-radius:8px
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .drawing-controls .control-separator{
+    display:none
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .mobile-scene-rooms{
+    display:flex;align-items:center;justify-content:center;gap:7px;
+    margin-right:auto;padding:0 12px;min-height:44px;min-width:44px;
+    border-radius:8px;background:#3b5b44;color:white;font-size:12px;font-weight:500;
+    white-space:nowrap;flex-shrink:0
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]) .mobile-room-toggle{
+    display:none
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]):has(.sidebar.is-open) .mobile-room-toggle{
+    display:flex;min-height:44px;bottom:5px;left:8px;padding:0 12px;border-radius:8px
+  }
+  .app[data-view-mode]:not([data-view-mode=plan]):has(.site-comparison) .mobile-scene-rooms,
+  .app[data-view-mode]:not([data-view-mode=plan]):has(.site-comparison) .mobile-room-toggle{display:none}
+  .app[data-view-mode]:not([data-view-mode=plan]) .section-toggle{
+    top:var(--scene-edge);right:60px;width:44px;height:44px;border-radius:9px
+  }
+  .app[data-view-mode=walk] .walk-actions{
+    top:var(--scene-edge);left:var(--scene-edge);right:auto;gap:4px
+  }
+  .app[data-view-mode=walk] .walk-actions .icon-button{
+    width:44px;height:44px;border:1px solid #d8e0d6;background:#fffff9e8;border-radius:9px
+  }
+  .app[data-view-mode=walk] .joystick-base{bottom:calc(var(--scene-rail-height) + 10px);left:12px;width:94px;height:94px}
+  .app[data-view-mode=walk] .walk-floor{bottom:calc(var(--scene-rail-height) + 14px);right:12px;pointer-events:none}
+  .app[data-view-mode=walk] .crosshair{top:calc((100% - var(--scene-rail-height))/2)}
+  .app[data-view-mode]:not([data-view-mode=plan]) .export-error{bottom:calc(var(--scene-rail-height) + 8px)}
+}
+@media(max-width:365px){
+  .app[data-view-mode]:not([data-view-mode=plan]){--scene-button-size:40px}
+  .app[data-view-mode]:not([data-view-mode=plan]) .mobile-scene-rooms{padding:0 10px;min-width:44px}
+  .app[data-view-mode]:not([data-view-mode=plan]) .mobile-scene-rooms span{display:none}
+}
