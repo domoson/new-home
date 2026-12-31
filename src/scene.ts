@@ -1,3 +1,5 @@
+import { seatNicheStudy, seatNicheBenchId } from './seatNicheStudy'
+import { subtract } from './suedostStudy'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy,doubleEntry} from './doubleStudy'
 import { guestWcLedge } from './guestWcPlanning'
@@ -27,7 +29,7 @@ import { techStairEnclosure } from './techStairEnclosure'
 import { createPartyRoom } from './partyRoom'
 import { createRoomLighting } from './lighting'
 import { createFixtureModels } from './fixtureModels'
-import { ceilingForFloor, ceilingPerimeter, clipCeilingRect, createInteriorCeiling, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
+import { ceilingBeams, ceilingForFloor, ceilingPerimeter, clipCeilingRect, createInteriorCeiling, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting } from './indirectLighting'
 import { stairPrism } from './winderStair'
@@ -367,6 +369,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         for (const east of [x + .12, x + width - .18]) box(east, z + .06, .06, depth - .12, .02, .37, timber)
       } else {
         box(item.front === 'east' ? x : x + width - .07, z, .07, depth, .45, height - .45, timber, true)
+        if (seatNicheStudy && item.id===seatNicheBenchId) box(x+.07,z+.025,.04,depth-.05,.51,height-.53,sage,true).name='dining-bench-upholstered-back'
         for (const south of [z + .12, z + depth - .18]) box(x + .06, south, width - .12, .06, .02, .37, timber)
       }
     } else if (item.id === 'toaster') {
@@ -776,8 +779,20 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const roomCeiling = interiorCeiling && exteriorFace === undefined && wall.id !== guestWcLedge.id ? timberCeilingLevels(id) : undefined
       if (roomCeiling) {
         for (const slab of floorSlabs(roomCeiling.upper)) for (const cap of clipCeilingRect(wall, slab)) {
-          const mesh = addBox(cap, roomCeiling.plaster, roomCeiling.bay - roomCeiling.plaster, plaster, false, false, interiorCeiling!.group)
-          mesh.name = `${id}-wall-ceiling-cap`; mesh.userData.ceilingFloor = id; mesh.layers.disable(0); mesh.userData.mirrorOccluder = true
+          if (id === 'EG' && wall.id.startsWith('eg_mediawall_')) {
+            // Non-structural wall below existing uninterrupted joists. Only
+            // fill the precise gaps between the joists up to the lining.
+            const addCap = (part:Rect,bottom:number,height:number,name:string) => {
+              const mesh=addBox(part,bottom,height,plaster,false,false,interiorCeiling!.group)
+              mesh.name=name;mesh.userData.ceilingFloor=id;mesh.layers.disable(0);mesh.userData.mirrorOccluder=true
+            }
+            addCap(cap,roomCeiling.plaster,roomCeiling.beamBottom-roomCeiling.plaster,'EG-mediawall-under-joist-cap')
+            for (const gap of subtract(cap,ceilingBeams('EG')))
+              addCap(gap,roomCeiling.beamBottom,roomCeiling.bay-roomCeiling.beamBottom,'EG-mediawall-between-joist-infill')
+          } else {
+            const mesh = addBox(cap, roomCeiling.plaster, roomCeiling.bay - roomCeiling.plaster, plaster, false, false, interiorCeiling!.group)
+            mesh.name = `${id}-wall-ceiling-cap`; mesh.userData.ceilingFloor = id; mesh.layers.disable(0); mesh.userData.mirrorOccluder = true
+          }
         }
       }
       for (const opening of wall.openings) {
@@ -962,8 +977,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const rug=accents.loungeRug(); rug.position.set(1.75,.0056,8.48); rug.scale.set(.88,1,1.08); group.add(rug)
     }
     if (accents && !architectStudy) {
-      if (id === 'EG') group.add(accents.loungeRug())
-      for (const print of accents.gallery(id)) group.add(print)
+      if (id === 'EG') { const rug=accents.loungeRug(); if (seatNicheStudy) rug.position.set(1.95,.0056,8.65); group.add(rug) }
+      for (const print of accents.gallery(id)) { if(seatNicheStudy && id==='EG') print.position.z=8.30; group.add(print) }
     }
     if (architectStudy && includeSite && id === 'EG' && !cut) {
       // Stepped soffit below the upper turn. Keep the higher side clear of the service door.

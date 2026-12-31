@@ -16,7 +16,8 @@ export function buildTylkoShelf(item: Furniture, elevation: number, materials: T
   const { width: W, height: H, depth: D } = tylkoSize
   const root = new THREE.Group()
   root.name = tylkoId
-  root.position.set(item.x, elevation, item.z + W)
+  if (item.front==='south') { root.position.set(item.x,elevation,item.z); root.rotation.y=-Math.PI/2 }
+  else root.position.set(item.x, elevation, item.z + W)
   // The cut edge is warm plywood; the large panel faces are white.
   const mat = (name: string, color: string) => {
     const m = new THREE.MeshStandardMaterial({name, color, roughness: .71})

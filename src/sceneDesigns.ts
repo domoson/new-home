@@ -1,3 +1,4 @@
+import { seatNicheStudy, seatNicheWindowDefaults } from './seatNicheStudy'
 import { architectStudy, architectV2 } from './architectStair'
 import { danishStandard, facadeCompositions, initialSettings, woodProfiles, woodTones } from './context'
 import type { HouseAppearance, SceneSettings } from './context'
@@ -8,7 +9,7 @@ import { southTerraceOpenings } from './egHolzhausE3'
 import { windowDraft } from './windowEdits'
 import { ceilingFinishes } from './interiorCeiling'
 
-export const sceneDesignStorageKey = architectV2 ? 'grundriss.architekt2.scene-designs.v1' : architectStudy ? 'grundriss.architekt.scene-designs.v1' : 'grundriss.eg-holzhaus-e3.scene-designs.v2'
+export const sceneDesignStorageKey = seatNicheStudy ? 'grundriss.eg-holzhaus-e3-sitznische.scene-designs.v1' : architectV2 ? 'grundriss.architekt2.scene-designs.v1' : architectStudy ? 'grundriss.architekt.scene-designs.v1' : 'grundriss.eg-holzhaus-e3.scene-designs.v2'
 export type SceneDesign = { id: string; name: string; savedAt: string; settings: SceneSettings }
 export type SceneDesignLibrary = { format: 'grundriss-scene-designs'; version: 1; lastSavedId: string | null; designs: SceneDesign[] }
 export const emptyDesignLibrary = (): SceneDesignLibrary => ({ format: 'grundriss-scene-designs', version: 1, lastSavedId: null, designs: [] })
@@ -50,7 +51,7 @@ function readArea(value: unknown): TimberArea {
 function readWindows(value: unknown, side: 'east' | 'west', bathPlan?: SceneSettings['bathPlan']): WindowEdits {
   const entries = Object.entries(record(value))
   if (entries.length > 40) throw new Error('Zu viele Fensteränderungen.')
-  const windows = Object.fromEntries(entries.sort(([left], [right]) => left.localeCompare(right)).map(([key, value]) => {
+  let windows: WindowEdits = Object.fromEntries(entries.sort(([left], [right]) => left.localeCompare(right)).map(([key, value]) => {
     if (!/^(EG|OG|DG)-[a-z0-9-]+$/.test(key)) throw new Error('Unbekannte Fenster-ID.')
     const edit = record(value), layout = record(edit.windowLayout), columns = number(layout.columns, 1, 3)
     if (!Number.isInteger(columns) || !Array.isArray(layout.fields) || layout.fields.length !== columns) throw new Error('Ungültige Fensteraufteilung.')
@@ -66,7 +67,8 @@ function readWindows(value: unknown, side: 'east' | 'west', bathPlan?: SceneSett
     }
     return [key, result]
   }))
-  if (side === 'east') {
+  if (side === 'east' && seatNicheStudy) windows = seatNicheWindowDefaults(windows)
+  else if (side === 'east') {
     // Ein alter Einzel-Edit kann erst mit dem neuen Nachbarfeld kollidieren.
     // In dem Fall dessen damaligen Ausgangswert ergänzen, nicht den Edit löschen.
     const current = southTerraceOpenings()

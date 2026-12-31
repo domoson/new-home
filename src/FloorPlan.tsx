@@ -1,3 +1,4 @@
+import { seatNicheStudy } from './seatNicheStudy'
 import { crossShower as q } from './crossShower'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy} from './doubleStudy'
@@ -98,8 +99,8 @@ function Furnishing({ item }: { item: Furniture }) {
   if (item.id === tylkoId) return <g data-furniture={item.id} transform={`translate(${x} ${z})`} stroke="#777d73" strokeWidth=".015">
     <title>Tylko-Regal · {tylkoSize.width * 100} × {tylkoSize.height * 100} × {tylkoSize.depth * 100} cm (B × H × T)</title>
     <rect width={width} height={depth} rx=".01" fill="#f3f0e7" />
-    {[1, 2, 3].map(col => <path key={col} d={`M0 ${depth * col / 4} H${width}`} />)}
-    <path d={`M${width - .025} .025 V${depth - .025}`} stroke="#b09a79" strokeWidth=".023" />
+    {[1, 2, 3].map(col => <path key={col} d={item.front==='south' ? `M${width * col / 4} 0 V${depth}` : `M0 ${depth * col / 4} H${width}`} />)}
+    <path d={item.front==='south' ? `M.025 ${depth-.025} H${width-.025}` : `M${width - .025} .025 V${depth - .025}`} stroke="#b09a79" strokeWidth=".023" />
   </g>
   if (['guest-mirror-cabinet', 'guest-linen-cabinet', 'guest-towel-radiator'].includes(item.id)) return <g data-furniture={item.id}>
     <title>{item.id === 'guest-mirror-cabinet' ? 'Spiegelschrank · 36 × 13,5 cm' : item.id === 'guest-linen-cabinet' ? 'Hängeschrank · 56 × 18 cm' : 'Handtuchheizkörper · 40 × 10 cm'}</title>
@@ -163,7 +164,7 @@ function Furnishing({ item }: { item: Furniture }) {
     {item.front && <path data-cabinet-front={item.front} d={item.front === 'north' ? `M.02 .025 H${width - .02}` : item.front === 'south' ? `M.02 ${depth - .025} H${width - .02}` : item.front === 'east' ? `M${width - .025} .02 V${depth - .02}` : `M.025 .02 V${depth - .02}`} strokeWidth=".035" />}
     {(item.id === 'fridge' || item.id.startsWith('kitchen-tall')) && <text data-tall-cabinet={item.id} x={width / 2} y={depth / 2 + .06} textAnchor="middle" fontSize=".2" fill="#334b41" stroke="none">H</text>}
     {kitchenModules(item).map(module => { const front = moduleFront(module); return <g key={module.id} data-kitchen-module={module.id} data-front={module.front} fill="none" stroke="#a68e6c" strokeWidth=".01"><rect x={module.x - x} y={module.z - z} width={module.width} height={module.depth} strokeDasharray=".04 .025" /><rect x={front.x - x} y={front.z - z} width={front.width} height={front.depth} fill="#a68e6c" />{module.use === 'dishwasher' && <path d={`M${module.x - x + .08} ${module.z - z + .1} h.4 v.4 h-.4 Z m.07 .12 h.26 m-.26 .13 h.26`} />}</g> })}
-    {kind === 'bench' && (Math.abs(item.angle ?? 0) === Math.PI / 2 ? <rect data-bench-back={item.angle! < 0 ? 'north' : 'south'} x="0" y={item.angle! < 0 ? 0 : depth - .08} width={width} height=".08" fill="#9eae98" /> : <rect x={width - .08} y="0" width=".08" height={depth} fill="#9eae98" />)}
+    {kind === 'bench' && (Math.abs(item.angle ?? 0) === Math.PI / 2 ? <rect data-bench-back={item.angle! < 0 ? 'north' : 'south'} x="0" y={item.angle! < 0 ? 0 : depth - .08} width={width} height=".08" fill="#9eae98" /> : <rect x={seatNicheStudy && item.front==='east' ? 0 : width - .08} y="0" width=".08" height={depth} fill="#9eae98" />)}
     {['fridge', 'kitchen-tall', 'pantry-cabinet'].includes(item.id) && !item.angle && <path data-tall-front="south" d={`M.02 ${depth - .025} H${width - .02}`} strokeWidth=".035" />}
     {kind === 'bookcase' && <path d={width > depth ? `M${width / 3} 0 V${depth} M${width * 2 / 3} 0 V${depth}` : `M0 ${depth / 3} H${width} M0 ${depth * 2 / 3} H${width}`} />}
     {kind === 'plant' && <><circle cx={width / 2} cy={depth / 2} r={width * .46} /><path d={`M0 0 L${width} ${depth} M0 ${depth} L${width} 0`} /></>}
@@ -318,7 +319,7 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
           <path d={`M0 0 V${-leafWidth} A${leafWidth} ${leafWidth} 0 0 1 ${leafWidth} 0`} strokeWidth=".012" strokeDasharray=".04 .025" />
         </g>
       </g>
-      return <g key={opening.id} data-opening={opening.id} transform={`translate(${east} ${south}) ${wall.axis === 'z' ? 'rotate(90)' : ''}`}><rect x="0" y={wall.axis === 'z' ? -wall.width : 0} width={opening.width} height={wall.axis === 'z' ? wall.width : wall.depth} fill={opening.kind === 'window' ? '#dbe9e8' : '#f7f8f4'} />{!!jamb && [0, opening.width - jamb].map(start => <rect key={start} data-door-frame="true" x={start} y={wall.axis === 'z' ? -wall.width : 0} width={jamb} height={wall.axis === 'z' ? wall.width : wall.depth} fill="#a89b84" />)}{opening.kind === 'passage' ? null : opening.kind === 'window' ? <><path d={`M0 ${wall.axis === 'z' ? -wall.width / 2 : wall.depth / 2} H${opening.width}`} stroke="#739d9e" strokeWidth=".025" />{wall.id === 'south' && opening.id === 'e06w-living-south' && <path d={`M${opening.start > (wall.openings.find(o=>o.id==='e06-terrace')?.start ?? Infinity) ? 0 : opening.width} 0 V${wall.depth}`} stroke="#739d9e" strokeWidth=".018" />}{wall.id === 'south' && opening.id === 'e06-terrace' && windowPanels(opening).filter(panel => !panel.fixed && opening.sill === 0 && panel.bottom < .15).map(panel => {
+      return <g key={opening.id} data-opening={opening.id} transform={`translate(${east} ${south}) ${wall.axis === 'z' ? 'rotate(90)' : ''}`}><rect x="0" y={wall.axis === 'z' ? -wall.width : 0} width={opening.width} height={wall.axis === 'z' ? wall.width : wall.depth} fill={opening.kind === 'window' ? '#dbe9e8' : '#f7f8f4'} />{!!jamb && [0, opening.width - jamb].map(start => <rect key={start} data-door-frame="true" x={start} y={wall.axis === 'z' ? -wall.width : 0} width={jamb} height={wall.axis === 'z' ? wall.width : wall.depth} fill="#a89b84" />)}{opening.kind === 'passage' ? null : opening.kind === 'window' ? <><path d={`M0 ${wall.axis === 'z' ? -wall.width / 2 : wall.depth / 2} H${opening.width}`} stroke="#739d9e" strokeWidth=".025" />{seatNicheStudy && wall.id==='south' && ['e06w-living-south','e06-terrace'].includes(opening.id) && <path d={`M${opening.width*(opening.windowLayout?.split??.5)} 0 V${wall.depth}`} stroke="#739d9e" strokeWidth=".018" /> }{wall.id === 'south' && opening.id === 'e06w-living-south' && <path d={`M${opening.start > (wall.openings.find(o=>o.id==='e06-terrace')?.start ?? Infinity) ? 0 : opening.width} 0 V${wall.depth}`} stroke="#739d9e" strokeWidth=".018" />}{wall.id === 'south' && opening.id === 'e06-terrace' && windowPanels(opening).filter(panel => !panel.fixed && opening.sill === 0 && panel.bottom < .15).map(panel => {
         const reverse = panel.hinge === 'end'
         const hinge = panel.start + (reverse ? panel.width : 0)
         return <g key={panel.column} data-terrace-swing="true" transform={`translate(${hinge} ${wall.depth / 2}) scale(${reverse ? -1 : 1} 1)`} fill="none" stroke="#739d9e"><path d={`M0 0 V${-panel.width}`} strokeWidth=".018" /><path d={`M0 ${-panel.width} A${panel.width} ${panel.width} 0 0 1 ${panel.width} 0`} strokeWidth=".012" strokeDasharray=".04 .025" /></g>
@@ -350,6 +351,19 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
     {!architectStudy && !floor.bathPlan && floor.id === 'DG' && <g data-reserve-bath="true" pointerEvents="none" fill="none" stroke="#6d827c"><rect x={e3ReserveBath.x} y={e3ReserveBath.z} width={e3ReserveBath.width} height={e3ReserveBath.depth} strokeWidth=".02" strokeDasharray=".1 .07" /><path d="M2.75 3.861 V4.72 A.86 .86 0 0 0 3.61 3.861" strokeWidth=".016" strokeDasharray=".07 .05" /><text x={e3ReserveBath.x + e3ReserveBath.width / 2} y={e3ReserveBath.z + .38} textAnchor="middle" fontSize=".135" fill="#526963" stroke="none">mögl. Badezimmer (Reserve)</text></g>}
     {dimensions && <GuestWcClearanceOverlay floor={floor} />}
     {furnished && <g pointerEvents="none">{floor.furniture.map(item => <Furnishing key={item.id} item={item} />)}</g>}
+    {seatNicheStudy && dimensions && floor.id==='EG' && furnished && <g data-seat-niche-clearances="true" pointerEvents="none" stroke="#69877b" strokeWidth=".014" textAnchor="middle" fill="#47675b" fontSize=".105">
+      <path d="M1.12 6.70 V7.35 M1.07 6.70 H1.17 M1.07 7.35 H1.17" />
+      <text x="1.30" y="7.055" stroke="none">65 cm</text>
+      <path d="M2.75 6.90 H3.65 M2.75 6.85 V6.95 M3.65 6.85 V6.95" />
+      <text x="3.20" y="6.84" stroke="none">90 cm</text>
+      <path d="M3.55 9.09 V10.239 M3.49 9.09 H3.61 M3.49 10.239 H3.61" />
+      <text x="3.76" y="9.70" stroke="none">115 cm</text>
+      <path d="M5.61 8.36 H6.85 M5.61 8.31 V8.41 M6.85 8.31 V8.41" />
+      <text x="6.23" y="8.30" stroke="none">124 cm</text>
+      <path d="M2.26 8.34 H3.20 M2.26 8.29 V8.39 M3.20 8.29 V8.39" />
+      <text x="2.73" y="8.28" stroke="none">94 cm</text>
+    </g>}
+
     {architectStudy && !architectV2 && floor.id === 'EG' && <g pointerEvents="none" textAnchor="middle" fill="#534d41" fontSize=".15" fontWeight="500">
       <text x="5.31" y="4.65">Küche</text><text x="2.01" y="7.8">Wohnen</text><text x="4.92" y="7.24">Essen</text>
     </g>}

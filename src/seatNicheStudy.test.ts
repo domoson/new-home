@@ -1,0 +1,149 @@
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
+import * as THREE from 'three'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import FloorPlan from './FloorPlan'
+import { applyFamilyStudy, initialSettings } from './context'
+import { familyWindows } from './familyWindows'
+import { makeFloor, housePlacement, furnitureVolumes, wallSolids, type Rect } from './model'
+import { seatNicheSouthWindows, seatNicheStudy } from './seatNicheStudy'
+import { emptyDesignLibrary, readSceneSettings, sceneDesignStorageKey, startupScene, savedSnapshot } from './sceneDesigns'
+import { windowEditError } from './windowEdits'
+import { windowPanels, frenchBalconyTop } from './windowLayout'
+import { buildTylkoShelf } from './tylkoShelf'
+import { buildScene } from './scene'
+import { createWalker, initializePhysics } from './walk'
+
+vi.hoisted(()=>vi.stubGlobal('location',{search:'?variante=sitznische'}))
+afterAll(()=>vi.unstubAllGlobals())
+beforeAll(()=>{
+  if ('document' in globalThis) return
+  const gradient={addColorStop(){}}
+  const context=new Proxy({}, {get:(_,p)=>p==='createLinearGradient'||p==='createRadialGradient'?()=>gradient:p==='getImageData'?()=>({data:new Uint8ClampedArray(4)}):p==='createImageData'?(w:number,h:number)=>({data:new Uint8ClampedArray(w*h*4)}):()=>{}})
+  vi.stubGlobal('document',{createElement:()=>({width:0,height:0,getContext:()=>context})})
+})
+const s=initialSettings
+const eg=()=>makeFloor('EG','east',s.windows,s.entryRecess,s.bathPlan)
+const at=(x:number,z:number,y=0)=>new THREE.Vector3(x+housePlacement.x,y,z+housePlacement.z)
+const overlap=(a:Rect,b:Rect)=>a.x<b.x+b.width-1e-6&&b.x<a.x+a.width-1e-6&&a.z<b.z+b.depth-1e-6&&b.z<a.z+a.depth-1e-6
+
+test('independent default, storage and historical window overrides; latest upstairs remains intact',()=>{
+  expect(seatNicheStudy).toBe(true)
+  expect(sceneDesignStorageKey).toContain('sitznische')
+  const start=startupScene(emptyDesignLibrary())
+  expect(start).toMatchObject({bathPlan:'quer',familyStudy:'paar',interiorCeiling:'beams',interiorCeilingOG:'plaster',entryRecess:true,windows:seatNicheSouthWindows})
+  const imported=readSceneSettings({...s,windows:familyWindows('paar')})
+  expect(imported.windows).toMatchObject({...seatNicheSouthWindows})
+  const switched=applyFamilyStudy(s,'band')
+  expect(switched.windows).toMatchObject(seatNicheSouthWindows)
+  const custom={...s,windows:{...s.windows,'EG-e06w-living-south':{...seatNicheSouthWindows['EG-e06w-living-south'],width:2.45}}}
+  expect(startupScene(savedSnapshot(emptyDesignLibrary(),'Meine Nische',custom)).windows?.['EG-e06w-living-south'].width).toBe(2.45)
+  const og=makeFloor('OG','east',s.windows,true,s.bathPlan),dg=makeFloor('DG','east',s.windows,true,s.bathPlan)
+  const gallery=og.walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='o03a-gallery-east')!
+  const child=dg.walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='d02-child2-east')!
+  expect([gallery.width,gallery.sill,gallery.height,frenchBalconyTop(gallery)]).toEqual([.82,0,2.22,1.05])
+  expect([child.width,child.sill,child.height,frenchBalconyTop(child)]).toEqual([1.55,0,2,1.05])
+  expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)
+  expect(makeFloor('EG','west').walls.some(w=>w.id==='eg_mediawall_trial')).toBe(false)
+})
+test('actual App entry exposes the independent variant in the mobile and sidebar selectors',async()=>{
+  const storage=new Map<string,string>()
+  vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>storage.get(key)??null,setItem:(key:string,value:string)=>storage.set(key,value)},location:{search:'?variante=sitznische',pathname:'/new-home/'}})
+  try {
+    const {default:App}=await import('./App')
+    const html=renderToStaticMarkup(createElement(App))
+    expect(html).toContain('value="sitznische" selected')
+    expect(html).toContain('href="?variante=sitznische" aria-current="page"')
+    expect(html).toContain('data-wall="eg_mediawall_trial"')
+    expect(html).toContain('data-seat-niche-clearances="true"')
+  } finally {vi.stubGlobal('window',undefined)}
+})
+test('real dimensions: 270 cm four-seat sofa, 65 cm shelf space, 90/115 cm divider passages',()=>{
+  const floor=eg(),byId=(id:string)=>floor.furniture.find(f=>f.id===id)!
+  const wall=floor.walls.find(w=>w.id==='eg_mediawall_trial')!,frame=floor.walls.find(w=>w.id==='eg_mediawall_niche')!
+  const shelf=byId('tylko-living'),sofa=byId('sofa'),chaise=byId('sofa-east-wing'),table=byId('dining'),chair=byId('dining-chair-e-1'),coffee=byId('coffee'),tv=byId('tv-lowboard')
+  expect([shelf.width,shelf.depth,shelf.height,shelf.front]).toEqual([2.16,.4,2.13,'south'])
+  expect(chaise.z+chaise.depth-sofa.z).toBeCloseTo(2.70)
+  expect(sofa.sofaLayout!.seats+chaise.sofaLayout!.seats).toBe(4)
+  expect(sofa.z-shelf.z-shelf.depth).toBeCloseTo(.65)
+  expect(wall.x-shelf.x-shelf.width).toBeCloseTo(.90)
+  expect(10.239-wall.z-wall.depth).toBeCloseTo(1.149)
+  expect(10.239-chaise.z-chaise.depth).toBeCloseTo(.189)
+  expect(6.85-chair.x-chair.width).toBeCloseTo(1.24)
+  expect(tv.x-coffee.x-coffee.width).toBeCloseTo(.94)
+  expect(tv.x-chaise.x-chaise.width).toBeCloseTo(1.16)
+  const bench=byId('dining-bench')
+  expect([bench.width,bench.depth,table.width,table.depth]).toEqual([.51,1.65,.8,1.8])
+  expect(frame.openings[0]).toMatchObject({start:.12,width:1.66,sill:0,height:2.18,kind:'passage'})
+  for(const f of floor.furniture) for(const w of [wall,frame]) for(const part of wallSolids(w,floor.height))
+    if(part.bottom<f.height+(f.bottom??0)-1e-6&&part.bottom+part.height>(f.bottom??0)+1e-6) expect(overlap(f,part),f.id+' / '+w.id).toBe(false)
+  const south=floor.walls.find(w=>w.id==='south')!
+  const [west,east]=['e06w-living-south','e06-terrace'].map(id=>south.openings.find(o=>o.id===id)!)
+  expect([west.width,east.width,west.height,east.height]).toEqual([2.5,2.5,2.22,2.22])
+  expect(east.start-west.start-west.width).toBeCloseTo(.55)
+  expect(windowPanels(west).every(p=>p.fixed)).toBe(true)
+  expect(windowPanels(east).map(p=>[p.fixed,p.hinge])).toEqual([[false,'end'],[true,'start']])
+  expect(windowEditError(floor,south,west)).toBe('')
+  expect(windowEditError(floor,south,east)).toBe('')
+  const mesh=buildTylkoShelf(shelf,0,[]);mesh.updateMatrixWorld(true)
+  const bounds=new THREE.Box3().setFromObject(mesh)
+  expect(bounds.min.x).toBeCloseTo(shelf.x,2)
+  expect(bounds.min.z).toBeCloseTo(shelf.z,2)
+  expect(bounds.max.x).toBeCloseTo(shelf.x+shelf.width,2)
+  expect(bounds.max.z).toBeCloseTo(shelf.z+shelf.depth,2)
+  const svg=renderToStaticMarkup(createElement(FloorPlan,{floor,selected:'living',onSelect:()=>{},dimensions:true,furnished:true,zoom:1,onZoom:()=>{}}))
+  expect(svg).toContain('data-wall="eg_mediawall_niche"')
+  expect(svg).toContain('data-terrace-swing="true"')
+  expect(svg).toContain('data-furniture="tylko-living"')
+  expect(svg).toContain('data-furniture="dining-bench"')
+})
+test('furnished 3D, wood ceiling junction, true walk routes and inward terrace sweep',async()=>{
+  await initializePhysics()
+  const floor=eg(),model=buildScene('EG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
+  try {
+    model.setInteriorCeiling('beams','plaster')
+    model.group.updateMatrixWorld(true)
+    const caps:THREE.Box3[]=[],joists:THREE.Box3[]=[]
+    model.group.traverseVisible(o=>{
+      if(o instanceof THREE.Mesh && o.name.startsWith('EG-mediawall-between-joist-infill'))caps.push(new THREE.Box3().setFromObject(o))
+      if(o instanceof THREE.Mesh && o.name.startsWith('EG-exposed-joist-'))joists.push(new THREE.Box3().setFromObject(o))
+    })
+    expect(caps).toHaveLength(8)
+    expect(joists.length).toBeGreaterThan(10)
+    for (const c of caps) for(const j of joists) {
+      const o=c.clone().intersect(j), size=o.getSize(new THREE.Vector3())
+      expect(size.x*size.y*size.z).toBeLessThan(1e-7)
+    }
+    expect(model.group.getObjectByName('dining-bench-upholstered-back')).toBeTruthy()
+    const door=model.doors.find(d=>d.id==='EG-e06-terrace')!
+    expect(door).toBeTruthy()
+    const obstacles=[...floor.furniture.flatMap(f=>furnitureVolumes(f).map(r=>({...r,id:f.id}))),...floor.walls.filter(w=>w.id!=='south').flatMap(w=>wallSolids(w,floor.height))]
+    for(let i=0;i<=45;i++){
+      model.setOpening(door.id,i/45);door.pivot.updateWorldMatrix(true,false)
+      for(let u=0;u<=60;u++)for(const dz of [-.5,.5]){
+        const p=new THREE.Vector3(u*door.size.x/60,0,dz*door.size.z).applyMatrix4(door.pivot.matrixWorld)
+        const x=p.x-housePlacement.x,z=p.z-housePlacement.z
+        for(const o of obstacles) expect(x>o.x+.001&&x<o.x+o.width-.001&&z>o.z+.001&&z<o.z+o.depth-.001,door.id+' / '+o.id).toBe(false)
+      }
+    }
+    model.setOpening(door.id,0)
+    const camera=new THREE.PerspectiveCamera(),walker=createWalker(model,camera,at(3.1,6.85))
+    try {
+      const follow=(route:number[][])=>{
+        walker.teleport(at(route[0][0],route[0][1]));for(let i=0;i<15;i++)walker.tick()
+        walker.keys.add('KeyW')
+        for(const [x,z] of route.slice(1)){
+          const goal=at(x,z);let frames=0
+          while(Math.hypot(walker.position().x-goal.x,walker.position().z-goal.z)>.08&&frames++<240){
+            camera.lookAt(goal.x,camera.position.y,goal.z);camera.updateMatrixWorld(true);walker.tick()
+          }
+          expect(frames,'route '+x+','+z+' at '+JSON.stringify(walker.position())).toBeLessThan(240)
+        }
+        walker.keys.clear()
+      }
+      follow([[3.10,6.85],[4.30,6.85],[5.95,6.85],[6.05,8.85],[5.70,9.52]])
+      follow([[2.72,9.61],[3.25,9.61],[4.10,9.61],[5.65,9.61]])
+      follow([[2.40,7.025],[1.75,7.025],[1.05,7.025]])
+    } finally { walker.dispose() }
+  } finally { model.dispose() }
+},60000)

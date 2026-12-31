@@ -1,3 +1,4 @@
+import { seatNicheStudy } from './seatNicheStudy'
 import { familyStudies } from './familyWindows'
 import type { FamilyStudy } from './familyWindows'
 import { architectStudy, architectV2 } from './architectStair'
@@ -26,7 +27,7 @@ import './App.css'
 
 const HouseScene = lazy(() => import('./HouseScene'))
 export default function App() {
-  const designName = architectV2 ? 'Architekt 2 · Offen' : architectStudy ? 'Architekt 1 · Original' : 'Entwurf E3.1'
+  const designName = seatNicheStudy ? 'E3.1 · Sitznische' : architectV2 ? 'Architekt 2 · Offen' : architectStudy ? 'Architekt 1 · Original' : 'Entwurf E3.1'
   const carportHref=(parking:boolean|null)=>{
     const params=new URLSearchParams(location.search)
     params.set('ansicht','aussen')
@@ -36,7 +37,7 @@ export default function App() {
   }
   const cellar = basementEnvelope()
   const [floorId, setFloorId] = useState<FloorId>(() => {
-    const requested = architectStudy && new URLSearchParams(location.search).get('geschoss')
+    const requested = (architectStudy || seatNicheStudy) && new URLSearchParams(location.search).get('geschoss')
     return requested === 'OG' || requested === 'DG' ? requested : 'EG'
   })
   const house = houseEnvelope(floorId)
@@ -57,7 +58,7 @@ export default function App() {
   })
   const priorFacadeStudy = useRef<{ designId: string; appearance: FacadeStudyAppearance } | null>(null)
   const [mode, setMode] = useState<'plan' | 'orbit' | 'walk'>(() => {
-    const view = architectStudy && new URLSearchParams(location.search).get('ansicht')
+    const view = (architectStudy || seatNicheStudy) && new URLSearchParams(location.search).get('ansicht')
     return requestedFacadeStudy || view === '3d' ? 'orbit' : view === 'rundgang' ? 'walk' : 'plan'
   })
   const [selected, setSelected] = useState(floorId === 'DG' ? 'child-north' : floorId === 'OG' ? 'bath' : 'living')
@@ -99,11 +100,11 @@ export default function App() {
   }, [])
 
   const switchVersion = (targetVersionId: string) => {
-    if (targetVersionId === 'architekt' || targetVersionId === 'architekt2') {
+    if (targetVersionId === 'architekt' || targetVersionId === 'architekt2' || targetVersionId === 'sitznische') {
       window.location.search = '?variante='+targetVersionId
       return
     }
-    if (architectStudy && targetVersionId === 'latest') {
+    if ((architectStudy || seatNicheStudy) && targetVersionId === 'latest') {
       window.location.search = ''
       return
     }
@@ -167,7 +168,7 @@ export default function App() {
       <div className="brand-mark"><Layers2 size={24} strokeWidth={1.6} /></div>
       <div className="brand">
         <h1>Doppelhausentwurf <span>Ost</span></h1>
-        <p>{architectStudy ? designName.toUpperCase() : 'EG HOLZHAUS · ENTWURF E3.1'} · OHNE KELLER</p>
+        <p>{architectStudy || seatNicheStudy ? designName.toUpperCase() : 'EG HOLZHAUS · ENTWURF E3.1'} · OHNE KELLER</p>
       </div>
       <div className="project-state">
         {versions.length > 0 ? (
@@ -177,10 +178,11 @@ export default function App() {
             <div className="version-select-box">
               <select
                 className="version-select"
-                value={architectV2 ? 'architekt2' : architectStudy ? 'architekt' : currentVersion}
+                value={seatNicheStudy ? 'sitznische' : architectV2 ? 'architekt2' : architectStudy ? 'architekt' : currentVersion}
                 onChange={e => switchVersion(e.target.value)}
                 aria-label="Entwurfsstand auswählen"
               >
+                <option value="sitznische">E3.1 · Sitznische</option>
                 <option value="architekt">Architekt 1 · Original</option>
                 <option value="architekt2">Architekt 2 · Offen</option>
                 {versions.map(v => (
@@ -196,17 +198,18 @@ export default function App() {
           <><span className="status-dot" /> <span className="revision">{designName}</span></>
         )}
       </div>
-      <select className="mobile-design-select" aria-label="Grundrissvariante auswählen" value={architectV2?'architekt2':architectStudy?'architekt':'latest'} onChange={event=>switchVersion(event.target.value)}>
-        <option value="latest">E3.1</option><option value="architekt">Architekt 1</option><option value="architekt2">Architekt 2</option>
+      <select className="mobile-design-select" aria-label="Grundrissvariante auswählen" value={seatNicheStudy?'sitznische':architectV2?'architekt2':architectStudy?'architekt':'latest'} onChange={event=>switchVersion(event.target.value)}>
+        <option value="latest">E3.1</option><option value="sitznische">Sitznische</option><option value="architekt">Architekt 1</option><option value="architekt2">Architekt 2</option>
       </select>
       <button className="icon-button" onClick={() => setInfo(true)} title="Planungsannahmen" aria-label="Planungsannahmen"><Info size={20} /></button>
     </header>
     <div className="workspace">
       <aside id="house-rooms" className={`sidebar ${roomsOpen ? 'is-open' : ''}`}>
         {exterior ? <><div className="sidebar-heading"><span className="eyebrow">GRUNDSTÜCK</span><span className="small-index">OST + WEST</span></div><div className="floor-heading"><h2>Außenanlagen</h2>{doubleCarport ? <a className="variant-label" href={carportHref(null)}>Einzelcarport vergleichen</a> : <a className="variant-label" href={carportHref(false)}>Doppelcarport ansehen</a>}</div><div className="level-metrics"><div><strong>{format(siteArea)}<small> m²</small></strong><span>Grundstück im Modell</span></div><div><strong>{siteHalfArea.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small> m²</small></strong><span>Je Hälfte · exakt 50 %</span></div></div>{doubleCarport && <nav className="double-study-menu" aria-label="Carport-Belegung"><a href={carportHref(false)} aria-current={doubleBikes?'page':undefined}>Auto + Räder</a><a href={carportHref(true)} aria-current={!doubleBikes?'page':undefined}>2 Autos</a>{doubleStudy&&<a href="?ansicht=aussen">E3.1</a>}</nav>}<p className="variant-label" data-survey-note>Flurstück 74 · {deedParcelArea} m² laut Grundbuch. Kontur aus Flurkarte und BayernAtlas; Teilung noch nicht vermessen.</p><div className="room-list" aria-label="Außenobjekte">{siteItems.filter(item => !item.id.startsWith('approach') && !item.id.startsWith('access')).map(item => <button key={item.id} className={`room-row ${siteItem.id === item.id ? 'active' : ''}`} aria-pressed={siteItem.id === item.id} onClick={() => setSiteItem(item)}><span className="room-swatch" style={{ background: item.color }} /><span>{item.name}</span></button>)}</div><section className="room-detail" aria-live="polite"><div className="eyebrow">AUSSENMASSE</div><h3>{siteItem.name}</h3><p>{siteItem.details}</p>{doubleBalance && <p data-double-balance>Studie{hasEntryRecess ? ' · Eingangsrücksprung ohne separates Vordach' : ''} · GRZ I {doubleBalance.main.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² · GRZ II {doubleBalance.full.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² / {doubleBalance.ratio.toLocaleString('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3})}. Mit Trittplatten statt voller Wegfläche rechnerisch {doubleBalance.plateRatio.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:3})}; keine gesicherte GRZ-Erleichterung.</p>}{siteItem.id === 'carport-east' && !doubleCarport && <p>3,00 m Abstand zur Südgrenze im Modell. Pkw-Zufahrt von der Straße und Radzugang von der Hausseite getrennt. Zweiter Stellplatz bleibt unverändert. Entwurfsvariante: Baugrenzen, Abstände und GRZ mit EG prüfen.</p>}{siteItem.id === 'carport-east' && doubleCarport && <p>0,50 m Straßengrenze im Modell; vordere 2,50 m ohne Seitenwände. 5,20 × 5,50 m. Durchgang in der rechten Bucht integriert, rückseitig 1,30 m offen. Rechte Stellfläche vor Pkw-Nutzung freiräumen; bei zwei geparkten Pkw kein gesicherter breiter Fußweg. Stellflächen je 2,40 × 5,00 m, Mindestbreite und unabhängige Nutzung mit Bauamt klären. Ausnahmegenehmigung erforderlich.</p>}{siteItem.id === 'carport-west' && <p>3,00 m Abstand zur Südgrenze im Modell; der Westcarport bleibt unverändert.</p>}{siteItem.id === 'bins-east' && <p>Flaches Dach, belüftete Holzfronten, separates Fach darüber. Zum vollständigen Öffnen kann die große Tonne vorgezogen werden.</p>}{siteItem.id === 'bins-west' && <p>Kompost, Restmüll, Papier: je eine schematische 240-l-Tonne, 60 × 75 cm. Bedienfläche davor 0,90 m tief.</p>}{siteItem.id === 'open-east' && <p>In 3D das rote oder blaue Auto antippen. Beide Stellplätze bleiben im Modell unabhängig nutzbar.</p>}{siteItem.id === 'open-west' && <p>5,00 m Stellplatzlänge.</p>}</section></> : <>
-        <div className="sidebar-heading"><span className="eyebrow">ENTWURF</span><span className="small-index">{architectStudy ? 'ARCHITEKT / OST' : 'E3.1 / OST'}</span></div>
+        <div className="sidebar-heading"><span className="eyebrow">ENTWURF</span><span className="small-index">{architectStudy ? 'ARCHITEKT / OST' : seatNicheStudy ? 'SITZNISCHE / OST' : 'E3.1 / OST'}</span></div>
         {!doubleStudy && <nav className="design-variants" aria-label="Grundrissvariante">
-          <a href="?" aria-current={!architectStudy?'page':undefined}>E3.1</a>
+          <a href="?" aria-current={!architectStudy&&!seatNicheStudy?'page':undefined}>E3.1</a>
+          <a href="?variante=sitznische" aria-current={seatNicheStudy?'page':undefined}>Sitznische</a>
           <a href="?variante=architekt" aria-current={architectStudy&&!architectV2?'page':undefined}>Architekt 1</a>
           <a href="?variante=architekt2" aria-current={architectV2?'page':undefined}>Architekt 2</a>
         </nav>}
@@ -297,7 +300,7 @@ export default function App() {
       </aside>
       <main className="drawing-area">
         <div className="toolbar"><nav className="floor-tabs" aria-label="Geschoss">{floorIds.map(id => <button key={id} aria-pressed={!exterior && floorId === id} onClick={() => changeFloor(id)}>{id}</button>)}<button aria-label="Außenanlagen" title="Außenanlagen" aria-pressed={exterior} onClick={() => { setExterior(true); setMode('plan'); setSection(false); setZoom(1) }}><Trees size={18} /></button></nav><div className="mode-tabs" aria-label="Ansicht"><button aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}><Layers2 size={16} />2D</button><button aria-pressed={mode === 'orbit'} onClick={() => { setMode('orbit'); if (exterior) { setRoof(true); setSettings(value => ({ ...value, transparentGround: false })) } }}><Box size={16} />3D</button><button aria-label="Rundgang" aria-pressed={mode === 'walk'} onClick={() => setMode('walk')}><Footprints size={16} /><span>Rundgang</span></button></div></div>
-        <div className="canvas-area" ref={canvasArea}><div className="drawing-title"><span className="eyebrow">{mode === 'plan' ? exterior ? 'AUSSENANLAGEN' : section ? 'GEBÄUDESCHNITT' : 'GRUNDRISS' : mode === 'orbit' ? architectStudy ? '3D-MODELL' : '3D-MODELL · E3.1' : 'AUGENHÖHE · 1,65 M'}</span><span>{exterior ? 'Grundstück Ost + West' : mode === 'plan' && section ? 'Alle Geschosse' : roof && mode === 'orbit' ? architectStudy ? designName : 'EG Holzhaus · Entwurf E3.1' : floor.name} <i>/</i> {roof && mode === 'orbit' ? 'Außenansicht' : designName}</span></div>
+        <div className="canvas-area" ref={canvasArea}><div className="drawing-title"><span className="eyebrow">{mode === 'plan' ? exterior ? 'AUSSENANLAGEN' : section ? 'GEBÄUDESCHNITT' : 'GRUNDRISS' : mode === 'orbit' ? architectStudy ? '3D-MODELL' : '3D-MODELL · E3.1' : 'AUGENHÖHE · 1,65 M'}</span><span>{exterior ? 'Grundstück Ost + West' : mode === 'plan' && section ? 'Alle Geschosse' : roof && mode === 'orbit' ? architectStudy || seatNicheStudy ? designName : 'EG Holzhaus · Entwurf E3.1' : floor.name} <i>/</i> {roof && mode === 'orbit' ? 'Außenansicht' : designName}</span></div>
           {mode === 'plan' ? exterior ? <SitePlan key={reset} entryRecess={hasEntryRecess} dimensions={dimensions} zoom={zoom} onZoom={setZoom} selected={siteItem.id} onSelect={item => { setSiteItem(item); setRoomsOpen(true) }} /> : section ? <SectionView key={reset} floorId={floorId} furnished={furnished} zoom={zoom} onZoom={setZoom} windows={settings.windows} bathPlan={settings.bathPlan} entryRecess={settings.entryRecess} drempel={settings.dgDrempel} ceilingFinish={settings.interiorCeiling} ceilingFinishOG={settings.interiorCeilingOG} onCeilingFinish={(level,finish) => setSettings(previous => level==='EG' ? { ...previous, interiorCeiling:finish, interiorCeilingOG:previous.interiorCeilingOG ?? previous.interiorCeiling } : {...previous,interiorCeilingOG:finish})} /> : <FloorPlan key={`${floorId}-${reset}`} floor={floorId === 'DG' ? { ...floor, walls: floor.walls.filter(wall => showDrempelWall(wall.id, settings.dgDrempel)) } : floor} selected={activeRoom.id} onSelect={inspect} dimensions={dimensions} furnished={furnished} zoom={zoom} onZoom={setZoom} showCanopy={Boolean(settings.entryCanopy) && !floor.entryRecess} /> : <Suspense fallback={<div className="loading">Raummodell wird aufgebaut…</div>}><HouseScene key={`${floorId}-${mode}-${furnished}-${roof}-${cutWalls}-${activeRoom.id}-${reset}`} floorId={floorId} mode={mode} furnished={furnished} roof={roof} cutWalls={cutWalls} selected={activeRoom.id} reset={reset} settings={settings} onSettings={setSettings} priorFacadeStudy={priorFacadeStudy} captureImage={captureImage} designs={{ library: designLibrary, onLibrary: setDesignLibrary, selectedId: designId, onSelect: id => {
             setDesignId(id)
             setBathError('')

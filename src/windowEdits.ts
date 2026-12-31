@@ -43,6 +43,11 @@ export function windowEditError(floor: Floor, wall: Wall, opening: Opening): str
   const top = floor.id === 'DG' ? Math.min(floor.height, roofHeight(north), roofHeight(south)) : floor.height
   const sunshadeBox = raffstores(floor).length ? .24 : 0
   if (opening.sill + opening.height + sunshadeBox > top + 1e-6) return sunshadeBox ? 'Zu wenig Platz unter Decke oder Dach für Fenster und Sonnenschutz (24 cm).' : 'Zu wenig Platz unter Decke oder Dach für dieses Fenster.'
+  if (floor.walls.some(w=>w.id==='eg_mediawall_trial') && wall.id==='south' && ['e06w-living-south','e06-terrace'].includes(opening.id)) {
+    const other=wall.openings.find(o=>o.id===(opening.id==='e06-terrace'?'e06w-living-south':'e06-terrace'))
+    if (other) {const west=opening.id==='e06w-living-south'?opening:other, east=opening.id==='e06-terrace'?opening:other
+      if (west.width<1.6 || east.width<1.6 || east.start-west.start-west.width<.20-1e-6) return 'Die Sitznischen-Variante benötigt zwei getrennte Fenster und einen mindestens 20 cm breiten Pfeiler.'}
+  }
   const overlap = wall.openings.find(other => other.id !== opening.id && opening.start < other.start + other.width - 1e-6 && opening.start + opening.width > other.start + 1e-6 && opening.sill < other.sill + other.height - 1e-6 && opening.sill + opening.height > other.sill + 1e-6)
   if (overlap) return 'Das Fenster überschneidet sich mit einer anderen Öffnung.'
   const lower = opening.windowLayout?.lowerFixed ?? 0

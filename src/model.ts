@@ -1,3 +1,4 @@
+import { applySeatNiche, seatNicheStudy, seatNicheWindowDefaults } from './seatNicheStudy'
 import { describeFamilyRooms, furnishFamilyFloor, fitFamilyTerraceFurniture, fitFamilyGalleryFurniture } from './familyPlan'
 import type { BathPlan } from './familyWindows'
 import { architectFloor, architectSkylights } from './architectFloor'
@@ -207,7 +208,9 @@ export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', wind
   const floor = id === 'KG' ? buildProviderFloor(id, houseSide) : buildEgHolzhausE3Floor(id, houseSide)
   const family = houseSide === 'east' && !doubleStudy && id !== 'KG' && bathPlan
   if (family) furnishFamilyFloor(floor, family)
-  applyWindowEdits(floor, windows)
+  const niche = seatNicheStudy && houseSide==='east' && id==='EG'
+  if (niche) applySeatNiche(floor)
+  applyWindowEdits(floor, niche ? seatNicheWindowDefaults(windows) : windows)
   if (family && id === 'EG') fitFamilyTerraceFurniture(floor)
   if (family && id === 'OG') fitFamilyGalleryFurniture(floor)
   if (houseSide === 'east' && !doubleStudy && id !== 'KG') describeFamilyRooms(floor, Boolean(family))

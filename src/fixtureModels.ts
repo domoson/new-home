@@ -1,3 +1,4 @@
+import { seatNicheStudy } from './seatNicheStudy'
 import { architectStudy, architectV2 } from './architectStair'
 import * as THREE from 'three'
 import fixtures from './photoFixtures.json'
@@ -33,6 +34,15 @@ const lamps = architectStudy ? fixtures.flatMap(light => {
   if (!mount) return []
   const [x,z,room] = mount
   return [{...light, ...(architectV2 && light.id==='EG-kitchen-peninsula' ? {width:.16,depth:1.04}:{}), room, position:[x,light.position[1],z], target:[x+light.target[0]-light.position[0],light.target[1],z+light.target[2]-light.position[2]]}]
+}) : seatNicheStudy ? fixtures.map(light=>{
+  const mount:Record<string,[number,number]> = {
+    'EG-pendant-1':[4.64,7.785],'EG-pendant-2':[4.64,8.595],
+    'EG-sofa-lamp':[2.42,9.95],
+  }
+  const point=mount[light.id]
+  if (!point) return light
+  const [x,z]=point
+  return {...light,position:[x,light.position[1],z],target:[x+light.target[0]-light.position[0],light.target[1],z+light.target[2]-light.position[2]]}
 }) : fixtures
 
 export const fixtureModelGroupName = 'house-east-physical-lamps'

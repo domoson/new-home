@@ -110,7 +110,7 @@ export function fitFamilyTerraceFurniture(floor: Floor) {
   const starts = south.openings.filter(o => ['e06-terrace','e06w-living-south'].includes(o.id)).map(o => south.x + o.start)
   const board = floor.furniture.find(f => f.id === 'tv-lowboard')
   const tv = floor.furniture.find(f => f.id === 'tv')
-  if (!board || !tv || !starts.length) return
+  if (!board || !tv || !starts.length || board.angle === Math.PI / 2) return
   const newX = Math.max(.398, Math.min(board.x, Math.min(...starts) - .10 - board.width))
   tv.x += newX - board.x
   board.x = newX
@@ -127,7 +127,7 @@ export function describeFamilyRooms(floor: Floor, modern: boolean) {
   }
   for(const room of floor.rooms) {
     switch(room.id) {
-      case 'living': room.note = 'Offene Küche mit Halbinsel, Spülenzeile am Ostfenster ('+info('e04-kitchen')+'). Essplatz vor der Festverglasung ('+info('e05-living-fixed')+'). Terrassenfront '+cm(byId('e06w-living-south').width+byId('e06-terrace').width)+' cm breit.'; break
+      case 'living': if(floor.walls.some(w=>w.id==='eg_mediawall_trial')) room.note = 'Raumhohe 190 cm Medienwand mit flach gerahmter Sitznische (166 × 218 cm), gepolsterter 165 × 51 cm Bank, Essplatz 180 × 80 cm und Original-Tesoro. Das vorhandene Tylko-Regal 216 × 40 × 213 cm steht vor der Treppenwand; das kompaktere 270 × 165 cm Sofa bietet vier Plätze und lässt 65 cm vor dem Regal frei (E3.1 behält das 304-cm-Sofa). Durchgänge ≥90 cm nördlich und 115 cm südlich der Trennwand, 124 cm hinter den eingeschobenen Essstühlen. Süd: zwei getrennte Elemente mit 55-cm-Pfeiler im Ausgangsentwurf, '+info('e06w-living-south')+' und '+info('e06-terrace')+'. Nichttragende Trockenbauidee; Anschlüsse an die Fichtendecke und Fensterstürze in der Werkplanung klären.'; else room.note = 'Offene Küche mit Halbinsel, Spülenzeile am Ostfenster ('+info('e04-kitchen')+'). Essplatz vor der Festverglasung ('+info('e05-living-fixed')+'). Terrassenfront '+cm(byId('e06w-living-south').width+byId('e06-terrace').width)+' cm breit.'; break
       case 'entry': room.note = 'Garderobe mit 145 cm Schrankbreite, Schuhbank, Tylko-Kommode und Putzschrank. Nordfenster '+info('e03-hall-fixed')+'.'; break
       case 'wc': room.note = 'Gäste-WC mit 18 cm tiefer Vorwand, Kompakt-WC, Handwaschplatz, Spiegelschrank und Handtuchheizung. Nordfenster '+info('e02-wc')+'.'; break
       case 'tech': if(floor.id==='EG') room.note = 'Haustechnik unter dem Treppenlauf mit Wärmepumpe, Trinkwasserspeicher, Wasserzähler, Elektroverteilung und PV-Speicher.'; else if(floor.id==='OG') room.note = 'Wäsche und Lüftung im OG mit Waschmaschine und Trockner nebeneinander. Nordfenster '+info('o01-hwr')+'.'; break
