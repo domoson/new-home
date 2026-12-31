@@ -11,9 +11,10 @@ import type { makePhotoDenoiser } from './photoDenoise'
 import { assertPhotoFloatTarget, photoGpuBlocker, photoGpuSupport } from './rasterPhoto'
 import { isMobileMirrorDevice } from './planarMirror'
 
-export type PhotoOptions = { enabled: boolean; lamps: 'auto' | 'on' | 'off'; high: boolean; denoise: boolean; ev: number }
+export type PhotoBackend = 'beauty' | 'pathtracing'
+export type PhotoOptions = { enabled: boolean; backend?: PhotoBackend; lamps: 'auto' | 'on' | 'off'; high: boolean; denoise: boolean; ev: number }
 export type PhotoStudio = {
-  kind: 'pathtracing' | 'raster'
+  kind: 'pathtracing' | 'raster' | 'beauty'
   setCeiling(value: CeilingFinish, upper?: CeilingFinish): void
   display(): boolean
   invalidate(): void

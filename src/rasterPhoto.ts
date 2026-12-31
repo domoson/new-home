@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { createFixtureModels, fixtureModelGroupName } from './fixtureModels'
 import { house, housePlacement } from './model'
-import type { FloorId } from './model'
-import type { PhotoOptions, PhotoStudio } from './photo'
+import type { Floor, FloorId } from './model'
+import { createBeautyContacts, withBeautyLighting } from './beautyLighting'
+import type { BeautyLighting } from './beautyLighting'
+import type { PhotoBackend, PhotoOptions, PhotoStudio } from './photo'
 
 // RGBA32F renderability is required by the tracer's accumulation and Sobol
 // buffers. Linear RGBA32F filtering is not: geometry/material tables and
@@ -40,6 +42,12 @@ export function assertPhotoFloatTarget(renderer: THREE.WebGLRenderer) {
   } finally { renderer.setRenderTarget(previous); probe.dispose() }
 }
 
+export const defaultPhotoBackend = (mobile:boolean):PhotoBackend => mobile ? 'beauty' : 'pathtracing'
+export function beautyPixelRatio(width:number,height:number,base:number,high:boolean,mobile:boolean) {
+  const limit=mobile ? (high?1_800_000:1_150_000) : (high?3_000_000:1_800_000)
+  return Math.max(.25,Math.min(high?Math.min(2.5,base*1.25):base,Math.sqrt(limit/Math.max(1,width*height))))
+}
+
 // Keep the canvas aspect/layout unchanged and cap framebuffer memory on phones.
 // High quality stills have more pixels; moving views use the normal canvas size.
 export function rasterPhotoPixelRatio(width: number, height: number, base: number, high: boolean, mobile: boolean) {
@@ -55,13 +63,17 @@ export function createRasterStudio(
   renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, roots: THREE.Group[],
   sun: THREE.DirectionalLight, floor: FloorId | null, furnished: boolean,
   mobile: boolean, report: (message: string) => void,
+  beauty?: { kind:'beauty'|'raster'; lighting:BeautyLighting; floors:Floor[] },
 ): PhotoStudio {
   const models = createFixtureModels(floor ? [floor] : null, furnished, housePlacement.x, housePlacement.z)
   const originalFixtures = roots.map(root => root.getObjectByName(fixtureModelGroupName)).filter(o => o != null)
   const priorVisibility = originalFixtures.map(o => o.visible)
   originalFixtures.forEach(o => { o.visible = false })
-  const lights = Array.from({ length: 4 }, () => new THREE.PointLight(0xffffff,0,3.8,2))
+  const lights = Array.from({ length: beauty && mobile ? 2 : 4 }, () => new THREE.PointLight(0xffffff,0,3.8,2))
   const rig = new THREE.Group(); rig.name = 'compatible-photo-lighting'; rig.add(models.group, ...lights); scene.add(rig)
+  const contacts = beauty && furnished ? createBeautyContacts(beauty.floors) : undefined
+  if(contacts) rig.add(contacts.mesh)
+  const label=beauty?.kind === 'beauty' ? 'Schönrender' : 'Kompatibel'
   const baseRatio = renderer.getPixelRatio(), size = new THREE.Vector2()
   const world = new THREE.Matrix4(), projection = new THREE.Matrix4()
   let dirty = true, shown = false, disposed = false, changedAt = 0, key = '', lastMessage = ''
@@ -91,28 +103,32 @@ export function createRasterStudio(
     if (disposed || renderer.getContext().isContextLost()) return false
     if (!rig.visible) { rig.visible = true; originalFixtures.forEach(o => { o.visible = false }) }
     renderer.getSize(size)
-    const ratio = rasterPhotoPixelRatio(size.x,size.y,baseRatio,fine,mobile)
+    const ratio = beauty ? beautyPixelRatio(size.x,size.y,baseRatio,fine,mobile) : rasterPhotoPixelRatio(size.x,size.y,baseRatio,fine,mobile)
     if (Math.abs(renderer.getPixelRatio()-ratio) > .0001) renderer.setPixelRatio(ratio)
     updateLights(options,level)
     const originalTone = renderer.toneMapping, originalEV = renderer.toneMappingExposure
     try {
       renderer.toneMapping = THREE.AgXToneMapping
-      renderer.toneMappingExposure = originalEV * 2 ** options.ev
-      renderer.render(scene,camera)
+      if(beauty) withBeautyLighting(beauty.lighting,camera,levels=>{
+        renderer.toneMappingExposure = levels.exposure * 2 ** options.ev
+        renderer.render(scene,camera)
+      })
+      else { renderer.toneMappingExposure = originalEV * 2 ** options.ev; renderer.render(scene,camera) }
     } finally { renderer.toneMapping = originalTone; renderer.toneMappingExposure = originalEV }
     return true
   }
   return {
-    kind: 'raster',
+    kind: beauty?.kind ?? 'raster',
     setCeiling(ground, upper) { if (models.setCeiling(ground,upper)) dirty = true },
     invalidate() { dirty = true },
     display() { return !!currentOptions && draw(currentOptions,currentLevel,currentOptions.high) },
     frame(now, options, blocked, level, redraw = false) {
-      if (renderer.getContext().isContextLost()) { dirty = true; status('Kompatibel · Grafik wird wiederhergestellt …'); return false }
+      if (renderer.getContext().isContextLost()) { dirty = true; status(label+' · Grafik wird wiederhergestellt …'); return false }
       if ((typeof document !== 'undefined' && document.hidden) || blocked || renderer.domElement.width < 8 || renderer.domElement.height < 8) {
+        if (beauty && rig.visible) renderer.shadowMap.needsUpdate=true
         dirty = true; shown = false; restoreSize(); rig.visible = false
         originalFixtures.forEach((o,i) => { o.visible = priorVisibility[i] })
-        status('Kompatibel · Vorschau'); return false
+        status(label+' · Vorschau'); return false
       }
       if (!rig.visible) { rig.visible = true; originalFixtures.forEach(o => { o.visible = false }); dirty = true }
       currentOptions = options; currentLevel = level
@@ -123,15 +139,16 @@ export function createRasterStudio(
         key = next; world.copy(camera.matrixWorld); projection.copy(camera.projectionMatrix)
         changedAt = now; dirty = false
         shown = draw(options,level,false)
-        status('Kompatibel · Bild wird aktualisiert')
+        status(label+' · Bild wird aktualisiert')
       } else if (now - changedAt >= 180) {
-        const done = 'Kompatibel · Fertig (WebGL)'
-        if (lastMessage !== done || redraw) { shown = draw(options,level,options.high); status(done) }
+        const done = label+' · Fertig (WebGL)'
+        if (lastMessage !== done || redraw) { if (!beauty || options.high || redraw) shown = draw(options,level,options.high); status(done) }
       } else if (redraw) shown = draw(options,level,false)
       return shown
     },
     dispose() {
-      disposed = true; restoreSize(); rig.removeFromParent(); models.dispose()
+      disposed = true; restoreSize(); contacts?.dispose(); rig.removeFromParent(); models.dispose()
+      if(beauty) renderer.shadowMap.needsUpdate=true
       for(const light of lights) light.dispose()
       originalFixtures.forEach((o,i)=>{o.visible = priorVisibility[i]})
     },

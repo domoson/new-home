@@ -16,12 +16,12 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
 import { elevations, floorIds, houseEnvelope, housePlacement, makeFloor } from './model'
 import type { FloorId, WindowEdit } from './model'
-import type { PhotoOptions, PhotoStudio } from './photo'
+import type { PhotoBackend, PhotoOptions, PhotoStudio } from './photo'
 import { buildScene } from './scene'
 import { parkingVehicleNames } from './parkingPaths'
 import type { ParkingId } from './parkingPaths'
 import { isMobileMirrorDevice, readMirrorPreference, saveMirrorPreference } from './planarMirror'
-import { createRasterStudio, photoGpuBlocker, photoGpuDescription, supportsPhotoPathtracing } from './rasterPhoto'
+import { createRasterStudio, defaultPhotoBackend, photoGpuBlocker, photoGpuDescription, supportsPhotoPathtracing } from './rasterPhoto'
 import { createScalePeople, familySizes } from './scalePeople'
 import { daylightLevels, lightingCircuits } from './lighting'
 import { createOutdoorLighting } from './outdoorLighting'
@@ -282,11 +282,11 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     if (!commands.current) throw new Error('Die Ansicht ist noch nicht bereit. Bitte erneut versuchen.')
     return commands.current.captureImage()
   }, [])
-  const [photo, setPhoto] = useState<PhotoOptions>({ enabled: false, lamps: 'auto', high: false, denoise: true, ev: 0 })
+  const [photo, setPhoto] = useState<PhotoOptions>(()=>({ enabled: false, backend: defaultPhotoBackend(isMobileMirrorDevice()), lamps: 'auto', high: false, denoise: true, ev: 0 }))
   const photoOptions = useRef(photo)
   const [familyStatus, setFamilyStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [photoStatus, setPhotoStatus] = useState(''), [photoError, setPhotoError] = useState('')
-  const [photoKind, setPhotoKind] = useState<PhotoStudio['kind']>('pathtracing')
+  const [photoKind, setPhotoKind] = useState<PhotoStudio['kind']>(()=>defaultPhotoBackend(isMobileMirrorDevice()))
   const [photoDiagnostic, setPhotoDiagnostic] = useState('')
   useEffect(() => { photoOptions.current = photo }, [photo])
   const latestSettings = useRef(settings)
@@ -346,21 +346,27 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       let lightingFloor = floorId
       const applyRoomLights = (value: SceneSettings) => model.setLighting(value.lightingMode === 'global' ? lightsOff : value.lights, lightingFloor)
       let renderRequested = true, importing = false, geometryKey = ''
-      let studio: PhotoStudio | undefined, rasterAttempted = false
-      const startRasterPhoto = (reason: string) => {
+      let studio: PhotoStudio | undefined, rasterAttempted = false, studioRequest: PhotoBackend | undefined, photoSerial = 0
+      const startRasterPhoto = (reason: string, selectedBeauty = false) => {
         if (cancelled || !photoOptions.current.enabled) return
         rasterAttempted = true
-        setPhotoDiagnostic(`${reason} · ${photoGpuDescription(renderer)}`)
+        const kind = selectedBeauty ? 'beauty' : 'raster'
+        setPhotoDiagnostic(selectedBeauty ? 'WebGL-Schönrender · keine Float-Renderziele oder Pathtracing nötig' : `${reason} · ${photoGpuDescription(renderer)}`)
         people.freeze()
-        const fallback = createRasterStudio(renderer, scene, camera, [model.group, people.group], sun, mode === 'walk' || roof ? null : floorId, furnished, isMobileMirrorDevice(), setPhotoStatus)
+        const value = latestSettings.current
+        const floors = (mode === 'walk' || roof ? floorIds : [floorId]).map(id=>makeFloor(id,'east',value.windows,value.entryRecess,value.bathPlan))
+        const fallback = createRasterStudio(renderer, scene, camera, [model.group, people.group], sun, mode === 'walk' || roof ? null : floorId, furnished, isMobileMirrorDevice(), setPhotoStatus, {
+          kind, floors, lighting: { ambient, sky, sun, globalFill, setDaylight: model.setDaylight,
+            normalDaylight: ()=>{ const latest=latestSettings.current;return daylightLevels(sunPosition(latest.hour,latest.season).altitude,latest.lightingMode).interior } }
+        })
         studio = fallback
-        fallback.setCeiling(latestSettings.current.interiorCeiling,latestSettings.current.interiorCeilingOG)
-        setPhotoKind('raster'); setPhotoError(''); setPhotoStatus('Kompatibel · Vorbereitung …'); renderRequested = true
+        fallback.setCeiling(value.interiorCeiling,value.interiorCeilingOG)
+        setPhotoKind(kind); setPhotoError(''); setPhotoStatus((selectedBeauty ? 'Schönrender' : 'Kompatibel')+' · Vorbereitung …'); renderRequested = true
       }
       const photoFailure = (reason: unknown) => {
         if (cancelled || !photoOptions.current.enabled) return
         console.warn('Fotomodus', reason)
-        const wasRaster = studio?.kind === 'raster'
+        const wasRaster = studio?.kind === 'raster' || studio?.kind === 'beauty'
         try { studio?.dispose() } catch (disposeError) { console.warn('Fotomodus aufräumen', disposeError) }
         studio = undefined; renderRequested = true
         if (!wasRaster && !rasterAttempted) {
@@ -781,23 +787,31 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           }
         }
         const photo = photoOptions.current
+        const backend = photo.backend ?? defaultPhotoBackend(isMobileMirrorDevice())
+        if ((!photo.enabled || backend !== studioRequest) && (studio || importing)) {
+          photoSerial++; importing=false; studio?.dispose(); studio=undefined; renderRequested=true
+        }
         if (photo.enabled && !studio && !importing) {
-          importing = true; rasterAttempted = false
-          setPhotoStatus('Fotomodus lädt …'); setPhotoKind('pathtracing'); setPhotoDiagnostic(photoGpuDescription(renderer))
-          if (!supportsPhotoPathtracing(renderer)) {
+          importing=true; rasterAttempted=false; studioRequest=backend
+          const serial=++photoSerial
+          setPhotoStatus('Fotomodus lädt …'); setPhotoKind(backend)
+          if (backend === 'beauty') {
+            try { startRasterPhoto('',true) } catch (reason) { photoFailure(reason) }
+            finally { importing=false }
+          } else if (!supportsPhotoPathtracing(renderer)) {
             try { startRasterPhoto(photoGpuBlocker(renderer)) } catch (reason) { photoFailure(reason) }
-            finally { importing = false }
+            finally { importing=false }
           } else {
+            setPhotoDiagnostic(photoGpuDescription(renderer))
             import('./photo').then(({ createStudio }) => {
-              if (cancelled || !photoOptions.current.enabled) return
+              if (cancelled || serial!==photoSerial || !photoOptions.current.enabled || photoOptions.current.backend==='beauty') return
               renderRequested = true
               people.freeze()
               studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure)
               studio.setCeiling(latestSettings.current.interiorCeiling,latestSettings.current.interiorCeilingOG)
-            }).catch(photoFailure).finally(() => { importing = false })
+            }).catch(reason=>{if(serial===photoSerial)photoFailure(reason)}).finally(() => { if(serial===photoSerial)importing=false })
           }
         }
-        if (!photo.enabled && studio) { studio.dispose(); studio = undefined; renderRequested = true }
         try {
           if (studio?.frame(now, photo, editor.visible, lightingFloor, renderRequested || renderer.shadowMap.needsUpdate)) { renderRequested = false; return }
         } catch (reason) { photoFailure(reason) }
@@ -953,11 +967,12 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       <ExteriorViewPresets onView={view=>commands.current?.presetView(view)}/>}
     {!comparison && !loading && !error && <details className="scene-settings" onToggle={event => { if (!event.currentTarget.open) setFacadeTarget(previous => previous?.overlay ? previous : null) }}><summary title="Sonne, Materialien und Öffnungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary><div className="settings-body">
       <div className="photo-panel">
-        <label className="check-setting"><input type="checkbox" checked={photo.enabled} onChange={event => { setPhotoError(''); setPhoto({ ...photo, enabled: event.target.checked }) }} />Fotomodus · automatisch</label>
+        <label className="check-setting"><input type="checkbox" checked={photo.enabled} onChange={event => { setPhotoError(''); setPhoto({ ...photo, enabled: event.target.checked }) }} />Fotomodus</label>
         {photoError && <p className="scene-design-error" role="alert">{photoError}</p>}
+        <label htmlFor="photo-backend">Renderqualität</label><select id="photo-backend" value={photo.backend ?? defaultPhotoBackend(isMobileMirrorDevice())} onChange={event=>{setPhotoError('');setPhoto({...photo,backend:event.target.value as PhotoBackend})}}><option value="beauty">Schönrender · schnell (empfohlen auf Handy)</option><option value="pathtracing">Pathtracing · aufwändig</option></select>
         {photo.enabled && <>
-          <p>{photoKind === 'raster' ? 'Kompatibler Fotomodus: WebGL statt Pathtracing. Originales 3D-Modell mit Fotolicht und hoher Auflösung. PNG speichert den aktuellen Blick.' : 'Beim Bewegen siehst du die Vorschau. Im Stand verfeinert sich das Bild automatisch. PNG speichert den aktuellen Stand.'}</p>
-          <details className="photo-diagnostics" open={photoKind === 'raster'}><summary>Grafikdiagnose</summary><p>{photoDiagnostic}</p></details>
+          <p>{photoKind === 'beauty' ? 'Schneller Schönrender: weiches Tageslicht, Raumreflexion und dezente Kontaktschatten. Gleiche 3D-Geometrie, kein Pathtracing. PNG speichert den aktuellen Blick.' : photoKind === 'raster' ? 'Pathtracing nicht verfügbar: kompatibler Schönrender mit optimierter Beleuchtung. PNG speichert den aktuellen Blick.' : 'Echtes Pathtracing: Beim Bewegen siehst du die Vorschau. Im Stand verfeinert sich das Bild automatisch. PNG speichert den aktuellen Stand.'}</p>
+          {photoKind !== 'beauty' && <details className="photo-diagnostics" open={photoKind === 'raster'}><summary>Grafikdiagnose</summary><p>{photoDiagnostic}</p></details>}
           <div className="lighting-mode"><button onClick={() => update({ hour: 13.5 })}>Tag · 13:30</button><button onClick={() => update({ hour: 23 })}>Nacht · 23:00</button></div>
           <label htmlFor="photo-lamps">Leuchten · Haus Ost</label>
           <select id="photo-lamps" value={photo.lamps} onChange={event => setPhoto({ ...photo, lamps: event.target.value as PhotoOptions['lamps'] })}>
