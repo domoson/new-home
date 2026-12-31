@@ -22,7 +22,7 @@ describe('saved scene designs', () => {
     const library = savedSnapshot(emptyDesignLibrary(), 'Fenster', settings)
     expect(startupScene(parseDesignLibrary(JSON.stringify(library))).windows).toEqual(settings.windows)
     expect(startupScene(library).west.windows).toBeUndefined()
-    expect(Object.keys(readSceneSettings(initialSettings).windows!)).toHaveLength(7)
+    expect(Object.keys(readSceneSettings(initialSettings).windows!)).toHaveLength(14)
     settings.windows['OG-o05-study-south'].width = 1.3
     expect(startupScene(library).windows!['OG-o05-study-south'].width).toBe(1.4)
     expect(() => readSceneSettings({ ...settings, windows: { 'OG-unknown': windowDraft(original) } })).toThrow()

@@ -1,3 +1,5 @@
+import { describeFamilyRooms, furnishFamilyFloor } from './familyPlan'
+import type { BathPlan } from './familyWindows'
 import { architectFloor, architectSkylights } from './architectFloor'
 import { architectStudy, longOpening } from './architectStair'
 import {doubleStudy} from './doubleStudy'
@@ -31,7 +33,7 @@ export const showDrempelWall = (wallId: string, setting: DrempelVisibility) => {
   const side = drempelSide(wallId)
   return side === undefined || setting[side]
 }
-export type Floor = { id: FloorId; name: string; elevation: number; height: number; rooms: Room[]; walls: Wall[]; furniture: Furniture[]; entryRecess?: Rect }
+export type Floor = { id: FloorId; name: string; elevation: number; height: number; rooms: Room[]; walls: Wall[]; furniture: Furniture[]; bathPlan?: BathPlan; entryRecess?: Rect }
 
 // E3 Bezugshöhen relativ zu OK FFB EG = 0.00 m (entspricht z_E3 - 0.16 m; RFB EG = -0.16 m, Gelände Ost = -0.31 m)
 export const e3DatumOffset = .16
@@ -188,10 +190,14 @@ export function roomArea(room: Room, floor: FloorId) {
   if (floor !== 'DG') return { floor: gross, living: gross }
   return { floor: gross, living: atticLivingArea(room) }
 }
-export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', windows: WindowEdits = {}, entryRecess = false): Floor {
+export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', windows: WindowEdits = {}, entryRecess = false, bathPlan?: BathPlan): Floor {
   if (architectStudy && houseSide === 'east' && id !== 'KG') return applyWindowEdits(architectFloor(id), windows)
   if(doubleStudy && id==='EG' && houseSide==='east') return doubleSiteFloor(cornerStudy(buildEgHolzhausE3Floor(id,houseSide),'B'))
-  const floor = applyWindowEdits(id === 'KG' ? buildProviderFloor(id, houseSide) : buildEgHolzhausE3Floor(id, houseSide), windows)
+  const floor = id === 'KG' ? buildProviderFloor(id, houseSide) : buildEgHolzhausE3Floor(id, houseSide)
+  const family = houseSide === 'east' && !doubleStudy && id !== 'KG' && bathPlan
+  if (family) furnishFamilyFloor(floor, family)
+  applyWindowEdits(floor, windows)
+  if (houseSide === 'east' && !doubleStudy && id !== 'KG') describeFamilyRooms(floor, Boolean(family))
   return entryRecess && houseSide === 'east' ? withEntryRecess(floor) : floor
 }
 export type Solid = Rect & { bottom: number; height: number; kind: 'wall' | 'stair' | 'floor' | 'rail'; id: string; footprint?: StairPoint[] }

@@ -2,8 +2,8 @@ import * as THREE from 'three'
 import { area, makeFloor, roofWindows, stairOpeningParts } from './model'
 import type { FloorId, Rect, WindowEdits } from './model'
 
-export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'east', windows?: WindowEdits) {
-  const floor = makeFloor(floorId, houseSide, windows)
+export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false) {
+  const floor = makeFloor(floorId, houseSide, windows, entryRecess, bathPlan)
   const apertures = floor.walls.filter(wall => ['east', 'north', 'south'].includes(wall.id)).flatMap(wall => wall.openings.filter(opening => !opening.infill && (opening.kind === 'window' || opening.id === 'terrace' || opening.id.startsWith('garden-door'))).map(opening => ({
     east: wall.axis === 'x' ? wall.x + opening.start + opening.width / 2 : wall.x - .2,
     south: wall.axis === 'z' ? wall.z + opening.start + opening.width / 2 : wall.id === 'north' ? wall.z + wall.depth + .2 : wall.z - .2,

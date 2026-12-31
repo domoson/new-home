@@ -47,7 +47,7 @@ function readArea(value: unknown): TimberArea {
   if (result.to <= result.from || result.top <= result.bottom) throw new Error('Ungültige Holzflächen-Grenzen.')
   return result
 }
-function readWindows(value: unknown, side: 'east' | 'west'): WindowEdits {
+function readWindows(value: unknown, side: 'east' | 'west', bathPlan?: SceneSettings['bathPlan']): WindowEdits {
   const entries = Object.entries(record(value))
   if (entries.length > 40) throw new Error('Zu viele Fensteränderungen.')
   const windows = Object.fromEntries(entries.sort(([left], [right]) => left.localeCompare(right)).map(([key, value]) => {
@@ -77,12 +77,12 @@ function readWindows(value: unknown, side: 'east' | 'west'): WindowEdits {
       }
     })
   }
-  for (const floor of floorIds) if (entries.some(([key]) => key.startsWith(`${floor}-`))) makeFloor(floor, side, windows)
+  for (const floor of floorIds) if (entries.some(([key]) => key.startsWith(`${floor}-`))) makeFloor(floor, side, windows, false, bathPlan)
   return windows
 }
 function readHouse(value: unknown, side: 'east' | 'west' = 'east'): HouseAppearance {
   const house = record(value), timber = house.timber === undefined ? {} : record(house.timber)
-  const windows = house.windows === undefined ? undefined : readWindows(house.windows, side)
+  const windows = house.windows === undefined ? undefined : readWindows(house.windows, side, side==='east' && house.bathPlan !== undefined ? choice(house.bathPlan, ['ost','quer']) : undefined)
   if (timber.areas !== undefined && (!Array.isArray(timber.areas) || timber.areas.length > 300)) throw new Error('Zu viele oder ungültige Holzflächen.')
   const areas = (timber.areas as unknown[] | undefined)?.map(readArea) ?? []
   if (new Set(areas.map(area => area.id)).size !== areas.length) throw new Error('Doppelte Holzflächen-ID.')
@@ -102,7 +102,10 @@ export function readSceneSettings(value: unknown): SceneSettings {
   const dgDrempel = record(settings.dgDrempel ?? {})
   if (Object.keys(lights).length > 500) throw new Error('Zu viele Lichtkreise.')
   return {
-    ...readHouse(settings), entryRecess: settings.entryRecess === undefined ? undefined : boolean(settings.entryRecess), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
+    ...readHouse(settings),
+    ...(settings.familyStudy === undefined ? {} : { familyStudy: choice(settings.familyStudy, ['paar','band','daenisch']) }),
+    ...(settings.bathPlan === undefined ? {} : { bathPlan: choice(settings.bathPlan, ['ost','quer']) }),
+    entryRecess: settings.entryRecess === undefined ? undefined : boolean(settings.entryRecess), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
     showSolar: settings.showSolar === undefined ? initialSettings.showSolar : boolean(settings.showSolar),
     dgDrempel: { north: boolean(dgDrempel.north ?? true), south: boolean(dgDrempel.south ?? true) },
     interiorCeiling: settings.interiorCeiling === undefined ? initialSettings.interiorCeiling : choice(settings.interiorCeiling, ceilingFinishes.map(finish => finish.id)),

@@ -1,3 +1,5 @@
+import { familyWindows } from './familyWindows'
+import type { BathPlan, FamilyStudy } from './familyWindows'
 import { architectStudy } from './architectStair'
 import { doubleStudy } from './doubleStudy'
 import * as SunCalc from 'suncalc'
@@ -63,7 +65,7 @@ export type PlasterProfile = 'smooth' | 'fine' | 'comb-vertical'
 export type HouseAppearance = { plasterProfile?: PlasterProfile; facade: string; roof: string; roofTrim: string; entryDoor: string; frame: string; frameInside: string; composition: FacadeComposition; woodTone: number; woodProfile: WoodProfile; timber?: TimberOptions; entryCanopy?: boolean; windows?: WindowEdits }
 export type WestHouseView = 'shell' | 'detailed' | 'hidden'
 export type { CeilingFinish } from './interiorCeiling'
-export type SceneSettings = HouseAppearance & { entryRecess?: boolean; showSolar: boolean; dgDrempel: DrempelVisibility; interiorCeiling: import('./interiorCeiling').CeilingFinish; people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; season: 'summer' | 'spring' | 'winter'; west: HouseAppearance; westHouseView: WestHouseView; surroundings: boolean; landscaping: boolean; transparentGround: boolean; lights: Record<string, boolean>; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number }
+export type SceneSettings = HouseAppearance & { familyStudy?: FamilyStudy; bathPlan?: BathPlan; entryRecess?: boolean; showSolar: boolean; dgDrempel: DrempelVisibility; interiorCeiling: import('./interiorCeiling').CeilingFinish; people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; season: 'summer' | 'spring' | 'winter'; west: HouseAppearance; westHouseView: WestHouseView; surroundings: boolean; landscaping: boolean; transparentGround: boolean; lights: Record<string, boolean>; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number }
 export const previousStandardAppearance: HouseAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, frameInside: finishes.frame[0].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', entryCanopy: true, timber: { surface: 'fresh', windows: 'reveals' } }
 // Material studies are digital color approximations, not a manufacturer's
 // guaranteed finish on larch. The rendering series used Verano 4470 as a guide.
@@ -88,6 +90,16 @@ export const danishWindows: WindowEdits = {
   'DG-d01-child1-east': {start:3.519,width:1.219,sill:.50,height:1.72,windowLayout:{columns:1,frenchBalcony:1,fields:[left]}},
   'DG-d02-child2-east': {start:5.873,width:1.219,sill:.50,height:1.72,windowLayout:{columns:1,frenchBalcony:1,fields:[left]}},
 }
+export function applyFamilyStudy(settings: SceneSettings, study: FamilyStudy): SceneSettings {
+  if (!danishStandard) return settings
+  const old = study === 'daenisch'
+  return { ...settings, ...danishExterior, entryRecess: true, entryCanopy: false,
+    frame: study === 'band' ? finishes.frame[0].color : danishExterior.frame,
+    entryDoor: study === 'band' ? danishExterior.frame : danishExterior.entryDoor,
+    familyStudy: study, bathPlan: old ? undefined : study === 'paar' ? 'ost' : 'quer',
+    windows: old ? structuredClone(danishWindows) : familyWindows(study),
+  }
+}
 export const initialAppearance: HouseAppearance = danishStandard
   ? {...previousStandardAppearance,...danishExterior,frameInside:finishes.frame[0].color,entryCanopy:false}
   : previousStandardAppearance
@@ -107,7 +119,7 @@ export function exteriorStyleId(appearance: HouseAppearance) {
   return exteriorStyles.find(style => (Object.keys(style.appearance) as (keyof ExteriorAppearance)[]).every(key => key === 'timber' ? (appearance.timber?.surface ?? 'fresh') === (style.appearance.timber?.surface ?? 'fresh') && (appearance.timber?.windows ?? 'none') === (style.appearance.timber?.windows ?? 'none') : appearance[key] === style.appearance[key]))?.id ?? 'custom'
 }
 export const initialSettings: SceneSettings = { ...initialAppearance, showSolar: !architectStudy,
-  ...(danishStandard ? { entryRecess:true, windows:danishWindows } : {}),
+  ...(danishStandard ? { entryRecess:true, windows:familyWindows('paar'),familyStudy:'paar',bathPlan:'ost' } : {}),
   ...(architectStudy ? {
     composition: 'timber', woodProfile: 'boards', woodTone: 0, entryCanopy: false,
     frame: finishes.frame[1].color, frameInside: finishes.frame[1].color,

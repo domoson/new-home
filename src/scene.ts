@@ -97,7 +97,7 @@ function floorTexture() {
   return texture
 }
 
-export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits } = {}, westHouseView: WestHouseView = initialSettings.westHouseView, entryRecess = false): SceneModel {
+export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits; bathPlan?: import('./familyWindows').BathPlan } = {}, westHouseView: WestHouseView = initialSettings.westHouseView, entryRecess = false): SceneModel {
   const group = new THREE.Group(), colliders: ColliderShape[] = [], triangles: SceneModel['triangles'] = [], doors: DoorModel[] = []
   const siteGroup = new THREE.Group(), siteTriangles: SceneModel['triangles'] = []
   const textures: THREE.Texture[] = [], materials: THREE.Material[] = []
@@ -133,6 +133,11 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const roofTrimMaterial = mat(initialAppearance.roofTrim)
   const entryDoorMaterial = mat(initialAppearance.entryDoor, .45)
   entryDoorMaterial.metalness = .35
+  const limestone = mat('#c8bfb0', .77)
+  const brushed = mat('#746d62', .47)
+  brushed.metalness = .42
+  const opal = mat('#fff6de', .56)
+  opal.emissive.set('#ffdfa0')
   const mirrorMaterial = mat('#c8dadb', .12)
   mirrorMaterial.metalness = .65
   const hallLacquer = mat('#ddd3c5', .72), bronze = mat('#776451', .36)
@@ -146,6 +151,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const roofCourseMaterial = mat(initialAppearance.roof)
   roofCourseMaterial.color.copy(roofMaterial.color).multiplyScalar(.72)
   const groundMaterial = mat('#ffffff', 1); groundMaterial.side = THREE.DoubleSide
+  const satin = mat('#d5e0dc', .68)
+  satin.emissive.set('#434a46')
+  satin.name = 'Sichtschutzglas · matt'
   const glass = new THREE.MeshStandardMaterial({ color: '#bddadc', roughness: .15, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide }); materials.push(glass)
   const balconyGlass = new THREE.MeshStandardMaterial({ color: '#d6e8e4', roughness: .04, metalness: .1, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide })
   const balconyGlassEdge = new THREE.MeshStandardMaterial({ color: '#8cb8aa', roughness: .2, transparent: true, opacity: .8, depthWrite: false })
@@ -211,7 +219,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       return mesh
     }
     if (!['plant', 'tv', 'shower'].includes(kind)) for (const part of furnitureVolumes(item)) colliders.push({ position: new THREE.Vector3(part.x + part.width / 2, elevation + part.bottom + part.height / 2, part.z + part.depth / 2), size: new THREE.Vector3(part.width, part.height, part.depth), rotation: new THREE.Quaternion() })
-    if (isBoschCookit(item)) {
+    if (windowEdits.bathPlan && item.id.startsWith('bath-') && kind !== 'cabinet') {
+      group.add(sanitaryFurniture(item, elevation, { ceramic, steel: brushed, timber, stone: limestone, dark, mirror: mirrors.create, opal }))
+    } else if (isBoschCookit(item)) {
       group.add(buildBoschCookit(item, elevation, materials))
     } else if (coffeeDetails(item.id)) {
       group.add(buildCoffeeFurniture(item, elevation, materials))
@@ -559,6 +569,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       box(x, z, width, depth, .88, .73, dark); box(x + .025, z - .003, width - .05, .003, .9, .68, teal)
     } else if (kind === 'tv' && item.angle === Math.PI / 2) {
       box(x, z, width, depth, .88, .73, dark); box(x + .025, z + depth, width - .05, .003, .9, .68, teal)
+    } else if (item.id === 'study-tv' && item.bottom) {
+      box(x,z,width,depth,0,height,dark)
     } else if (kind === 'tv' && item.angle === Math.PI) {
       box(x, z, width, depth, .88, .73, dark); box(x - .003, z + .025, .003, depth - .05, .9, .68, teal)
     } else if (kind === 'tv') {
@@ -611,7 +623,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const party = furnished && includeSite && renderedFloors.includes('KG') && makeFloor('KG').furniture.some(item => item.id === 'party-sofa') ? createPartyRoom(materials) : undefined
   if (party) group.add(party.group)
   for (const id of renderedFloors) {
-    const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east, Boolean(recess)), base = floor.elevation
+    const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east, Boolean(recess), windowEdits.bathPlan), base = floor.elevation
     for (const detail of raffstores(floor)) {
       const blind = createRaffstore(detail, base, facade, frameMaterial)
       blinds.push(blind); group.add(blind.group)
@@ -707,6 +719,33 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         addBox(rect(recess.x + .27, recess.z + recess.depth - .063, .07, .047), base + 1.907, .004, ceramic, false).name = 'entry-recess-wall-light-diffuser'
       }
     }
+    if (windowEdits.bathPlan && id === 'OG' && surfaces) {
+      // Continuous 120 × 60 cm limestone courses on the wet walls. The
+      // entrance and northern opening stay clear of all the tile faces.
+      const tile = (surface: Rect, top: number, along: 'x' | 'z') => {
+        const mesh = addBox(surface, base, cut ? Math.min(top,1.05) : top, surfaces.tile.material, false)
+        const pos = mesh.geometry.getAttribute('position'), uv = mesh.geometry.getAttribute('uv')
+        for (let i=0; i<pos.count; i++) {
+          const u = along==='x' ? mesh.position.x+pos.getX(i) : mesh.position.z+pos.getZ(i)
+          uv.setXY(i, u/3.6, (mesh.position.y-base+pos.getY(i))/1.2)
+        }
+        mesh.name = 'bath-stone-course'
+      }
+      const northSill = floor.walls.find(w=>w.id==='north')!.openings.find(o=>o.id==='o02-bath')!.sill
+      if (northSill > .005) tile(rect(2.534,.347,windowEdits.bathPlan==='ost'?4.311:3.436,.005),Math.min(1.195,northSill-.005),'x')
+      tile(rect(6.845,.347,.005,2.643),windowEdits.bathPlan==='ost'?2.6:1.195,'z')
+      if (windowEdits.bathPlan==='quer') tile(rect(3.948,3.176,2.902,.005),2.6,'x')
+      const screen = floor.walls.find(w=>w.id==='og_bath_glass')!
+      const long = screen.axis==='x'
+      const edge = long ? rect(screen.x+screen.width-.012,screen.z-.002,.012,.014) : rect(screen.x-.002,screen.z,.014,.012)
+      addBox(edge,base,cut?1.05:screen.height!,brushed,false).name='bath-glass-edge'
+      if (!cut) addBox(screen,base+screen.height!, .012,brushed,false).name='bath-glass-cap'
+      const privacy = floor.walls.find(w=>w.id==='og_bath_privacy')!
+      for(const delta of [.25,.55]) {
+        const hook = long ? rect(5.65+delta,3.129,.021,.047) : rect(privacy.x+delta,privacy.z-.047,.021,.047)
+        if (!cut) addBox(hook,base+1.31,.026,brushed,false,true).name='bath-towel-hook'
+      }
+    }
     for (const wall of floor.walls) {
       const exteriorFace = { east: 0, west: 1, south: 4, north: 5, 'entry-recess-back': 0, 'entry-recess-north': 4, 'entry-recess-south': 5 }[wall.id]
       const interiorFace = { east: 1, west: 0, south: 5, north: 4, 'entry-recess-back': 1, 'entry-recess-north': 1, 'entry-recess-south': 4 }[wall.id]
@@ -716,7 +755,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const height = cut ? 1.05 : id === 'DG' ? legacyWestPartition ? atticCeiling.height : atticRidgeHeight : floor.height
       for (const solid of wallSolids(wall, height)) {
         if (solid.footprint) addStairSolid(solid, base, plaster).userData.mirrorOccluder = true
-        else if (id !== 'DG') { const mesh = addBox(solid, base + solid.bottom, solid.height, wall.id === guestWcLedge.id ? [plaster, plaster, stone, plaster, stone, plaster] : wallMaterials); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
+        else if (id !== 'DG') { const mesh = addBox(solid, base + solid.bottom, solid.height, wall.id === 'og_bath_glass' ? glass : wall.id.startsWith('og_bath_') && wall.height ? limestone : wall.id === guestWcLedge.id ? [plaster, plaster, stone, plaster, stone, plaster] : wallMaterials); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
         else {
           for (const { z0, z1, heights } of atticWallProfile(solid.z, solid.z + solid.depth, solid.bottom, solid.bottom + solid.height, legacyWestPartition ? westCeilingHeight : undefined)) {
             const wedgeInteriorFace = { north: 3, south: 2, west: 5, east: 4 }[wall.id]
@@ -742,6 +781,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         if (opening.kind === 'window') {
           if (openHeight <= 0) continue
           const glazing = opening.cornerGlazing ? { ...opening, width: (wall.axis === 'x' ? wall.width : wall.depth) - opening.start + (wall.axis === 'x' ? construction.exteriorWall / 2 : -construction.exteriorWall / 2) } : opening
+          const pane = windowEdits.bathPlan && opening.id === 'o02-bath' ? satin : glass
           const openingFrame = opening.infill === 'aluminium' ? entryDoorMaterial : frameMaterial
           const fixedBox = (start: number, bottom: number, width: number, height: number, material: THREE.Material, thickness = .08) => {
             const bounds = wall.axis === 'x' ? rect(east + start, south - thickness / 2, width, thickness) : rect(east - thickness / 2, south + start, thickness, width)
@@ -772,7 +812,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           if (lowerFixed) fixedBox(windowFrame, lowerFixed - windowJoint / 2, glazing.width - 2 * windowFrame, windowJoint, frameMaterial).name = `${id}-${opening.id}-transom-0`
           for (const panel of windowPanels(glazing)) {
             if (panel.fixed) {
-              const infill = fixedBox(panel.start, panel.bottom, panel.width, panel.height, opening.infill === 'aluminium' ? entryDoorMaterial : glass, opening.infill ? .036 : .03)
+              const infill = fixedBox(panel.start, panel.bottom, panel.width, panel.height, opening.infill === 'aluminium' ? entryDoorMaterial : pane, opening.infill ? .036 : .03)
               infill.name = `${id}-${opening.id}-fixed-${panel.column}`
               if (opening.infill) infill.userData.openingInfill = opening.infill
               continue
@@ -784,7 +824,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             pivot.position.set(east + (wall.axis === 'x' ? start : 0), base + opening.sill + panel.bottom + windowGap, south + (wall.axis === 'z' ? start : 0))
             pivot.rotation.y = (wall.axis === 'x' ? 0 : -Math.PI / 2) + (reverseHinge ? Math.PI : 0)
             group.add(pivot)
-            const mesh = addBox(rect(.035, -.015, width - .07, .03), .035, height - .07, glass, false, false, pivot)
+            const mesh = addBox(rect(.035, -.015, width - .07, .03), .035, height - .07, pane, false, false, pivot)
             const sashMaterials = frameFaces((wall.id === 'south') !== reverseHinge ? 5 : 4)
             for (const edge of [0, width - .035]) addBox(rect(edge, -.03, .035, .06), 0, height, sashMaterials, false, false, pivot).userData.windowFrame = `${id}-${opening.id}`
             for (const bottom of [0, height - .035]) addBox(rect(.035, -.03, width - .07, .06), bottom, .035, sashMaterials, false, false, pivot).userData.windowFrame = `${id}-${opening.id}`
@@ -1176,7 +1216,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(shell)
   }
   const west = includeSite && westHouseView === 'detailed' ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, 'hidden') : undefined
-  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east)
+  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess)
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
     for (const collider of west.colliders) colliders.push({ position: new THREE.Vector3(-collider.position.x - housePlacement.x, collider.position.y, collider.position.z + partner.z + housePlacement.z), size: collider.size.clone(), rotation: new THREE.Quaternion(collider.rotation.x, -collider.rotation.y, -collider.rotation.z, collider.rotation.w) })

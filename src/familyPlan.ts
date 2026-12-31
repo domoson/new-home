@@ -1,0 +1,116 @@
+import type { Floor, Furniture, Rect, Wall } from './model'
+import type { BathPlan } from './familyWindows'
+import { subtract } from './suedostStudy'
+import { windowPanels } from './windowLayout'
+
+const fixture = (id: string, kind: Furniture['kind'], x: number, z: number, width: number, depth: number, height: number, angle = 0): Furniture =>
+  ({ id: 'bath-'+id, kind, x,z,width,depth,height, angle, concealedFittings: true })
+const wall = (id: string, x: number, z: number, width: number, depth: number, height: number): Wall =>
+  ({ id: 'og_bath_'+id, x,z,width,depth,height, axis: width > depth ? 'x' : 'z', openings: [] })
+
+// Dimensions are finished surfaces. The recess stops inside the independent
+// shower service lining. Nothing is carved into the structural timber walls.
+export function familyBath(plan: BathPlan) {
+  const east = plan === 'ost'
+  const head = east ? wall('shower_back',5.735,2.99,1.115,.191,2.6) : wall('shower_back',3.788,2.101,.16,1.08,2.6)
+  head.recesses = [{
+    ...(east ? {x:5.97,z:2.99,width:.62,depth:.11} : {x:3.838,z:2.33,width:.11,depth:.62}),
+    bottom:1.47,height:.31,
+  }]
+  const walls = [
+    head,
+    east ? wall('glass',5.735,1.96,.01,1.03,2.12) : wall('glass',3.948,2.091,1.10,.01,2.12),
+    east ? wall('privacy',3.788,2.045,.90,.12,1.42) : wall('privacy',5.97,.527,.10,.77,1.42),
+    east ? wall('cistern',3.788,2.165,.18,1.016,1.18) : wall('cistern',5.97,.347,.88,.18,1.18),
+  ]
+  const furniture: Furniture[] = [
+    fixture('vanity','sink',2.554,.357,1.60,.51,.86),
+    east ? fixture('tub','bath',5.04,.357,1.80,.78,.59) : fixture('tub','bath',4.24,.357,1.72,.76,.59),
+    east ? fixture('shower','shower',5.745,1.19,1.10,1.80,.004,Math.PI)
+         : fixture('shower','shower',3.948,2.101,1.70,1.08,.004,-Math.PI/2),
+    east ? fixture('wc','wc',3.968,2.49,.54,.37,.43,-Math.PI/2) : fixture('wc','wc',6.275,.527,.37,.54,.43),
+    { ...fixture('towel-radiator','machine',2.534,.979,.10,.40,.90,-Math.PI/2), bottom:.48 },
+  ]
+  if (east) furniture.push({...fixture('linen','cabinet',4.17,.357,.85,.39,.50),front:'south',color:'#b89570'})
+  const envelope: Rect[] = [
+    {x:2.534,z:.347,width:1.254,depth:2.035},
+    {x:3.788,z:.347,width:3.062,depth:2.834},
+  ]
+  const parts = envelope.flatMap(rect=>subtract(rect,walls))
+  return { walls, furniture, parts }
+}
+
+// Only modify freshly built east floors. Unversioned snapshots keep all
+// original partitions, equipment and axes, even when a window is edited.
+export function furnishFamilyFloor(floor: Floor, plan: BathPlan) {
+  floor.bathPlan = plan
+  const adjust = (id: string, props: Partial<Furniture>) => {
+    const item = floor.furniture.find(item=>item.id===id)!
+    Object.assign(item, props)
+  }
+  if (floor.id==='OG') {
+    const bath = familyBath(plan)
+    floor.walls = floor.walls.filter(w=>!['og_bath_privacy','og_bath_shower_partition'].includes(w.id)).concat(bath.walls)
+    floor.furniture = floor.furniture.filter(f=>!f.id.startsWith('bath-')).concat(bath.furniture)
+    const room = floor.rooms.find(r=>r.id==='bath')!
+    room.parts = bath.parts
+    room.spawn = [4.8,1.58]
+    room.color = '#e6ded2'
+    room.note = (plan==='ost'
+      ? 'Walk-in-Dusche 180 × 110 cm im Osten, 103 cm Festglas und 77 cm seitlicher Einstieg, 82 cm bis zur Wanne (180 × 78 cm). WC hinter einer 142 cm hohen Wandscheibe, Wäscheauszüge am Fenster.'
+      : 'Querdusche 170 × 108 cm an der Galerie mit offenem Ostende. Wanne 172 × 76 cm und WC in der Nordostecke. Engste Stelle zwischen Sichtschutz und Dusche rund 80 cm.') +
+      ' Schwebender Eichenwaschtisch 160 × 51 cm mit zwei Armaturen, Wandspiegel und Handtuchheizung. Sichtschutzglas nach Norden. Entwurf, Gefälle, Leitungen und Abdichtung noch zu prüfen.'
+    adjust('sleep-wardrobe',{x:3.448,width:.60})
+    adjust('gallery-window-seat',{height:.43})
+    // Monitor and plant stay south of / north of the opening sash.
+    adjust('study-plant',{x:4.83,z:5.02,width:.34,depth:.34})
+    adjust('study-desk',{z:7.22,depth:1.40})
+    adjust('study-chair',{z:7.68})
+    adjust('study-sideboard',{z:8.66,depth:1.01})
+    adjust('study-tv',{bottom:.88,height:.73,z:8.76})
+    adjust('guest-sofa',{x:4.24,z:8.15,width:.82,depth:2.02})
+  } else if (floor.id==='DG') {
+    // Shift only the 155 mm partition east of the landing. Both room
+    // polygons meet its new faces. The stair, landing and doors stay fixed.
+    const delta = .325
+    const partition = floor.walls.find(w=>w.id==='dg_child_separator')!
+    partition.z += delta
+    const end = (id: string) => floor.rooms.find(r=>r.id===id)!.parts.find(part=>part.x===partition.x)!
+    end('child-north').depth += delta
+    const south = end('child-south')
+    south.z += delta
+    south.depth -= delta
+    adjust('child1-bed',{x:4.85,width:1.99})
+    adjust('child1-desk',{z:partition.z-.80,depth:.79})
+    adjust('child1-chair',{z:partition.z-1.40})
+    adjust('child2-desk',{z:south.z+.01})
+    adjust('child2-chair',{z:south.z+.88})
+    adjust('child2-plant',{x:.52,z:8.05,width:.35,depth:.35})
+  }
+  return floor
+}
+
+// Describe the actual editable openings, including saved overrides.
+export function describeFamilyRooms(floor: Floor, modern: boolean) {
+  const byId = (id:string) => floor.walls.flatMap(w=>w.openings).find(o=>o.id===id)!
+  const cm = (n:number) => (100*n).toLocaleString('de-DE',{maximumFractionDigits:1})
+  const info = (id:string) => {
+    const o = byId(id), layout = o.windowLayout, n = windowPanels(o).filter(p=>!p.fixed).length
+    return cm(o.width)+' × '+cm(o.height)+' cm, BRH '+cm(o.sill)+' cm'+(n ? ', '+n+' Drehflügel' : ', fest')+
+      (layout?.lowerFixed ? ', festes Unterlicht' : '')+(layout?.frenchBalcony ? ', Glasbrüstung OK '+cm(layout.frenchBalcony)+' cm' : '')
+  }
+  for(const room of floor.rooms) {
+    switch(room.id) {
+      case 'living': room.note = 'Offene Küche mit Halbinsel, Spülenzeile am Ostfenster ('+info('e04-kitchen')+'). Essplatz vor der Festverglasung ('+info('e05-living-fixed')+'). Terrassenfront '+cm(byId('e06w-living-south').width+byId('e06-terrace').width)+' cm breit.'; break
+      case 'entry': room.note = 'Garderobe mit 145 cm Schrankbreite, Schuhbank, Tylko-Kommode und Putzschrank. Nordfenster '+info('e03-hall-fixed')+'.'; break
+      case 'wc': room.note = 'Gäste-WC mit 18 cm tiefer Vorwand, Kompakt-WC, Handwaschplatz, Spiegelschrank und Handtuchheizung. Nordfenster '+info('e02-wc')+'.'; break
+      case 'tech': if(floor.id==='EG') room.note = 'Haustechnik unter dem Treppenlauf mit Wärmepumpe, Trinkwasserspeicher, Wasserzähler, Elektroverteilung und PV-Speicher.'; else if(floor.id==='OG') room.note = 'Wäsche und Lüftung im OG mit Waschmaschine und Trockner nebeneinander. Nordfenster '+info('o01-hwr')+'.'; break
+      case 'bath': if (!modern) room.note='Waschtisch 168 × 45 cm, Wanne 178 × 79 cm und Dusche 109 × 104 cm mit abgetrenntem WC.'; room.note += ' Nordfenster '+info('o02-bath')+'.'; break
+      case 'hall': if(floor.id==='DG') room.note='Beide Kinderzimmer sind direkt vom Treppenaustritt erreichbar.'; else if(floor.id==='OG') room.note = 'Galerie mit 150 cm offener Verbindung zur Treppe, 90 cm zwischen den Einbauten und '+(modern ? 43 : 48)+' cm hoher Bank mit 5,5 cm Sitzauflage. Ostfenster '+info('o03a-gallery-east')+'. Absturzsichernde Verglasung ab Sitzbank nachweisen.'; break
+      case 'bedroom': room.note = (modern ? 'Schrankwand 393 × 60 cm, 111 cm frei am Bettende. ' : 'Doppelbett und Schrankwand im Südwesten. ')+'Südfenster '+info('o04-sleep-south')+'.'; break
+      case 'office': room.note = 'Schreibtisch '+(modern ? 140 : 133)+' × 79 cm südlich des Ostfensters ('+info('o03-study-east')+'). Südfenster '+info('o05-study-south')+(modern ? '. Gästesofa als Längsschläfer für eine Person.' : '.'); break
+      case 'child-north': case 'child-south': room.note = 'Dachflächenfenster und Giebelfenster ('+info(room.id==='child-north'?'d01-child1-east':'d02-child2-east')+'). Absturzsicherung und Rettungsweg in der Werkplanung klären.'; break
+    }
+  }
+  return floor
+}

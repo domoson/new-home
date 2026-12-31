@@ -12,7 +12,9 @@ export function raffstores(floor: Floor): Raffstore[] {
       const corner = !!(opening.cornerGlazing || companion?.cornerGlazing)
       const north = wall.id === 'north'
       const face = wall.axis === 'x' ? wall.z + (north ? 0 : wall.depth) : wall.x + wall.width
-      const plane = face + (north ? raffstoreDetail.setback : -raffstoreDetail.setback)
+      // Leave clearance between the 35 mm guide and the U-channel of the glass guard.
+      const setback = opening.windowLayout?.frenchBalcony ? .04 : raffstoreDetail.setback
+      const plane = face + (north ? setback : -setback)
       const start = (wall.axis === 'x' ? wall.x : wall.z) + opening.start
       const end = corner ? (wall.axis === 'z' ? wall.z + wall.depth : Math.max(...floor.walls.map(other => other.x + other.width))) - raffstoreDetail.setback : start + opening.width + (companion?.width ?? 0)
       const boxWidth = end - start + (corner ? raffstoreDetail.setback : 0)

@@ -575,7 +575,8 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
           const ray = new THREE.Raycaster(new THREE.Vector3(item.x + housePlacement.x + item.width / 2, floor.elevation + item.height + .01, item.z + housePlacement.z + item.depth / 2), new THREE.Vector3(0, -1, 0))
           const hit = ray.intersectObject(bowl.parent!, true)[0]
           expect(hit, item.id).toBeDefined()
-          expect(floor.elevation + item.height - hit.point.y, item.id).toBeGreaterThan(item.kind === 'bath' ? .4 : .12)
+          // The compact guest basin has a 104 mm shell including its bottom.
+          expect(floor.elevation + item.height - hit.point.y, item.id).toBeGreaterThan(item.kind === 'bath' ? .4 : item.id === 'guest-sink' ? .095 : .12)
           expect(new THREE.Box3().setFromObject(bowl).max.y, item.id).toBeCloseTo(floor.elevation + item.height - (item.kind === 'wc' ? .039 : 0), 3)
         }
       }

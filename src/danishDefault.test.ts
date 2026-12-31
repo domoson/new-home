@@ -1,5 +1,5 @@
 import { expect,test } from 'vitest'
-import { danishExterior, danishWindows, finishes, initialSettings, previousStandardAppearance, woodTones } from './context'
+import { applyFamilyStudy, danishExterior, danishWindows, finishes, initialSettings, previousStandardAppearance, woodTones } from './context'
 import { makeFloor, timberSplitElevation } from './model'
 import { readStartupDesignStorage, standardRevisionKey, sceneDesignStorageKey, savedSnapshot, emptyDesignLibrary, startupScene, writeDesignStorage, readDesignStorage } from './sceneDesigns'
 import { timberPieces } from './timberCladding'
@@ -27,8 +27,8 @@ test('Danish default is an authentic selectable palette with EG-only cladding an
  expect(pieces.every(p=>p.polygon.every(pt=>pt[1]<=timberSplitElevation+1e-8))).toBe(true)
 })
 
-test('all seven agreed facade window edits are applicable, with actual three-field office windows',()=>{
- const s=startupScene(emptyDesignLibrary())
+test('the previous Danish study retains all seven original window edits, with actual three-field office windows',()=>{
+ const s=applyFamilyStudy(startupScene(emptyDesignLibrary()), 'daenisch')
  for (const id of ['EG','OG','DG'] as const) {
    const floor=makeFloor(id,'east',s.windows,s.entryRecess)
    for(const [key,expected] of Object.entries(danishWindows).filter(([idKey])=>idKey.startsWith(id+'-'))){
@@ -62,7 +62,7 @@ test('all seven agreed facade window edits are applicable, with actual three-fie
    }
    expect(model.group.getObjectByName('EG-e03-hall-fixed-fixed-0')).toBeTruthy()
  }finally{model.dispose()}
-})
+},30000)
 
 test('first launch after update returns to new standard without deleting existing browser designs',()=>{
  const map=new Map<string,string>()

@@ -1,3 +1,5 @@
+import { familyStudies } from './familyWindows'
+import type { FamilyStudy } from './familyWindows'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy,doubleCarport,doubleBikes} from './doubleStudy'
 import {doubleStudyBalance} from './gardenAreas'
@@ -13,7 +15,7 @@ import SetbackDetails from './SetbackDetails'
 import ProviderDetails from './ProviderDetails'
 import { siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
-import { deedParcelArea, siteArea, siteHalfArea } from './context'
+import { applyFamilyStudy, danishStandard, deedParcelArea, siteArea, siteHalfArea } from './context'
 import { readStartupDesignStorage, startupScene } from './sceneDesigns'
 import { applyFacadeStudy, facadeStudyById } from './facadeStudies'
 import type { FacadeStudyAppearance } from './facadeStudies'
@@ -41,10 +43,15 @@ export default function App() {
   const [siteItem, setSiteItem] = useState<SiteItem>(siteItems.find(item => item.id === 'carport-east')!)
   const [designStartup] = useState(() => readStartupDesignStorage({ getItem: key => window.localStorage.getItem(key), setItem:(key,value)=>window.localStorage.setItem(key,value) }))
   const [designLibrary, setDesignLibrary] = useState(designStartup.library)
-  const [designId, setDesignId] = useState(designStartup.library.lastSavedId ?? '')
+  const requestedStudy = new URLSearchParams(location.search).get('entwurf') as FamilyStudy
+  const [designId, setDesignId] = useState(danishStandard && Object.hasOwn(familyStudies,requestedStudy) ? '' : designStartup.library.lastSavedId ?? '')
+  const [bathError,setBathError] = useState('')
   const requestedFacadeStudy = facadeStudyById(new URLSearchParams(location.search).get('fassade'))
   const [settings, setSettings] = useState(() => {
-    const value = applyFacadeStudy(startupScene(designStartup.library), requestedFacadeStudy?.id)
+    const study = requestedStudy
+    const saved = startupScene(designStartup.library)
+    const chosen = Object.hasOwn(familyStudies, study) ? applyFamilyStudy(saved,study) : saved
+    const value = applyFacadeStudy(chosen, requestedFacadeStudy?.id)
     return new URLSearchParams(location.search).get('eingang') === 'ruecksprung' ? { ...value, entryRecess: true } : value
   })
   const priorFacadeStudy = useRef<{ designId: string; appearance: FacadeStudyAppearance } | null>(null)
@@ -122,7 +129,7 @@ export default function App() {
     host.addEventListener('wheel', wheel, { passive: false })
     return () => host.removeEventListener('wheel', wheel)
   }, [mode])
-  const floor = makeFloor(floorId, 'east', settings.windows, settings.entryRecess)
+  const floor = makeFloor(floorId, 'east', settings.windows, settings.entryRecess, settings.bathPlan)
   const activeRoom = floor.rooms.find(room => room.id === selected) ?? floor.rooms[0]
   const wcClearances = activeRoom?.id === 'wc' ? guestWcClearances(floor) : undefined
   const cm = (metres: number) => Math.round(metres * 100)
@@ -201,6 +208,40 @@ export default function App() {
           <a href="?variante=architekt" aria-current={architectStudy&&!architectV2?'page':undefined}>Architekt 1</a>
           <a href="?variante=architekt2" aria-current={architectV2?'page':undefined}>Architekt 2</a>
         </nav>}
+        {danishStandard && <div className="family-study">
+          <label>Hausentwurf
+            <select value={settings.familyStudy ?? ''} onChange={event => {
+              const study = event.target.value as FamilyStudy
+              setSettings(previous => applyFamilyStudy(previous,study))
+              setDesignId('')
+              const url = new URL(location.href)
+              setBathError('')
+              url.searchParams.delete('entwurf')
+              url.searchParams.delete('fassade')
+              history.replaceState(null,'',url)
+            }}>
+              <option value="" disabled>Individueller Entwurf</option>
+              {Object.entries(familyStudies).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          {settings.bathPlan && <label>Familienbad
+            <select value={settings.bathPlan} onChange={event => {
+              const bathPlan = event.target.value === 'quer' ? 'quer' : 'ost'
+              try {
+                makeFloor('OG','east',settings.windows,false,bathPlan)
+                setSettings(previous=>({...previous,bathPlan}))
+                setBathError('')
+              } catch (error) {
+                setBathError(error instanceof Error ? error.message : 'Bitte Fensterposition prüfen.')
+              }
+            }}>
+              <option value="ost">A · Ostdusche 180 × 110</option>
+              <option value="quer">B · Querdusche 170 × 108</option>
+            </select>
+          </label>}
+          {bathError && <small role="alert">{bathError}</small>}
+          <small>Der Hausentwurf setzt Fenster, Bad und Außenfarben neu. Eigene Änderungen vorher in 3D speichern.</small>
+        </div>}
         <div className="variant-label">{(floorId === 'KG' ? cellar : house).width.toLocaleString('de-DE', { minimumFractionDigits: 2 })} × {(floorId === 'KG' ? cellar : house).depth.toLocaleString('de-DE', { minimumFractionDigits: 2 })} m · Osthälfte · Ohne Keller</div>
         <div className="floor-heading"><h2>{floor.name}</h2><span>{floorId}</span></div>
         <div className="level-metrics"><div><strong>{format(total)}<small> m²</small></strong><span>Lichte Raumflächen</span></div><div><strong>{floorId === 'DG' ? '35°' : floor.height.toLocaleString('de-DE', { minimumFractionDigits: 2 })}<small>{floorId === 'DG' ? '' : ' m'}</small></strong><span>{floorId === 'DG' ? 'Dachneigung' : 'Lichte Höhe*'}</span></div></div>
@@ -255,7 +296,15 @@ export default function App() {
       <main className="drawing-area">
         <div className="toolbar"><nav className="floor-tabs" aria-label="Geschoss">{floorIds.map(id => <button key={id} aria-pressed={!exterior && floorId === id} onClick={() => changeFloor(id)}>{id}</button>)}<button aria-label="Außenanlagen" title="Außenanlagen" aria-pressed={exterior} onClick={() => { setExterior(true); setMode('plan'); setSection(false); setZoom(1) }}><Trees size={18} /></button></nav><div className="mode-tabs" aria-label="Ansicht"><button aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}><Layers2 size={16} />2D</button><button aria-pressed={mode === 'orbit'} onClick={() => { setMode('orbit'); if (exterior) { setRoof(true); setSettings(value => ({ ...value, transparentGround: false })) } }}><Box size={16} />3D</button><button aria-label="Rundgang" aria-pressed={mode === 'walk'} onClick={() => setMode('walk')}><Footprints size={16} /><span>Rundgang</span></button></div></div>
         <div className="canvas-area" ref={canvasArea}><div className="drawing-title"><span className="eyebrow">{mode === 'plan' ? exterior ? 'AUSSENANLAGEN' : section ? 'GEBÄUDESCHNITT' : 'GRUNDRISS' : mode === 'orbit' ? architectStudy ? '3D-MODELL' : '3D-MODELL · E3.1' : 'AUGENHÖHE · 1,65 M'}</span><span>{exterior ? 'Grundstück Ost + West' : mode === 'plan' && section ? 'Alle Geschosse' : roof && mode === 'orbit' ? architectStudy ? designName : 'EG Holzhaus · Entwurf E3.1' : floor.name} <i>/</i> {roof && mode === 'orbit' ? 'Außenansicht' : designName}</span></div>
-          {mode === 'plan' ? exterior ? <SitePlan key={reset} entryRecess={hasEntryRecess} dimensions={dimensions} zoom={zoom} onZoom={setZoom} selected={siteItem.id} onSelect={item => { setSiteItem(item); setRoomsOpen(true) }} /> : section ? <SectionView key={reset} floorId={floorId} furnished={furnished} zoom={zoom} onZoom={setZoom} windows={settings.windows} entryRecess={settings.entryRecess} drempel={settings.dgDrempel} ceilingFinish={settings.interiorCeiling} onCeilingFinish={interiorCeiling => setSettings(previous => ({ ...previous, interiorCeiling }))} /> : <FloorPlan key={`${floorId}-${reset}`} floor={floorId === 'DG' ? { ...floor, walls: floor.walls.filter(wall => showDrempelWall(wall.id, settings.dgDrempel)) } : floor} selected={activeRoom.id} onSelect={inspect} dimensions={dimensions} furnished={furnished} zoom={zoom} onZoom={setZoom} showCanopy={Boolean(settings.entryCanopy) && !floor.entryRecess} /> : <Suspense fallback={<div className="loading">Raummodell wird aufgebaut…</div>}><HouseScene key={`${floorId}-${mode}-${furnished}-${roof}-${cutWalls}-${activeRoom.id}-${reset}`} floorId={floorId} mode={mode} furnished={furnished} roof={roof} cutWalls={cutWalls} selected={activeRoom.id} reset={reset} settings={settings} onSettings={setSettings} priorFacadeStudy={priorFacadeStudy} captureImage={captureImage} designs={{ library: designLibrary, onLibrary: setDesignLibrary, selectedId: designId, onSelect: setDesignId, storageError: designStartup.error }} /></Suspense>}
+          {mode === 'plan' ? exterior ? <SitePlan key={reset} entryRecess={hasEntryRecess} dimensions={dimensions} zoom={zoom} onZoom={setZoom} selected={siteItem.id} onSelect={item => { setSiteItem(item); setRoomsOpen(true) }} /> : section ? <SectionView key={reset} floorId={floorId} furnished={furnished} zoom={zoom} onZoom={setZoom} windows={settings.windows} bathPlan={settings.bathPlan} entryRecess={settings.entryRecess} drempel={settings.dgDrempel} ceilingFinish={settings.interiorCeiling} onCeilingFinish={interiorCeiling => setSettings(previous => ({ ...previous, interiorCeiling }))} /> : <FloorPlan key={`${floorId}-${reset}`} floor={floorId === 'DG' ? { ...floor, walls: floor.walls.filter(wall => showDrempelWall(wall.id, settings.dgDrempel)) } : floor} selected={activeRoom.id} onSelect={inspect} dimensions={dimensions} furnished={furnished} zoom={zoom} onZoom={setZoom} showCanopy={Boolean(settings.entryCanopy) && !floor.entryRecess} /> : <Suspense fallback={<div className="loading">Raummodell wird aufgebaut…</div>}><HouseScene key={`${floorId}-${mode}-${furnished}-${roof}-${cutWalls}-${activeRoom.id}-${reset}`} floorId={floorId} mode={mode} furnished={furnished} roof={roof} cutWalls={cutWalls} selected={activeRoom.id} reset={reset} settings={settings} onSettings={setSettings} priorFacadeStudy={priorFacadeStudy} captureImage={captureImage} designs={{ library: designLibrary, onLibrary: setDesignLibrary, selectedId: designId, onSelect: id => {
+            setDesignId(id)
+            setBathError('')
+            const url = new URL(location.href)
+            if (url.searchParams.has('entwurf')) {
+              url.searchParams.delete('entwurf')
+              history.replaceState(null,'',url)
+            }
+          }, storageError: designStartup.error }} /></Suspense>}
           {exportError && <div className="export-error" role="alert">{exportError}<button className="icon-button" aria-label="Exportmeldung schließen" onClick={() => setExportError('')}><X size={16} /></button></div>}
           {mode === 'orbit' && !roof && <button className={`icon-button section-toggle ${cutWalls ? 'on' : ''}`} title={cutWalls ? 'Volle Wandhöhe anzeigen' : 'Wände auf 1,05 m schneiden'} aria-label="Wände schneiden" aria-pressed={cutWalls} onClick={() => setCutWalls(!cutWalls)}><BrickWall size={19} /></button>}
           {mode === 'plan' && !exterior && <button className={`icon-button section-toggle ${section ? 'on' : ''}`} title={section ? 'Zurück zum Grundriss' : 'Gebäudeschnitt öffnen'} aria-label="Querschnitt" aria-pressed={section} onClick={() => { setSection(!section); setZoom(1) }}>{section ? <Layers2 size={19} /> : <Scissors size={19} />}</button>}
@@ -273,7 +322,7 @@ export default function App() {
         {architectV2 && <p>Variante 2: Diele mit offenem Treppenzugang, Technikfenster statt Nordtür, freie Kochinsel und halbhohe Medienwand. HWR und offene Abstellgalerie liegen im OG. Geräte- und Durchgangsmaße sind Planungsvorschläge.</p>}
         <p>Die Raumflächen sind Modellwerte. Die Nische unter dem Treppenlauf zählt zur Technik. Im Dachgeschoss zählt die App die Flächen zwischen einem und zwei Metern Höhe zur Hälfte. Die Technik zählt nicht zur Wohnfläche.</p>
         <p>Die beiden Kinderzimmer teilen sich den Giebel. Der Nordwestteil bleibt als Spiel- und Lesenische zum Nordzimmer offen.</p>
-      </> : <ProviderDetails />}
+      </> : <ProviderDetails settings={settings} />}
     </section></div>}
   </div>
 }

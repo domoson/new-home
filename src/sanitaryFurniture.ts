@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Furniture } from './model'
 
-type Finishes = Record<'ceramic' | 'steel' | 'timber' | 'stone' | 'dark', THREE.Material> & { mirror: (geometry: THREE.BufferGeometry) => THREE.Mesh }
+type Finishes = Record<'ceramic' | 'steel' | 'timber' | 'stone' | 'dark', THREE.Material> & { opal?: THREE.Material; mirror: (geometry: THREE.BufferGeometry) => THREE.Mesh }
 type Ring = [width: number, depth: number, y: number, cx?: number, cz?: number]
 type Point = [x: number, y: number, z: number]
 
@@ -141,8 +141,8 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
       panel(sign*w/4, h/2, d/2-.011, w/2-.006, h-.022, .022, finish.timber, 'linen-door')
       panel(sign*.041, .125, d/2-.008, .008, .076, .015, finish.dark, 'linen-pull')
     }
-  } else if (item.id === 'guest-towel-radiator') {
-    root.rotation.y = Math.PI
+  } else if (item.id === 'guest-towel-radiator' || item.id === 'bath-towel-radiator') {
+    if (item.id === 'guest-towel-radiator') root.rotation.y = Math.PI
     const enamel = new THREE.MeshStandardMaterial({ color: '#e5e2d9', roughness: .48, metalness: .12 })
     const column = w/2-.023, front = .012
     for (const sign of [-1, 1]) {
@@ -161,7 +161,7 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
       panel(x,.548+i*.004,front+.030,.043,.007,.004,hem,'towel-hem')
     }
   } else if (item.kind === 'sink') {
-    const guest = item.id === 'guest-sink', vanity = item.id === 'bath-vanity', basinWidth = Math.min(w-(guest ? .041 : .058), .72)
+    const guest = item.id === 'guest-sink', vanity = item.id === 'bath-vanity', basinWidth = vanity && finish.opal ? 1.24 : Math.min(w-(guest ? .041 : .058), .72)
     const wellZ = d * .055, bottom = h - (guest ? .104 : .146)
     if (vanity) {
       panel(0, h-.37, -.012, w-.032, .41, d-.045, finish.timber)
@@ -195,10 +195,17 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
     ], .42), finish.ceramic, 0, 0, 0, 'bowl')
     drain(0, bottom, 0, .022)
     if (item.concealedFittings) {
-      panel(0, h+.16, wall+.007, .224, .071, .014, finish.steel, 'concealed-control')
-      knob(.074, h+.16, .018)
-      pipe([[-.046,h+.16,wall+.008],[-.046,h+.16,wall+.11],[-.046,h+.156,wall+.17],[-.046,h+.134,wall+.182]], .012, 'wall-spout')
-      const mirrorW = vanity ? 1.05 : w*.84, mirrorH = vanity ? .68 : .52
+      for (const axis of finish.opal && vanity ? [-.35,.35] : [0]) {
+        const first = root.children.length
+        panel(0, h+.16, wall+.007, .224, .071, .014, finish.steel, 'concealed-control')
+        knob(.074, h+.16, .018)
+        pipe([[-.046,h+.16,wall+.008],[-.046,h+.16,wall+.11],[-.046,h+.156,wall+.17],[-.046,h+.134,wall+.182]], .012, 'wall-spout')
+        for (const fitting of root.children.slice(first)) fitting.position.x += axis
+      }
+      const mirrorW = vanity ? finish.opal ? w-.10 : 1.05 : w*.84, mirrorH = vanity ? finish.opal ? .86 : .68 : .52
+      if (finish.opal) for (const side of [-1,1]) {
+        panel(side*(mirrorW/2+.015),1.55,wall+.017,.022,.81,.024,finish.opal,'opal')
+      }
       panel(0, 1.55, wall+.012, mirrorW, mirrorH, .024, finish.steel)
       const glass = finish.mirror(roundedRectangle(mirrorW-.015, mirrorH-.015, .012))
       glass.position.set(0, 1.55, wall+.025); glass.name = `${item.id}-mirror`; glass.userData.furniture = item.id
@@ -214,6 +221,13 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
       pipe([[0,h,tapZ],[0,h+.19,tapZ],[0,h+.235,tapZ+.055],[0,h+.225,tapZ+.132],[0,h+.18,tapZ+.15]],.012)
     }
   } else if (item.kind === 'bath') {
+    if (finish.opal) {
+      // Flush tiled apron. The faucet is on the long north rim, away from
+      // the operating sash and from the neighbouring WC divider.
+      panel(0,h/2-.022,d/2-.021,w,h-.045,.042,finish.stone,'apron')
+      panel(-w/2+.018,h/2-.022,0,.036,h-.045,d-.04,finish.stone)
+      panel(w/2-.018,h/2-.022,0,.036,h-.045,d-.04,finish.stone)
+    }
     const outlet = w * .28
     part(vessel([
       [w-.06,d-.06,.012], [w-.018,d-.018,.04], [w,d,h-.035], [w,d,h-.009],
@@ -223,12 +237,24 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
     ], .43), finish.ceramic, 0, 0, 0, 'bowl')
     drain(outlet,.122,0,.033)
     panel(w/2-.101,h-.074,0,.009,.023,.10,finish.steel)
+    if (finish.opal) {
+      panel(outlet,.78,wall+.012,.24,.082,.022,finish.steel,'control')
+      pipe([[outlet-.04,.78,wall],[outlet-.04,.78,wall+.14],[outlet-.04,.77,wall+.20],[outlet-.04,.74,wall+.21]],.014,'spout')
+      knob(outlet+.065,.78,.025)
+      return root
+    }
     panel(w/2-.007,.78,.065,.016,.096,.20,finish.steel,'control')
     pipe([[w/2-.01,.79,0],[w/2-.11,.79,0],[w/2-.19,.786,0],[w/2-.20,.756,0]],.016,'spout')
     disc(w/2-.029,.78,.123,.025,.032,finish.steel).rotation.z = Math.PI / 2
   } else if (item.kind === 'shower') {
-    // Inside the existing masonry screen: no glass across the walk-in opening.
-    panel(0, h/2, 0, w, h, d, finish.stone)
+    // The family walk-in continues the floor tile up to the linear drain.
+    if (!finish.opal) panel(0, h/2, 0, w, h, d, finish.stone)
+    if (finish.opal) {
+      for (const [x,r,high,material] of [[-.17,.04,.16,finish.dark],[-.06,.038,.20,finish.ceramic],[.085,.047,.135,finish.timber]] as const) {
+        disc(x,1.47+high/2,wall-.052,r,high,material,'niche-bottle')
+        disc(x,1.48+high,wall-.052,r*.55,.02,finish.steel,'niche-lid')
+      }
+    }
     panel(0,h+.001,wall+.10,w*.73,.004,.046,finish.dark)
     panel(0,h+.003,wall+.10,w*.73-.012,.004,.031,finish.steel)
     panel(0,1.08,wall+.009,.205,.09,.018,finish.steel,'concealed-control')

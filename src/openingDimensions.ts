@@ -21,13 +21,13 @@ function windowExecution(opening: Opening): string[] {
 }
 
 export function openingLabels(floor: Floor): OpeningLabel[] {
-  const labels: OpeningLabel[] = floor.walls.filter(wall => ['north', 'east', 'south'].includes(wall.id)).flatMap(wall => {
+  const labels: OpeningLabel[] = floor.walls.filter(wall => ['north', 'east', 'south', 'entry-recess-back'].includes(wall.id)).flatMap(wall => {
     const terrace = wall.openings.find(opening => opening.id === 'terrace' || opening.id === 'garden-door-west')
     return wall.openings.filter(opening => (opening.kind === 'window' && !(terrace && opening.id === 'garden-fixed')) || opening.id === 'terrace' || opening.id === 'garden-door-west' || opening.id === 'entrance' || opening.id === 'service').map(opening => {
       const fixed = (opening.id === 'terrace' || opening.id === 'garden-door-west') ? wall.openings.find(other => other.id === 'garden-fixed') : undefined
       const width = opening.width + (fixed?.width ?? 0)
       return {
-        id: opening.id, side: wall.id as OpeningLabel['side'],
+        id: opening.id, side: wall.id === 'entry-recess-back' ? 'east' : wall.id as OpeningLabel['side'],
         x: wall.x + (wall.axis === 'x' ? opening.start + width / 2 : wall.width),
         z: wall.z + (wall.axis === 'z' ? opening.start + width / 2 : wall.id === 'north' ? 0 : wall.depth),
         title: openingTitle(opening),

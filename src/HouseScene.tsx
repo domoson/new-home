@@ -310,7 +310,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const sky = new THREE.DirectionalLight('#e5efff', .55); sky.position.set(-8, 35, -12); sky.target.position.set(0, 0, 5)
       sky.castShadow = true; sky.shadow.mapSize.set(2048, 2048); sky.shadow.camera.left = -18; sky.shadow.camera.right = 18; sky.shadow.camera.top = 18; sky.shadow.camera.bottom = -18; sky.shadow.camera.far = 70; sky.shadow.normalBias = .015; sky.shadow.bias = -.0001; scene.add(sky, sky.target)
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
-      const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows }, latestSettings.current.westHouseView, latestSettings.current.entryRecess); scene.add(model.group)
+      const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows, bathPlan: latestSettings.current.bathPlan }, latestSettings.current.westHouseView, latestSettings.current.entryRecess); scene.add(model.group)
       model.setMirrorReflections(latestReflections.current)
       model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
@@ -414,7 +414,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         }
       })
       const pointer = new PointerLockControls(camera, renderer.domElement); pointer.pointerSpeed = .65
-      const room = makeFloor(floorId).rooms.find(room => room.id === selected)
+      const current = latestSettings.current
+      const room = makeFloor(floorId, 'east', current.windows, current.entryRecess, current.bathPlan).rooms.find(room => room.id === selected)
       const spawn = new THREE.Vector3((room?.spawn[0] ?? 3.32) + housePlacement.x, elevations[floorId], (room?.spawn[1] ?? 6.95) + housePlacement.z)
       walker = physics ? physics.createWalker(model, camera, spawn) : null
       walker?.setDrempel(latestSettings.current.dgDrempel)
@@ -809,7 +810,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
-  }, [floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, windowSignature, viewIdentity])
+  }, [floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, settings.bathPlan, windowSignature, viewIdentity])
   const update = (patch: Partial<SceneSettings>) => onSettings({ ...settings, ...patch, ...(patch.lights ? { lightingMode: 'room' as const } : {}) })
   const [compareTimber, setCompareTimber] = useState(false)
   const selectedFacadeStudy = facadeStudyById(facadeStudyId(settings))
@@ -843,7 +844,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     if (edit) windows[target.id] = edit
     else delete windows[target.id]
     try {
-      makeFloor(target.floor, target.house, windows)
+      makeFloor(target.floor, target.house, windows, false, settings.bathPlan)
       update(target.house === 'east' ? { windows } : { west: { ...settings.west, windows } })
       setWindowError('')
     } catch (reason) { setWindowError(reason instanceof Error ? reason.message : 'Ungültige Fenstermaße.') }
