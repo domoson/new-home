@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import * as THREE from 'three'
-import { photoRig, photoScene } from './photoScene'
+import { photoRig, photoScene, halfFloatPixels } from './photoScene'
 
 test('E3: 33 Leuchten ohne Einbauspots, nur die eigene Etage im Innenraum, kontrollierter Wechsel Tag/Nacht', () => {
   const rig = photoRig(null, true)
@@ -84,4 +84,28 @@ test('photo lights respect separate ground and upper ceiling settings',()=>{
     expect(dg.light.position.y).toBe(dg.nominalY)
     expect(rig.setCeiling('plaster','beams-whitewashed')).toBe(false)
   } finally {rig.dispose()}
+})
+
+
+test('HDR sky on devices without float32 linear filtering preserves linear HDR in correctly encoded half float', () => {
+  const rig=photoRig('EG',true), sun=new THREE.DirectionalLight()
+  sun.position.y=25; sun.intensity=2
+  const desktop=photoScene([],rig), mobile=photoScene([],rig,true)
+  try {
+    desktop.light(sun); mobile.light(sun)
+    const a=desktop.scene.environment as THREE.DataTexture, b=mobile.scene.environment as THREE.DataTexture
+    expect(a.type).toBe(THREE.FloatType); expect(a.image.data).toBeInstanceOf(Float32Array)
+    expect(b.type).toBe(THREE.HalfFloatType); expect(b.image.data).toBeInstanceOf(Uint16Array)
+    expect(b.minFilter).toBe(THREE.LinearFilter); expect(b.magFilter).toBe(THREE.LinearFilter)
+    expect(mobile.scene.background).toBe(b)
+    expect(b.image.width).toBe(a.image.width); expect(b.image.height).toBe(a.image.height)
+    const full=a.image.data as Float32Array, half=b.image.data as Uint16Array
+    for(let i=0;i<full.length;i+=173) expect(Math.abs(THREE.DataUtils.fromHalfFloat(half[i])-full[i])).toBeLessThan(.001)
+    const hdr=halfFloatPixels(new Float32Array([0,.01,1,2.4,6]))
+    expect(THREE.DataUtils.fromHalfFloat(hdr[3])).toBeCloseTo(2.4,2)
+    expect(THREE.DataUtils.fromHalfFloat(hdr[4])).toBe(6)
+    sun.position.y=-20; mobile.light(sun)
+    expect((mobile.scene.environment as THREE.DataTexture).image.data).toBeInstanceOf(Uint16Array)
+    expect(mobile.scene.environment).not.toBe(b)
+  } finally {desktop.dispose();mobile.dispose();rig.dispose()}
 })

@@ -4,11 +4,11 @@ import * as THREE from 'three'
 import { DenoiseMaterial, WebGLPathTracer } from 'three-gpu-pathtracer'
 import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
-import { photoScene, photoRig } from './photoScene'
+import { photoScene, photoRig, halfFloatPixels } from './photoScene'
 import type { FloorId } from './model'
 import { house } from './model'
 import type { makePhotoDenoiser } from './photoDenoise'
-import { supportsPhotoPathtracing } from './rasterPhoto'
+import { assertPhotoFloatTarget, photoGpuBlocker, photoGpuSupport } from './rasterPhoto'
 import { isMobileMirrorDevice } from './planarMirror'
 
 export type PhotoOptions = { enabled: boolean; lamps: 'auto' | 'on' | 'off'; high: boolean; denoise: boolean; ev: number }
@@ -26,9 +26,10 @@ export function createStudio(
   sun: THREE.DirectionalLight, floor: FloorId | null, furnished: boolean,
   report: (message: string) => void, fail: (reason: unknown) => void,
 ): PhotoStudio {
-  if (!supportsPhotoPathtracing(renderer)) {
-    throw new Error('WebGL-Float-Texturen fehlen')
-  }
+  const caps = photoGpuSupport(renderer)
+  if (!caps.pathtracing) throw new Error(photoGpuBlocker(renderer))
+  assertPhotoFloatTarget(renderer)
+  const halfFloatSky = !caps.floatLinear
   const mobile = isMobileMirrorDevice()
   const worker = new GenerateMeshBVHWorker()
   let tracer: WebGLPathTracer
@@ -63,9 +64,12 @@ export function createStudio(
   const lifetime = new AbortController()
   let cleaner: Awaited<ReturnType<typeof makePhotoDenoiser>>
   let cleanerState: 'idle' | 'loading' | 'ready' | 'fallback' = mobile ? 'fallback' : 'idle'
-  let preparationStarted = 0, shaderFailed = false
+  let preparationStarted = 0, compileStarted = 0, shaderFailed = ''
   const previousShaderError = renderer.debug.onShaderError
-  renderer.debug.onShaderError = (...args) => { shaderFailed = true; previousShaderError?.(...args) }
+  renderer.debug.onShaderError = (gl,program,vertex,fragment) => {
+    shaderFailed = (gl.getShaderInfoLog(fragment) || gl.getShaderInfoLog(vertex) || gl.getProgramInfoLog(program) || 'unbekannt').trim().replace(/\s+/g,' ').slice(0,160)
+    previousShaderError?.(gl,program,vertex,fragment)
+  }
   let operation: AbortController | undefined
   let cleaned: THREE.DataTexture | undefined
   function cancelDenoise() {
@@ -95,7 +99,7 @@ export function createStudio(
       job.signal.throwIfAborted()
       const pixels = await cleaner.run({ data: noisy, width, height }, job.signal)
       job.signal.throwIfAborted()
-      cleaned = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat, THREE.FloatType)
+      cleaned = new THREE.DataTexture(halfFloatSky ? halfFloatPixels(pixels) : pixels, width, height, THREE.RGBAFormat, halfFloatSky ? THREE.HalfFloatType : THREE.FloatType)
       cleaned.magFilter = cleaned.minFilter = THREE.LinearFilter
       cleaned.needsUpdate = true
     } catch (error) {
@@ -106,7 +110,7 @@ export function createStudio(
     } finally { operation = undefined }
   }
   const status = (message: string) => {
-    if (message !== lastMessage) { report(message); lastMessage = message }
+    if (message !== lastMessage) { report('Pathtracing · '+message); lastMessage = message }
   }
   const reset = () => {
     shown = false
@@ -136,7 +140,8 @@ export function createStudio(
     display,
     invalidate() { dirty = true; reset() },
     frame(now: number, options: PhotoOptions, blocked: boolean, level: FloorId) {
-      if (renderer.getContext().isContextLost() || shaderFailed) throw new Error('Grafikpfad nicht verfügbar')
+      if (renderer.getContext().isContextLost()) throw new Error('WebGL-Kontext verloren')
+      if (shaderFailed) throw new Error('Pathtracing-Shader: '+shaderFailed)
       if (busy && preparationStarted && now - preparationStarted > (mobile ? 30000 : 90000)) throw new Error('Pathtracing-Vorbereitung dauerte zu lange')
       if (document.hidden || blocked || renderer.domElement.width < 8 || renderer.domElement.height < 8) {
         if (shown) reset()
@@ -155,6 +160,8 @@ export function createStudio(
         viewKey = view
         tracer.renderScale = Math.min(1, Math.sqrt((mobile ? options.high ? 650000 : 300000 : options.high ? 1200000 : 550000) / (width * height)))
         tracer.tiles.setScalar(mobile ? options.high ? 4 : 3 : options.high ? 3 : 2)
+        tracer.bounces = mobile && !options.high ? 4 : 5
+        tracer.transmissiveBounces = mobile && !options.high ? 5 : 8
         tracer.updateCamera()
         reset()
       }
@@ -168,7 +175,7 @@ export function createStudio(
         const rebuild = dirty || !snapshot
         if (rebuild) {
           snapshot?.dispose()
-          snapshot = photoScene(roots, rig)
+          snapshot = photoScene(roots, rig, halfFloatSky)
           dirty = false
         }
         const day = snapshot!.light(sun)
@@ -196,7 +203,11 @@ export function createStudio(
       previousEV = options.ev; previousFilter = options.denoise
       if (tracer.samples < limit) {
         tracer.renderSample()
-        if (shaderFailed) throw new Error('Pathtracing-Shader nicht unterstützt')
+        if (shaderFailed) throw new Error('Pathtracing-Shader: '+shaderFailed)
+        if ('isCompiling' in tracer && tracer.isCompiling === true && tracer.samples < 1) {
+          if (!compileStarted) compileStarted = now
+          if (now-compileStarted > (mobile ? 45000 : 90000)) throw new Error('Pathtracing-Shader-Kompilierung dauerte zu lange')
+        } else compileStarted = 0
         if (mobile && tracer.samples <= 1) {
           const gl = renderer.getContext(), error = gl.getError()
           if (gl.isContextLost() || error === gl.OUT_OF_MEMORY || error === gl.INVALID_FRAMEBUFFER_OPERATION) throw new Error('Pathtracing-Speicher oder Float-Framebuffer nicht verfügbar')

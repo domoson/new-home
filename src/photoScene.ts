@@ -5,6 +5,12 @@ import type { FloorId } from './model'
 import { createFixtureModels } from './fixtureModels'
 import type { CeilingFinish } from './interiorCeiling'
 
+export function halfFloatPixels(pixels: ArrayLike<number>) {
+  const result = new Uint16Array(pixels.length)
+  for(let i=0;i<pixels.length;i++) result[i] = THREE.DataUtils.toHalfFloat(pixels[i])
+  return result
+}
+
 // E3 proposal, fixtures authored in house-local metres. Photometric values are
 // scaled together for the viewer's working exposure, not for lux measurements.
 export function photoRig(floor: FloorId | null, furnished: boolean) {
@@ -63,7 +69,7 @@ export function photoRig(floor: FloorId | null, furnished: boolean) {
 // The editor retains ownership of source geometry and textures. Never clone
 // whole objects: opening targets hold cyclic references and mirrors use a
 // raster-only shader. Flatten only visible geometry, including instancing.
-export function photoScene(roots: THREE.Group[], rig: ReturnType<typeof photoRig>) {
+export function photoScene(roots: THREE.Group[], rig: ReturnType<typeof photoRig>, halfFloatSky = false) {
   const scene = new THREE.Scene()
   const mirror = new THREE.MeshStandardMaterial({ color: '#ebeded', roughness: .025, metalness: 1 })
   const glass = new THREE.MeshPhysicalMaterial({
@@ -129,6 +135,14 @@ export function photoScene(roots: THREE.Group[], rig: ReturnType<typeof photoRig
         color.copy(horizon).lerp(height > 0 ? zenith : ground, Math.sqrt(Math.abs(height)))
       }
       env.update()
+      // WebGL2 always supports linear sampling of RGBA16F. Keep the same
+      // linear HDR values (not an 8-bit/LDR sky) when 32-bit filtering is absent.
+      if (halfFloatSky) {
+        if (!env.image.data) throw new Error('HDR-Umgebung konnte nicht erzeugt werden')
+        env.image.data = halfFloatPixels(env.image.data)
+        env.type = THREE.HalfFloatType
+        env.needsUpdate = true
+      }
       scene.environment?.dispose()
       scene.environment = scene.background = env
       scene.updateMatrixWorld()

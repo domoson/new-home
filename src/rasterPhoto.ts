@@ -4,10 +4,40 @@ import { house, housePlacement } from './model'
 import type { FloorId } from './model'
 import type { PhotoOptions, PhotoStudio } from './photo'
 
-// Basic WebGL 2 rendering works on more devices than the floating-point
-// textures and large accumulation buffers used by the path tracer.
-export function supportsPhotoPathtracing(renderer: Pick<THREE.WebGLRenderer, 'extensions' | 'getContext'>) {
-  return !renderer.getContext().isContextLost() && renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('OES_texture_float_linear')
+// RGBA32F renderability is required by the tracer's accumulation and Sobol
+// buffers. Linear RGBA32F filtering is not: geometry/material tables and
+// accumulation use nearest sampling, and filtered HDR maps can use RGBA16F.
+type PhotoGpu = Pick<THREE.WebGLRenderer, 'extensions' | 'getContext'>
+export function photoGpuSupport(renderer: PhotoGpu) {
+  const lost = renderer.getContext().isContextLost()
+  const floatTarget = renderer.extensions.has('EXT_color_buffer_float')
+  const halfTarget = floatTarget || renderer.extensions.has('EXT_color_buffer_half_float')
+  const floatLinear = renderer.extensions.has('OES_texture_float_linear')
+  const floatBlend = renderer.extensions.has('EXT_float_blend')
+  return { lost, floatTarget, halfTarget, floatLinear, floatBlend, pathtracing: !lost && floatTarget }
+}
+export function supportsPhotoPathtracing(renderer: PhotoGpu) {
+  return photoGpuSupport(renderer).pathtracing
+}
+export function photoGpuDescription(renderer: PhotoGpu) {
+  const caps = photoGpuSupport(renderer), yn = (v:boolean) => v ? 'ja' : 'nein'
+  return `EXT_color_buffer_float: ${yn(caps.floatTarget)} · OES_texture_float_linear: ${yn(caps.floatLinear)} · EXT_float_blend: ${yn(caps.floatBlend)} · 16-Bit-Ziele: ${yn(caps.halfTarget)}`
+}
+export function photoGpuBlocker(renderer: PhotoGpu) {
+  const caps = photoGpuSupport(renderer)
+  return caps.lost ? 'WebGL-Kontext verloren' : caps.floatTarget ? '' : 'EXT_color_buffer_float fehlt (32-Bit-Renderziele)'
+}
+
+// Probe the actual FBO before allocating all scene data. Some Android drivers
+// advertise an extension but cannot create the corresponding target reliably.
+export function assertPhotoFloatTarget(renderer: THREE.WebGLRenderer) {
+  const gl = renderer.getContext(), previous = renderer.getRenderTarget()
+  const probe = new THREE.WebGLRenderTarget(2,2,{ type:THREE.FloatType, minFilter:THREE.NearestFilter, magFilter:THREE.NearestFilter, depthBuffer:false, stencilBuffer:false })
+  try {
+    renderer.setRenderTarget(probe)
+    const result = gl.checkFramebufferStatus(gl.FRAMEBUFFER)
+    if (result !== gl.FRAMEBUFFER_COMPLETE) throw new Error(`RGBA32F-Framebuffer nicht vollständig (0x${result.toString(16)})`)
+  } finally { renderer.setRenderTarget(previous); probe.dispose() }
 }
 
 // Keep the canvas aspect/layout unchanged and cap framebuffer memory on phones.

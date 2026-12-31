@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { supportsPhotoPathtracing, rasterPhotoPixelRatio, createRasterStudio } from './rasterPhoto'
+import { supportsPhotoPathtracing, rasterPhotoPixelRatio, createRasterStudio, photoGpuBlocker, photoGpuDescription, assertPhotoFloatTarget } from './rasterPhoto'
 import { fixtureModelGroupName } from './fixtureModels'
 
 function mockRenderer(ext: string[] = []) {
@@ -20,14 +20,32 @@ function mockRenderer(ext: string[] = []) {
 }
 
 describe('compatible WebGL photo mode', () => {
-  it('only attempts pathtracing when both floating point extensions are present and context is ready', () => {
+  it('attempts genuine tracing with 32-bit render targets even if float32 linear filtering is absent', () => {
     expect(supportsPhotoPathtracing(mockRenderer().renderer)).toBe(false)
-    expect(supportsPhotoPathtracing(mockRenderer(['EXT_color_buffer_float']).renderer)).toBe(false)
+    const halfFiltered = mockRenderer(['EXT_color_buffer_float']).renderer
+    expect(supportsPhotoPathtracing(halfFiltered)).toBe(true)
+    expect(photoGpuBlocker(halfFiltered)).toBe('')
+    expect(photoGpuDescription(halfFiltered)).toContain('OES_texture_float_linear: nein')
+    expect(photoGpuDescription(halfFiltered)).toContain('EXT_color_buffer_float: ja')
+    expect(photoGpuBlocker(mockRenderer(['EXT_color_buffer_half_float']).renderer)).toContain('EXT_color_buffer_float fehlt')
     expect(supportsPhotoPathtracing(mockRenderer(['OES_texture_float_linear']).renderer)).toBe(false)
     const capable = mockRenderer(['EXT_color_buffer_float','OES_texture_float_linear'])
     expect(supportsPhotoPathtracing(capable.renderer)).toBe(true)
     capable.lose(true)
     expect(supportsPhotoPathtracing(capable.renderer)).toBe(false)
+    expect(photoGpuBlocker(capable.renderer)).toContain('Kontext verloren')
+  })
+  it('probes real float framebuffer completeness and restores the previous target even on driver failure', () => {
+    let target: THREE.WebGLRenderTarget | null = null, complete=true
+    const gl={ FRAMEBUFFER:0x8d40, FRAMEBUFFER_COMPLETE:0x8cd5, checkFramebufferStatus:()=>complete?0x8cd5:0x8cdd }
+    const previous=new THREE.WebGLRenderTarget(1,1)
+    target=previous
+    const renderer={getContext:()=>gl,getRenderTarget:()=>target,setRenderTarget:(next:THREE.WebGLRenderTarget|null)=>{target=next}} as unknown as THREE.WebGLRenderer
+    assertPhotoFloatTarget(renderer); expect(target).toBe(previous)
+    complete=false
+    expect(()=>assertPhotoFloatTarget(renderer)).toThrow('RGBA32F-Framebuffer nicht vollständig (0x8cdd)')
+    expect(target).toBe(previous)
+    previous.dispose()
   })
   it('caps Android high-res canvas allocation and preserves aspect', () => {
     const base=2, width=412, height=915
