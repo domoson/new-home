@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { doubleCarport, doubleStudy } from './doubleStudy'
 import { boundaryDistance, siteHouseEnvelope, polygonArea, siteParcels } from './context'
-import { doubleAisle, doubleHousePath, doubleHousePlates, doublePoint, doublePosts, doubleRoof, doubleScreens, doubleStalls, doubleStorageCabinet, eastBikeRacks, eastBins, rectCorners, siteParking, toStreet, streetPoint, parkingEntrance } from './parking'
+import { doubleSharedPassage, doubleRearOpening, doubleHousePath, doubleHousePlates, doublePoint, doublePosts, doubleRoof, doubleScreens, doubleStalls, doubleStorageCabinet, eastBikeRacks, eastBins, rectCorners, siteParking, toStreet, streetPoint, parkingEntrance } from './parking'
 import { doubleStudyBalance } from './gardenAreas'
 import {makeFloor} from './model'
 import {neighborhoodRoads,polylineZ} from './neighborhoodLayout'
@@ -13,7 +13,7 @@ test('Default exterior keeps E3.1 north-east entry and two independently reachab
  expect(doubleCarport).toBe(true);expect(doubleStudy).toBe(false)
  const entry=makeFloor('EG').walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='entrance')!
  expect(entry.start).toBeLessThan(2)
- expect(doubleRoof.width*doubleRoof.depth).toBeCloseTo(33)
+ expect(doubleRoof.width*doubleRoof.depth).toBeCloseTo(28.6)
  const east=siteParking[0]
  expect(east.covered).toEqual(doubleStalls[0]);expect(east.open).toEqual(doubleStalls[1])
  for(const p of rectCorners(doubleRoof).map(([x,z])=>doublePoint(x,z))){
@@ -21,15 +21,22 @@ test('Default exterior keeps E3.1 north-east entry and two independently reachab
    expect(boundaryDistance(p,1)).toBeGreaterThanOrEqual(0)
  }
  expect(Math.min(...rectCorners(doubleRoof).map(([x,z])=>boundaryDistance(doublePoint(x,z),2)))).toBeCloseTo(.5)
- expect(doubleAisle.width).toBe(.8)
+ expect(doubleSharedPassage.width).toBe(1.1)
+ expect(doubleSharedPassage.x).toBe(doubleStalls[1].x)
+ expect(doubleStalls[0].x+doubleStalls[0].width).toBeCloseTo(doubleStalls[1].x)
+ expect(doubleRearOpening.to-doubleRearOpening.from).toBeCloseTo(1.3)
+ expect(doubleScreens.find(s=>s.id==='double-back-west')!.span+.20).toBeCloseTo(doubleRearOpening.from)
+ expect(doubleScreens.find(s=>s.id==='double-back-east')!.x).toBe(doubleRearOpening.to)
  for(const line of doubleScreens.filter(s=>s.axis==='z'))expect(doubleRoof.depth-line.z-line.span).toBeGreaterThanOrEqual(2.5)
  for(const stall of doubleStalls){expect(stall.width).toBe(2.4);expect(stall.depth).toBe(5);expect(parkingEntrance(doublePoint(stall.x+stall.width/2,6)[0])).toBe(true)}
  for(const post of doublePosts)for(const stall of doubleStalls)expect(post.x+post.width<=stall.x||post.x>=stall.x+stall.width).toBe(true)
  for(const r of [eastBins,east.binAccess])for(const p of rectCorners(r).map(([x,z])=>doublePoint(x,z))) expect(boundaryDistance(p,1)).toBeGreaterThanOrEqual(0)
- for(const bike of eastBikeRacks){expect(bike.x-.31).toBeGreaterThan(doubleAisle.x+doubleAisle.width);expect(bike.x+.31).toBeLessThan(5.85)}
- expect(doubleStorageCabinet.x).toBeGreaterThan(doubleAisle.x+doubleAisle.width)
- expect(doubleStorageCabinet.x+doubleStorageCabinet.width).toBeLessThan(5.85)
+ for(const bike of eastBikeRacks){expect(bike.x-.325).toBeGreaterThan(doubleSharedPassage.x+doubleSharedPassage.width);expect(bike.x+.325).toBeLessThan(doubleRoof.width-.15)}
+ expect(doubleStorageCabinet.z).toBeGreaterThan(Math.max(...eastBikeRacks.map(b=>b.z+b.wheelbase+b.radius)))
+ expect(doubleStorageCabinet.x).toBeGreaterThan(doubleSharedPassage.x+doubleSharedPassage.width)
+ expect(doubleStorageCabinet.x+doubleStorageCabinet.width).toBeLessThan(doubleRoof.width-.15)
  for(const id of ['carport','parallel'] as const){
+  expect(Math.sin(parkingPaths[id][0].heading)).toBeCloseTo(-1)
   const parked=parkingFootprint(parkingPaths[id][0]).map(([s,n])=>[s-toStreet(doublePoint(0,0))[0],6-n] as [number,number])
   expect(parked.every(p=>within(p,doubleStalls[id==='carport'?0:1]))).toBe(true)
  }
@@ -42,7 +49,7 @@ test('Stepping plates remain on the property, and alternative area counts only s
  expect(doubleHousePath.every(p=>p[0]>house.width)).toBe(true)
  const balance=doubleStudyBalance();expect(balance.full).toBeGreaterThan(balance.platesOnly);expect(balance.plateRatio).toBeLessThan(balance.ratio)
  expect(balance.full).toBeLessThan(polygonArea(siteParcels.east))
- console.log('GRZ',balance,'plates',doubleHousePlates.length)
+ console.log('GRZ',balance,'recess',doubleStudyBalance(true),'plates',doubleHousePlates.length)
 })
 
 function separation(a:[number,number][],b:[number,number][]){
@@ -79,5 +86,42 @@ test('Both illustrated routes clear the other vehicle and carport structure; fro
     if(v>=0&&v<.06)expect(parkingEntrance(streetPoint(u,0)[0])).toBe(true)
    }
   }
+ }
+})
+
+test('shared right bay has a continuous 1.10 m route and 1.30 m rear opening in the actual 3D scene',async()=>{
+ const THREE=await import('three')
+ const {buildScene}=await import('./scene')
+ if(!('document' in globalThis)){
+   const gradient={addColorStop(){}}
+   const context=new Proxy({},{
+     get:(_target,prop)=>prop==='createLinearGradient'||prop==='createRadialGradient'?()=>gradient:
+       prop==='createImageData'?(width:number,height:number)=>({data:new Uint8ClampedArray(width*height*4)}):
+       prop==='getImageData'?()=>({data:new Uint8ClampedArray(4)}):()=>{},
+   })
+   Object.assign(globalThis,{document:{createElement:()=>({width:0,height:0,getContext:()=>context})}})
+ }
+ const model=buildScene('EG',true,true,true,false,true)
+ try{
+   const group=model.group.getObjectByName('carport-east')!
+   expect(group).toBeTruthy()
+   expect(model.group.getObjectByName('double-through-aisle')).toBeUndefined()
+   expect(group.getObjectByName('carport-bicycle-detail')).toBeTruthy()
+   const rearW=group.getObjectByName('carport-lamellen-double-back-west') as import('three').InstancedMesh
+   const rearE=group.getObjectByName('carport-lamellen-double-back-east') as import('three').InstancedMesh
+   const bounds=(o:import('three').InstancedMesh)=>{
+     o.computeBoundingBox();return o.boundingBox!
+   }
+   expect(bounds(rearE).min.x-bounds(rearW).max.x).toBeGreaterThanOrEqual(1.30-1e-6)
+   const cabinet=group.getObjectByName('carport-removable-storage') as import('three').Mesh
+   cabinet.geometry.computeBoundingBox()
+   expect(cabinet.position.x+cabinet.geometry.boundingBox!.min.x).toBeGreaterThan(doubleSharedPassage.x+doubleSharedPassage.width)
+   const deck=group.getObjectByName('carport-timber-deck') as import('three').Mesh
+   deck.geometry.computeBoundingBox()
+   expect(deck.geometry.boundingBox!.getSize(new THREE.Vector3()).x).toBeCloseTo(doubleRoof.width-.062)
+ }finally{
+   model.group.traverse(o=>{
+     if(o instanceof THREE.Mesh)o.geometry.dispose()
+   })
  }
 })

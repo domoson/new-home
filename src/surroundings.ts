@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { boundaryX, boundaryZ, initialAppearance, partnerEnvelope, siteBoundary, siteHouseEnvelope, siteHouseRect, woodTones } from './context'
 import { construction } from './model'
 import { flatGeometry } from './geometry'
-import { doubleAisle, doubleHousePlates, doublePosts, doubleScreens, doubleStorageCabinet, carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
+import { doubleHousePlates, doublePosts, doubleScreens, doubleStorageCabinet, carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
 import { grainTexture } from './timberCladding'
 import { terracePlantBed } from './terrace'
 import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
@@ -377,7 +377,7 @@ export function createSurroundings() {
           const tint=material(['#899b60','#808c51','#7b8b52','#90a16c','#7d925b','#84975b','#859960','#8b9b66'][i])
           box(structure,.15+i*(canopy.width-.30)/8,g+roofTop-.002,.15,(canopy.width-.30)/8+.004,.023,canopy.depth-.30,i%3===0?sedum:tint).name='double-sedum-roof'
         }
-        band(parking,rectCorners(doubleAisle),g+.016,material('#b5c5b7',paverTexture),'double-through-aisle')
+        // Continuous shared parking surface; no extra aisle or contrasting strip.
         if(doubleBikes) {
           addEastBicycles(structure,g+.014,material)
           const c=doubleStorageCabinet

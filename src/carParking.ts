@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { doubleCarport } from './doubleStudy'
 import { mapParkingPose, parkingPaths } from './parkingPaths'
 import type { ParkingId, ParkingPose } from './parkingPaths'
 
@@ -24,7 +25,7 @@ export function createCarParking(cars:Record<ParkingId,THREE.Group>) {
       const pose=mapParkingPose({s:at('s'),n:at('n'),heading:at('heading'),steering:0})
       car.position.x=pose.x;car.position.z=pose.z;car.rotation.y=pose.rotation
       steering=snap?0:THREE.MathUtils.lerp(steering,at('steering'),Math.min(1,dt*11))
-      spin.setFromAxisAngle(axes.x,(id==='parallel'?-1:1)*distance/.315)
+      spin.setFromAxisAngle(axes.x,(doubleCarport||id==='parallel'?-1:1)*distance/.315)
       for(const {wheel,position,q,front} of wheels){
         const axle=front?1.433:-1.253
         pivot.set(position.x,.315,axle)
