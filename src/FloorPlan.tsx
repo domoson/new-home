@@ -1,3 +1,4 @@
+import { crossShower as q } from './crossShower'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy} from './doubleStudy'
 import { guestWcClearances, guestWcGuidance, guestWcLedge } from './guestWcPlanning'
@@ -103,6 +104,21 @@ function Furnishing({ item }: { item: Furniture }) {
   if (['guest-mirror-cabinet', 'guest-linen-cabinet', 'guest-towel-radiator'].includes(item.id)) return <g data-furniture={item.id}>
     <title>{item.id === 'guest-mirror-cabinet' ? 'Spiegelschrank · 36 × 13,5 cm' : item.id === 'guest-linen-cabinet' ? 'Hängeschrank · 56 × 18 cm' : 'Handtuchheizkörper · 40 × 10 cm'}</title>
     <rect x={x} y={z} width={width} height={depth} rx=".012" fill={item.id === 'guest-linen-cabinet' ? '#e5d4b8' : '#c6d9d8'} stroke="#667b74" strokeWidth=".012" strokeDasharray=".035 .025" />
+  </g>
+  if (item.id === 'bath-shower-seat') return <g data-furniture={item.id} transform={`translate(${x} ${z})`}>
+    <title>Gefliester Duschsitz · 108 × 42 cm · Sitzhöhe 47 cm</title>
+    <rect width={width} height={depth} rx=".015" fill="#c8bfb0" stroke="#847763" strokeWidth=".015" />
+    <text x={width/2} y={depth/2} transform={`rotate(-90 ${width/2} ${depth/2})`} textAnchor="middle" dominantBaseline="middle" fontSize=".115" fill="#625e55">Sitzbank</text>
+  </g>
+  if (item.showerLayout === 'cross-seat') return <g data-furniture={item.id} data-concealed-fittings="true" transform={`translate(${x} ${z})`}>
+    <title>Querdusche · 170 × 108 cm · 45 cm Wandausladung · Armaturen und Haltegriff an der Südwand</title>
+    <rect width={width} height={depth} fill="#edf1ed" stroke="#777d73" strokeWidth=".014" strokeDasharray=".04 .025"/>
+    <rect data-shower-drain="true" x={q.drain.x-q.drain.width/2} y={(depth-q.drain.length)/2} width={q.drain.width} height={q.drain.length} rx=".007" fill="#abb7b5" stroke="#697772" strokeWidth=".009" />
+    <path d={`M${q.rain.x} ${depth} V${depth-q.rain.projection}`} stroke="#716557" strokeWidth=".025" />
+    <circle data-shower-rain-head="true" cx={q.rain.x} cy={depth-q.rain.projection} r={q.rain.radius} fill="#cfdbd8" fillOpacity=".42" stroke="#687b76" strokeWidth=".012" strokeDasharray=".035 .025"/>
+    <rect data-shower-mixer="true" x={q.mixer.x-.10} y={depth-.025} width=".205" height=".025" fill="#716557" rx=".005" />
+    <circle data-shower-handset="true" cx={q.hand.x} cy={depth-.095} r=".039" fill="#b9cccc" stroke="#716557" strokeWidth=".012" />
+    <path data-shower-grab="true" d={`M${q.grab.start} ${depth} v-${q.grab.projection} H${q.grab.end} V${depth}`} stroke="#716557" strokeWidth=".025" fill="none" />
   </g>
   if (item.id === 'bath-towel-radiator') return <g data-furniture={item.id}><rect x={x} y={z} width={width} height={depth} rx=".015" fill="#e1e3dc" stroke="#847763" strokeWidth=".012" /></g>
   if (kind === 'mirror') return <g data-furniture={item.id}><title>Ganzkörperspiegel</title><rect x={x} y={z} width={width} height={depth} rx=".008" fill="#c6d9d8" stroke="#766452" strokeWidth=".012" /></g>
@@ -291,7 +307,7 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
       {stairInnerWall(storeyRise(floor.id)).map(wall => <rect key={wall.id} data-stair-center-wall="true" x={wall.x} y={wall.z} width={wall.width} height={wall.depth} fill="#647064" />)}
       <text x={core.x + (atticCut ? .53 : architectStudy ? .90 : 1.35)} y={core.end - (architectStudy ? .17 : .22)} textAnchor="middle" fontSize=".12" fill="#655f51">{floor.id === 'DG' ? '↑ von OG' : `↑ ${floor.id === 'EG' ? 'OG' : 'DG'} (${core.risers} STG)`}</text>
     </g>
-    {floor.walls.map(wall => <g key={wall.id}>{wall.footprint ? <polygon data-angled-wall={wall.id} points={wall.footprint.map(point => point.join(',')).join(' ')} fill={wall.openings.length ? '#f7f8f4' : '#647064'} stroke="#647064" strokeWidth=".012" /> : <rect x={wall.x} y={wall.z} width={wall.width} height={wall.depth} fill={wall.id==='og_bath_glass' ? '#4e9b9d' : (['west', 'east', 'north', 'south'].includes(wall.id) || wall.id.startsWith('entry-recess-')) ? '#424a43' : '#647064'} />}{(wall.footprint ? [] : wall.openings).map(opening => {
+    {floor.walls.map(wall => <g key={wall.id} data-wall={wall.id}>{wall.footprint ? <polygon data-angled-wall={wall.id} points={wall.footprint.map(point => point.join(',')).join(' ')} fill={wall.openings.length ? '#f7f8f4' : '#647064'} stroke="#647064" strokeWidth=".012" /> : <rect x={wall.x} y={wall.z} width={wall.width} height={wall.depth} fill={wall.id==='og_bath_glass' ? '#4e9b9d' : (['west', 'east', 'north', 'south'].includes(wall.id) || wall.id.startsWith('entry-recess-')) ? '#424a43' : '#647064'} />}{(wall.footprint ? [] : wall.openings).map(opening => {
       const east = wall.x + (wall.axis === 'x' ? opening.start : 0), south = wall.z + (wall.axis === 'z' ? opening.start : 0)
       const jamb = opening.frame ?? 0, leafWidth = opening.width - 2 * jamb
       if (opening.infill === 'aluminium') return <g key={opening.id} data-opening={opening.id} data-opening-infill="aluminium"><rect x={east} y={south} width={wall.axis === 'x' ? opening.width : wall.width} height={wall.axis === 'z' ? opening.width : wall.depth} fill="#bcbdb7" stroke="#687b7b" strokeWidth=".018" /></g>

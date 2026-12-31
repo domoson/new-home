@@ -1,6 +1,10 @@
 import { beforeAll, expect, test } from 'vitest'
 import { createWalker, initializePhysics } from './walk'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { Box3, Mesh, PerspectiveCamera, Vector3 } from 'three'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import FloorPlan from './FloorPlan'
+import { crossShower as q } from './crossShower'
 import { applyFamilyStudy, initialSettings } from './context'
 import { familyBath } from './familyPlan'
 import { furnitureVolumes, housePlacement, makeFloor, roomArea, wallSolids, type Rect } from './model'
@@ -70,12 +74,26 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['band','quer']] 
     }
     const bath = familyBath(s.bathPlan!)
     const items = [...bath.walls,...bath.furniture]
-    for(const [i,a] of items.entries()) for(const b of items.slice(i+1)) expect(overlap(a,b),a.id+' / '+b.id).toBe(false)
+    for(const [i,a] of items.entries()) for(const b of items.slice(i+1)) {
+      // The bench intentionally occupies the end of the wet-room floor.
+      if ([a.id,b.id].includes('bath-shower-seat') && [a.id,b.id].includes('bath-shower')) continue
+      expect(overlap(a,b),a.id+' / '+b.id).toBe(false)
+    }
     const byId = (id:string) => items.find(i=>i.id===id)!
-    const glass = byId('og_bath_glass'), wc = byId('bath-wc'), tub=byId('bath-tub')
-    const entry = bathPlan==='ost' ? glass.z-tub.z-tub.depth : glass.z-byId('og_bath_privacy').z-byId('og_bath_privacy').depth
-    expect(entry).toBeGreaterThan(.79)
-    expect(bathPlan==='ost' ? glass.x-wc.x-wc.width : glass.z-wc.z-wc.depth).toBeGreaterThan(1)
+    const wc = byId('bath-wc'), tub=byId('bath-tub')
+    if (bathPlan==='ost') {
+      const glass=byId('og_bath_glass')
+      expect(glass.z-tub.z-tub.depth).toBeGreaterThan(.79)
+      expect(glass.x-wc.x-wc.width).toBeGreaterThan(1)
+      expect(bath.furniture.some(i=>i.id==='bath-shower-seat')).toBe(false)
+    } else {
+      const screen=byId('og_bath_shower_screen'), privacy=byId('og_bath_privacy')
+      expect(screen.z-tub.z-tub.depth).toBeCloseTo(.869,5)
+      const dx=privacy.x-screen.x-screen.width, dz=screen.z-privacy.z-privacy.depth
+      expect(Math.hypot(dx,dz)).toBeGreaterThan(.86)
+      expect(6.85-screen.x-screen.width).toBeCloseTo(1.402)
+      expect(wc.x-screen.x-screen.width).toBeGreaterThan(.80)
+    }
     expect(roomArea(og.rooms.find(r=>r.id==='bath')!,'OG').floor).toBeGreaterThan(10.5)
     expect(og.walls.find(w=>w.id==='og_bath_store')).toEqual(makeFloor('OG').walls.find(w=>w.id==='og_bath_store'))
   })
@@ -165,3 +183,74 @@ test('north-west twin roof lights preserve south light, 23 PV modules and an erg
     expect((scene.group.getObjectByName('solar-module-black-frames') as import('three').InstancedMesh).count).toBe(23)
   } finally {scene.dispose()}
 })
+
+test('B cross-shower tiled seat and screen are the same in room area, actual plan, collision and 3D fittings',async()=>{
+  const s=applyFamilyStudy(initialSettings,'paar'), f=makeFloor('OG','east',s.windows,true,'quer')
+  const original=makeFloor('OG','east',s.windows,true,'ost')
+  const screen=f.walls.find(w=>w.id==='og_bath_shower_screen')!, seat=f.furniture.find(i=>i.id==='bath-shower-seat')!, shower=f.furniture.find(i=>i.id==='bath-shower')!
+  expect(screen).toMatchObject({width:1.50,depth:.115,height:2.12})
+  expect(f.height-screen.height!).toBeCloseTo(.48)
+  expect(seat).toMatchObject({x:q.x,z:q.z,width:.42,depth:1.08,height:.47})
+  expect(shower).toMatchObject({x:q.x,z:q.z,width:1.70,depth:1.08,showerLayout:'cross-seat'})
+  expect(shower.width-seat.width).toBeCloseTo(1.28)
+  expect(overlap(shower,seat)).toBe(true)
+  expect(overlap(screen,shower)).toBe(false)
+  const bath=f.rooms.find(r=>r.id==='bath')!
+  const seatCenter={x:seat.x+seat.width/2,z:seat.z+seat.depth/2}
+  expect(bath.parts.some(p=>seatCenter.x>=p.x&&seatCenter.x<=p.x+p.width&&seatCenter.z>=p.z&&seatCenter.z<=p.z+p.depth)).toBe(true)
+  expect(q.drain.x-q.drain.width/2).toBeGreaterThan(q.seat.depth)
+  expect(q.rain.x-q.rain.radius).toBeGreaterThan(q.seat.depth)
+  expect(q.mixer.x-.11).toBeGreaterThan(q.hand.x+.04)
+  const markup=renderToStaticMarkup(createElement(FloorPlan,{floor:f,selected:'bath',onSelect:()=>{},dimensions:true,furnished:true,zoom:1,onZoom:()=>{}}))
+  for(const name of ['data-wall="og_bath_shower_screen"','data-furniture="bath-shower-seat"','data-shower-rain-head="true"','data-shower-drain="true"','data-shower-mixer="true"','data-shower-handset="true"','data-shower-grab="true"']) expect(markup).toContain(name)
+  expect(original.walls.some(w=>w.id==='og_bath_glass')).toBe(true)
+  expect(original.furniture.some(i=>i.id==='bath-shower-seat')).toBe(false)
+  const scene=buildScene('OG',false,false,true,false,true,{east:false},{east:s.windows,bathPlan:'quer'},'shell',true)
+  try {
+    scene.group.updateMatrixWorld(true)
+    const offset=new Vector3(housePlacement.x,f.elevation,housePlacement.z)
+    const point=(name:string)=>scene.group.getObjectByName(name)!.getWorldPosition(new Vector3()).sub(offset)
+    const box=(name:string)=>new Box3().setFromObject(scene.group.getObjectByName(name)!)
+    const screenObject=scene.group.getObjectByName('OG-wall-og_bath_shower_screen') as Mesh
+    expect(screenObject).toBeDefined()
+    expect((screenObject.material as import('three').Material).transparent).toBe(false)
+    const dims=box('OG-wall-og_bath_shower_screen').getSize(new Vector3())
+    expect(dims.x).toBeCloseTo(1.50)
+    expect(dims.y).toBeCloseTo(2.12)
+    expect(dims.z).toBeCloseTo(.115)
+    expect(scene.group.getObjectByName('bath-glass-edge')).toBeUndefined()
+    const seatBox=box('bath-shower-seat-tiled-seat')
+    expect(seatBox.max.y-f.elevation).toBeCloseTo(.47)
+    expect(seatBox.min.x-housePlacement.x).toBeCloseTo(q.x)
+    const rain=point('bath-shower-rain-head')
+    expect(rain.x).toBeCloseTo(q.x+q.rain.x)
+    expect(rain.z).toBeCloseTo(q.z+q.depth-q.rain.projection)
+    expect(rain.y).toBeCloseTo(q.rain.height)
+    const armBox=box('bath-shower-rain-arm')
+    expect(armBox.max.z-housePlacement.z).toBeGreaterThan(q.z+q.depth-.01)
+    const mixer=point('bath-shower-concealed-control')
+    expect(mixer.x).toBeCloseTo(q.x+q.mixer.x)
+    expect(mixer.y).toBeCloseTo(q.mixer.height)
+    expect(mixer.z).toBeGreaterThan(q.z+q.depth-.04)
+    const holder=point('bath-shower-hand-holder')
+    expect(holder.y).toBeCloseTo(q.hand.holder)
+    expect(holder.x).toBeCloseTo(q.x+q.hand.x)
+    expect(scene.group.getObjectByName('bath-shower-grab-rail')).toBeDefined()
+    expect(box('bath-shower-linear-drain').min.x).toBeGreaterThan(seatBox.max.x)
+    const seatCollider=scene.colliders.find(c=>Math.abs(c.position.x-(q.x+q.seat.depth/2+housePlacement.x))<1e-5&&Math.abs(c.position.y-(f.elevation+q.seat.height/2))<1e-5)
+    expect(seatCollider?.size.x).toBeCloseTo(.42)
+    expect(seatCollider?.size.z).toBeCloseTo(1.08)
+    // An east approach and the clear standing space remain available.
+    await initializePhysics()
+    const walker=createWalker(scene,new PerspectiveCamera(65,1,.05,250),new Vector3(q.x+q.width+.4+housePlacement.x,f.elevation,q.z+q.depth/2+housePlacement.z))
+    try {
+      for(const x of [q.x+q.width+.45,q.x+q.width,q.x+.98]) {
+        const pos=new Vector3(x+housePlacement.x,f.elevation,q.z+q.depth/2+housePlacement.z)
+        walker.teleport(pos)
+        for(let i=0;i<15;i++)walker.tick()
+        expect(walker.position().y-f.elevation).toBeCloseTo(.875,1)
+        expect(walker.position().x).toBeCloseTo(pos.x,1)
+      }
+    } finally {walker.dispose()}
+  } finally {scene.dispose()}
+},60000)

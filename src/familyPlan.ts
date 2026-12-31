@@ -2,6 +2,7 @@ import type { Floor, Furniture, Rect, Wall } from './model'
 import type { BathPlan } from './familyWindows'
 import { subtract } from './suedostStudy'
 import { windowPanels } from './windowLayout'
+import { crossShower as q } from './crossShower'
 
 const fixture = (id: string, kind: Furniture['kind'], x: number, z: number, width: number, depth: number, height: number, angle = 0): Furniture =>
   ({ id: 'bath-'+id, kind, x,z,width,depth,height, angle, concealedFittings: true })
@@ -12,14 +13,14 @@ const wall = (id: string, x: number, z: number, width: number, depth: number, he
 // shower service lining. Nothing is carved into the structural timber walls.
 export function familyBath(plan: BathPlan) {
   const east = plan === 'ost'
-  const head = east ? wall('shower_back',5.735,2.99,1.115,.191,2.6) : wall('shower_back',3.788,2.101,.16,1.08,2.6)
+  const head = east ? wall('shower_back',5.735,2.99,1.115,.191,2.6) : wall('shower_back',3.788,q.z-q.screen.thickness,.16,q.depth+q.screen.thickness,2.6)
   head.recesses = [{
     ...(east ? {x:5.97,z:2.99,width:.62,depth:.11} : {x:3.838,z:2.33,width:.11,depth:.62}),
     bottom:1.47,height:.31,
   }]
   const walls = [
     head,
-    east ? wall('glass',5.735,1.96,.01,1.03,2.12) : wall('glass',3.948,2.091,1.10,.01,2.12),
+    east ? wall('glass',5.735,1.96,.01,1.03,2.12) : wall('shower_screen',q.x,q.z-q.screen.thickness,q.screen.length,q.screen.thickness,q.screen.height),
     east ? wall('privacy',3.788,2.045,.90,.12,1.42) : wall('privacy',5.97,.527,.10,.77,1.42),
     east ? wall('cistern',3.788,2.165,.18,1.016,1.18) : wall('cistern',5.97,.347,.88,.18,1.18),
   ]
@@ -27,11 +28,12 @@ export function familyBath(plan: BathPlan) {
     fixture('vanity','sink',2.554,.357,1.60,.51,.86),
     east ? fixture('tub','bath',5.04,.357,1.80,.78,.59) : fixture('tub','bath',4.24,.357,1.72,.76,.59),
     east ? fixture('shower','shower',5.745,1.19,1.10,1.80,.004,Math.PI)
-         : fixture('shower','shower',3.948,2.101,1.70,1.08,.004,-Math.PI/2),
+         : {...fixture('shower','shower',q.x,q.z,q.width,q.depth,.004,Math.PI),showerLayout:'cross-seat'},
     east ? fixture('wc','wc',3.968,2.49,.54,.37,.43,-Math.PI/2) : fixture('wc','wc',6.275,.527,.37,.54,.43),
     { ...fixture('towel-radiator','machine',2.534,.979,.10,.40,.90,-Math.PI/2), bottom:.48 },
   ]
   if (east) furniture.push({...fixture('linen','cabinet',4.17,.357,.85,.39,.50),front:'south',color:'#b89570'})
+  else furniture.push({...fixture('shower-seat','bench',q.x,q.z,q.seat.depth,q.depth,q.seat.height),concealedFittings:false})
   const envelope: Rect[] = [
     {x:2.534,z:.347,width:1.254,depth:2.035},
     {x:3.788,z:.347,width:3.062,depth:2.834},
@@ -58,7 +60,7 @@ export function furnishFamilyFloor(floor: Floor, plan: BathPlan) {
     room.color = '#e6ded2'
     room.note = (plan==='ost'
       ? 'Walk-in-Dusche 180 × 110 cm im Osten, 103 cm Festglas und 77 cm seitlicher Einstieg, 82 cm bis zur Wanne (180 × 78 cm). WC hinter einer 142 cm hohen Wandscheibe, Wäscheauszüge am Fenster.'
-      : 'Querdusche 170 × 108 cm an der Galerie mit offenem Ostende. Wanne 172 × 76 cm und WC in der Nordostecke. Engste Stelle zwischen Sichtschutz und Dusche rund 80 cm.') +
+      : 'Querdusche 170 × 108 cm, fester gefliester Sitz 108 × 42 cm, Sitzhöhe 47 cm. Freie Standfläche 128 × 108 cm, seitlicher Einstieg im Osten. Massive Duschwand 150 × 212 cm, 48 cm offen bis zur Decke. Regendusche und erreichbare Mischarmatur mit Handbrause an der Südwand, Haltegriff nahe Sitz. Wanne 172 × 76 cm und WC in der Nordostecke. Unterbau, Haltegriff-Verstärkung, Leitungen, Rutschhemmung und Abdichtung sind in der Werkplanung zu klären.') +
       ' Schwebender Eichenwaschtisch 160 × 51 cm mit zwei Armaturen, Wandspiegel und Handtuchheizung. Sichtschutzglas nach Norden. Entwurf, Gefälle, Leitungen und Abdichtung noch zu prüfen.'
     adjust('sleep-wardrobe',{x:3.448,width:.60})
     adjust('gallery-window-seat',{height:.43})

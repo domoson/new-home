@@ -735,14 +735,16 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       if (northSill > .005) tile(rect(2.534,.347,windowEdits.bathPlan==='ost'?4.311:3.436,.005),Math.min(1.195,northSill-.005),'x')
       tile(rect(6.845,.347,.005,2.643),windowEdits.bathPlan==='ost'?2.6:1.195,'z')
       if (windowEdits.bathPlan==='quer') tile(rect(3.948,3.176,2.902,.005),2.6,'x')
-      const screen = floor.walls.find(w=>w.id==='og_bath_glass')!
-      const long = screen.axis==='x'
-      const edge = long ? rect(screen.x+screen.width-.012,screen.z-.002,.012,.014) : rect(screen.x-.002,screen.z,.014,.012)
-      addBox(edge,base,cut?1.05:screen.height!,brushed,false).name='bath-glass-edge'
-      if (!cut) addBox(screen,base+screen.height!, .012,brushed,false).name='bath-glass-cap'
+      const screen = floor.walls.find(w=>w.id==='og_bath_glass')
+      if (screen) {
+        const long = screen.axis==='x'
+        const edge = long ? rect(screen.x+screen.width-.012,screen.z-.002,.012,.014) : rect(screen.x-.002,screen.z,.014,.012)
+        addBox(edge,base,cut?1.05:screen.height!,brushed,false).name='bath-glass-edge'
+        if (!cut) addBox(screen,base+screen.height!, .012,brushed,false).name='bath-glass-cap'
+      }
       const privacy = floor.walls.find(w=>w.id==='og_bath_privacy')!
       for(const delta of [.25,.55]) {
-        const hook = long ? rect(5.65+delta,3.129,.021,.047) : rect(privacy.x+delta,privacy.z-.047,.021,.047)
+        const hook = windowEdits.bathPlan==='quer' ? rect(5.65+delta,3.129,.021,.047) : rect(privacy.x+delta,privacy.z-.047,.021,.047)
         if (!cut) addBox(hook,base+1.31,.026,brushed,false,true).name='bath-towel-hook'
       }
     }

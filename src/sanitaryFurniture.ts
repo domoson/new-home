@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Furniture } from './model'
+import { crossShower as q } from './crossShower'
 
 type Finishes = Record<'ceramic' | 'steel' | 'timber' | 'stone' | 'dark', THREE.Material> & { opal?: THREE.Material; mirror: (geometry: THREE.BufferGeometry) => THREE.Mesh }
 type Ring = [width: number, depth: number, y: number, cx?: number, cz?: number]
@@ -246,6 +247,49 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
     panel(w/2-.007,.78,.065,.016,.096,.20,finish.steel,'control')
     pipe([[w/2-.01,.79,0],[w/2-.11,.79,0],[w/2-.19,.786,0],[w/2-.20,.756,0]],.016,'spout')
     disc(w/2-.029,.78,.123,.025,.032,finish.steel).rotation.z = Math.PI / 2
+  } else if (item.id === 'bath-shower-seat') {
+    // Wet-room seat, full depth of shower, softly radiused tile edges.
+    // The footprint remains furnishing rather than a wall subtraction.
+    panel(0,h/2,0,w,h,d,finish.stone,'tiled-seat')
+  } else if (item.kind === 'shower' && item.showerLayout === 'cross-seat') {
+    // Local -z is the south backing wall; +x is toward the seat because
+    // this fixture is rotated 180 degrees in the bathroom.
+    const localX = (off: number) => w/2-off
+    const rainX = localX(q.rain.x), mx=localX(q.mixer.x), hx=localX(q.hand.x)
+    const drainX=localX(q.drain.x)
+    panel(drainX,h+.001,0,q.drain.width,.004,q.drain.length,finish.dark,'linear-drain')
+    panel(drainX,h+.003,0,q.drain.width-.012,.004,q.drain.length-.012,finish.steel,'drain-insert')
+    // Wall arm and head over the standing zone, never above the tiled seat.
+    pipe([[rainX,q.rain.height+.055,wall],[rainX,q.rain.height+.055,wall+.33],[rainX,q.rain.height+.047,wall+q.rain.projection-.015],[rainX,q.rain.height+.013,wall+q.rain.projection]],.013,'rain-arm')
+    disc(rainX,q.rain.height,wall+q.rain.projection,q.rain.radius,.020,finish.steel,'rain-head')
+    disc(rainX,q.rain.height-.012,wall+q.rain.projection,q.rain.radius-.006,.005,finish.stone,'rain-nozzle-face')
+    const jets=Array.from({length:24},(_,i)=>{
+      const radius=i<8?.044:.088,a=2*Math.PI*i/(i<8?8:16),jet=new THREE.Shape()
+      jet.absarc(radius*Math.cos(a),radius*Math.sin(a),.0025,0,Math.PI*2,false)
+      return jet
+    })
+    part(new THREE.ShapeGeometry(jets,4),finish.dark,rainX,q.rain.height-.016,wall+q.rain.projection,'rain-jets').rotation.x=Math.PI/2
+    const my=q.mixer.height
+    panel(mx,my,wall+.009,.205,.09,.018,finish.steel,'concealed-control')
+    for (const x of [mx-.064,mx+.064]) knob(x,my,.023)
+    // Adjustable hand-shower rail and its lower holder position in reach when seated.
+    const {lower,upper,holder}=q.hand
+    pipe([[hx,lower,wall+.05],[hx,upper,wall+.05]],.012,'hand-rail')
+    for (const y of [lower,upper]) panel(hx,y,wall+.023,.031,.039,.045,finish.steel,'hand-rail-mount')
+    pipe([[mx-.064,my-.035,wall+.05],[mx-.065,.73,wall+.105],[hx,.62,wall+.11],[hx,.79,wall+.085],[hx,holder-.055,wall+.065]],.008,'hand-hose')
+    panel(hx,holder,wall+.044,.045,.045,.065,finish.steel,'hand-holder')
+    pipe([[hx,holder-.045,wall+.07],[hx,holder+.075,wall+.07],[hx,holder+.13,wall+.09]],.015,'hand-shower-grip')
+    disc(hx,holder+.15,wall+.095,.039,.023,finish.steel,'hand-shower-head').rotation.x=1.28
+    // Low horizontal grab rail on the same backing wall with actual projecting
+    // mounts; structural backing must be specified by the timber designer.
+    const gx0=localX(q.grab.start),gx1=localX(q.grab.end),gy=q.grab.height,gz=wall+q.grab.projection
+    pipe([[gx0,gy,wall+.012],[gx0,gy,gz],[gx1,gy,gz],[gx1,gy,wall+.012]],.016,'grab-rail')
+    for (const gx of [gx0,gx1]) disc(gx,gy,wall+.009,.028,.018,finish.steel,'grab-mount').rotation.x=Math.PI/2
+    // Niche remains in the short west service wall; the fittings do not.
+    for (const [z,r,high,material] of [[-.17,.04,.16,finish.dark],[-.06,.038,.20,finish.ceramic],[.085,.047,.135,finish.timber]] as const) {
+      disc(w/2+.055,1.47+high/2,z,r,high,material,'niche-bottle')
+      disc(w/2+.055,1.48+high,z,r*.55,.02,finish.steel,'niche-lid')
+    }
   } else if (item.kind === 'shower') {
     // The family walk-in continues the floor tile up to the linear drain.
     if (!finish.opal) panel(0, h/2, 0, w, h, d, finish.stone)
