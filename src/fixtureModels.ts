@@ -263,7 +263,6 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     const diffuser = new THREE.MeshStandardMaterial({ color: '#f3e7d8', emissive: color, emissiveIntensity: 0 })
     // The analytical light supplies the flux. Place the visible diffuser
     // behind it and don't let opal covers occlude their own sources.
-    Object.assign(diffuser, { castShadow: false })
     const opal = type === 'flush'
     const shade = new THREE.Mesh(linear?box:globe || opal ? sphere : strip ? stripFace : disk, diffuser)
     shade.name = id + '-diffuser'
@@ -426,6 +425,11 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     // after its current world transform rather than inventing a second lamp.
     shade.userData.giFixture = { id:spec.id,floor:spec.floor,room:spec.room,lumens:spec.lumens,kelvin:spec.kelvin,evening:spec.evening,day:spec.day,
       beam:spec.beam,type:spec.type,width:spec.width,depth:spec.depth,direction:new THREE.Vector3(0,0,1).applyQuaternion(aim.quaternion).toArray() }
+    // Physical fixtures are opaque receivers inside the house. Leaving
+    // receiveShadow false draws bright sunlit cables, bases and housings
+    // even behind closed shutters and opaque roofs. Do not make their tiny
+    // analytical emitters self-occlude: retain the existing no-cast policy.
+    fixture.traverse(part=>{if(part instanceof THREE.Mesh){part.receiveShadow=true;part.castShadow=false}})
     models.push({ spec, fixture, diffuser, beamRise, position: aim.position, rotation: aim.quaternion, color, globe, strip })
   }
   return {

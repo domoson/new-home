@@ -1,3 +1,6 @@
+import {applyGardenStyle,gardenStyleFor,gardenStyleOptions,gardenStylePatch,type GardenStyle} from './gardenStyle'
+import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged, clampExposureEV, EXPOSURE_EV_MIN, EXPOSURE_EV_MAX, EXPOSURE_EV_STEP } from './lightCalibration'
+import { createWindowReflections } from './windowReflection'
 import {oakFloorFinishes,oakFloorPreview} from './oakFloor'
 import {SunshadeControls} from './SunshadeControls'
 import {shadeTargets, type SunshadeTarget} from './sunshadeOverrides'
@@ -12,6 +15,7 @@ import type { WindowTarget } from './WindowEditor'
 import { dragWindow, editableWindow } from './windowEdits'
 import * as Slider from '@radix-ui/react-slider'
 import { canvasPng } from './exportImage'
+import { awaitExportLight, type RenderedPng } from './renderExportReady'
 import { anchorWalkZoom, createWalkGesture, walkDefaultFov, zoomFov } from './walkGestures'
 import type { WalkView } from './walkGestures'
 import { BrickWall, ChevronDown, Columns3, Copy, DoorOpen, House, MousePointer2, PanelsTopLeft, Plus, RotateCcw, Settings2, Sun, Trash2, X } from 'lucide-react'
@@ -286,9 +290,9 @@ const portraitViews: Record<LivingView, [number, number, number, number]> = {
   Essplatz: [5.96, 9.78, .22, -.23],
 }
 
-export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, priorFacadeStudy, captureImage, captureView, carryView, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; priorFacadeStudy: RefObject<{ designId: string; appearance: FacadeStudyAppearance } | null>; captureImage: RefObject<(() => Promise<Blob>) | null>; captureView?: RefObject<(() => RealtimeViewPose) | null>; carryView?:RefObject<RealtimeViewPose|null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
+export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, priorFacadeStudy, captureImage, captureView, carryView, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; priorFacadeStudy: RefObject<{ designId: string; appearance: FacadeStudyAppearance } | null>; captureImage: RefObject<(() => Promise<RenderedPng>) | null>; captureView?: RefObject<(() => RealtimeViewPose) | null>; carryView?:RefObject<RealtimeViewPose|null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
-  const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; resetZoom: () => void; home: () => void; livingView: (name: LivingView) => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
+  const commands = useRef<{ captureImage: () => Promise<RenderedPng>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; resetZoom: () => void; home: () => void; livingView: (name: LivingView) => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
   const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
   const latestReflections = useRef(mirrorReflections)
   const changeReflections = (enabled: boolean) => {
@@ -391,7 +395,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       setLoading(true); setRealtimeStatus('loading')
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.DEV })
       renderer.setPixelRatio(realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false))
-      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor('#f1f4eb'); renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.15
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor('#f1f4eb'); renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = realtimeExposureForSunAltitude(sunPosition(latestSettings.current.hour,latestSettings.current.season).altitude,latestSettings.current.exposureEV)
       host.appendChild(renderer.domElement); renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('aria-label', 'Interaktives Raummodell')
       const scene = new THREE.Scene(); scene.background = new THREE.Color('#f1f4eb')
       renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true
@@ -418,13 +422,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       sun.shadow.camera.updateProjectionMatrix()
       sun.shadow.mapSize.set(mobileDevice ? 1536 : 2048,mobileDevice ? 1536 : 2048)
       sky.castShadow = false
-      let renderRequested=true
+      let renderRequested=true,forceLiveReflection=false
       let gi: ReturnType<typeof createRealtimeGi> | undefined
       let atlas: ReturnType<typeof createContactAtlas> | undefined
       let batches: ReturnType<typeof createStaticBatches> | undefined
       const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows, bathPlan: latestSettings.current.bathPlan, galleryPlan: latestSettings.current.galleryPlan }, latestSettings.current.westHouseView, latestSettings.current.entryRecess); scene.add(model.group)
       if (!cancelled) setSunshadeTargets(shadeTargets(model.group, model.doors))
       model.setMirrorReflections(latestReflections.current)
+      const windowReflections=createWindowReflections(model.group,mobileDevice)
       model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
         if (cancelled) return
@@ -444,7 +449,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       // There is always exactly one renderer, one camera, and one frame loop.
       // Keep the existing clipped-room illumination as a short-lived warm start
       // and contingency. Never build a second scene or pause people/physics.
-      const fallbackLighting={ambient,sky,sun,globalFill,setDaylight:model.setDaylight,beginPhotoLamps:model.beginPhotoLamps,setPreviewFill:model.setPreviewFill,
+      const fallbackLighting={ambient,sky,sun,globalFill,setDaylight:(strength:number)=>model.setDaylight(strength,INTERIOR_SKY_GAIN),beginPhotoLamps:model.beginPhotoLamps,setPreviewFill:model.setPreviewFill,
         normalPreviewFill:()=>0, normalDaylight:()=>daylightLevels(sunPosition(latestSettings.current.hour,latestSettings.current.season).altitude,'room').interior}
       const plans=(mode==='walk'||roof ? floorIds : [floorId]).map(id=>makeFloor(id,'east',latestSettings.current.windows,latestSettings.current.entryRecess,latestSettings.current.bathPlan,latestSettings.current.galleryPlan))
       const contacts=furnished ? createBeautyContacts(plans) : undefined
@@ -469,17 +474,23 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         reportEngine('fallback');renderer.shadowMap.needsUpdate=true;renderRequested=true
       }
       const onPhotoContextLost = (event:Event) => { event.preventDefault(); contextLost=true; renderRequested=true }
-      const onPhotoContextRestored = () => { contextLost=false; gi?.invalidate('geometry'); atlas?.invalidate(); renderer.shadowMap.needsUpdate=true; renderRequested=true }
+      const onPhotoContextRestored = () => { contextLost=false; windowReflections.invalidate(); gi?.invalidate('geometry'); atlas?.invalidate(); renderer.shadowMap.needsUpdate=true; renderRequested=true }
       renderer.domElement.addEventListener('webglcontextlost',onPhotoContextLost)
       renderer.domElement.addEventListener('webglcontextrestored',onPhotoContextRestored)
-      const draw=(now:number)=>{
+      const draw=(now:number,forceReflection=false)=>{
         if(contextLost||renderer.getContext().isContextLost())return
+        // Painted contact decals are only a contingency for fallback room lighting.
+        // The live engine adds one physical, diffuse-only contact solution.
+        if(contacts)contacts.mesh.visible=!gi
         if(gi){
+          const reflectionState=gi.diagnostics()
+          if(mode==='walk')windowReflections.update(renderer,scene,camera,`${reflectionState.stateRevision}:${reflectionState.acceptedRevision}:${reflectionState.blend===1}`,now,forceReflection)
           renderer.render(scene,camera)
+          gi.noteDrawn()
           const info=gi.diagnostics(),status=info.ready?'ready':info.error?'fallback':'loading'
           if(renderer.domElement.dataset.realtimeLighting!==status)reportEngine(status)
         }
-        else if(fallback)fallback.draw(camera,()=>renderer.render(scene,camera))
+        else if(fallback)fallback.draw(camera,()=>{if(mode==='walk')windowReflections.update(renderer,scene,camera,'fallback',now,forceReflection);renderer.render(scene,camera)})
         else renderer.render(scene,camera)
         lastDraw=now
       }
@@ -497,21 +508,33 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         renderRequested = true; renderer.shadowMap.needsUpdate = true
       }
       let walker: ReturnType<typeof import('./walk').createWalker> | null = null
+      let lastAppliedSettings:SceneSettings|undefined
       const applySettings = (value: SceneSettings) => {
         renderRequested = true
+        // The EV slider changes only the final framebuffer tone mapping.
+        // Keep the worker, geometry, lamp and shadow state untouched even
+        // while it is dragged rapidly; GI remembers the offset for its next
+        // real light update. Reflection targets are linear radiance.
+        if(lastAppliedSettings&&exposureOnlyChanged(lastAppliedSettings,value)){
+          lastAppliedSettings=value
+          renderer.toneMappingExposure=realtimeExposureForSunAltitude(sunPosition(value.hour,value.season).altitude,value.exposureEV)
+          gi?.update(value,lightingFloor)
+          return
+        }
+        lastAppliedSettings=value
         // Actual geometry/material options invalidate cached visibility; lamp/time
         // changes and blinds use the cheaper dynamic update.
-        const key = JSON.stringify({...value,hour:undefined,season:undefined,lightingMode:undefined,lampMode:undefined,lights:undefined,tvArt:undefined,people:undefined,peopleMoving:undefined,raffstoreExtension:undefined,raffstoreTilt:undefined,raffstoreOverrides:undefined})
+        const key = JSON.stringify({...value,hour:undefined,season:undefined,exposureEV:undefined,lightingMode:undefined,lampMode:undefined,lights:undefined,tvArt:undefined,people:undefined,peopleMoving:undefined,raffstoreExtension:undefined,raffstoreTilt:undefined,raffstoreOverrides:undefined})
         const changedGeometry = geometryKey !== key
         geometryKey = key
         people.set(value.people, value.peopleMoving && !reducedMotion)
         renderer.shadowMap.needsUpdate = true
         const solar = sunPosition(value.hour, value.season)
+        renderer.toneMappingExposure = realtimeExposureForSunAltitude(solar.altitude,value.exposureEV)
         const levels = daylightLevels(solar.altitude, 'room')
         applyFrameArt(model.group, value, levels.interior)
         outdoorLighting.update(levels.exterior,value)
-        model.setDaylight(levels.interior)
-        renderer.toneMappingExposure=mode==='walk'?1.3:1.15
+        model.setDaylight(levels.interior,INTERIOR_SKY_GAIN)
         globalFill.visible=false; model.setPreviewFill(0)
         sun.position.set(-Math.sin(solar.azimuth) * Math.cos(solar.altitude) * 45 + 1, Math.sin(solar.altitude) * 45, Math.cos(solar.azimuth) * Math.cos(solar.altitude) * 45 + 6)
         sun.intensity = levels.sun; sky.intensity = levels.sky
@@ -534,7 +557,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         model.setGroundOpacity(value.transparentGround ? .2 : 1)
         const neighborhood = model.group.getObjectByName('neighborhood'), garden = model.group.getObjectByName('landscaping')
         if (neighborhood) neighborhood.visible = value.surroundings
-        if (garden) garden.visible = value.landscaping
+        if (garden) {garden.visible=!comparisonRef.current||comparisonRef.current.mode==='planned';applyGardenStyle(garden,gardenStyleFor(value))}
         scene.background = levels.background
         scene.fog = value.surroundings ? new THREE.Fog(levels.background, 48, 115) : null
         // Update only after the actual model has received EVERY setter and
@@ -979,14 +1002,29 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const distance = Math.max(5, (opening.width + 2) / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect))
         camera.position.copy(controls.target).addScaledVector(direction, distance); controls.update(); renderRequested = true
       }
-      commands.current = { captureImage() {
-        const visible=editor.visible; editor.visible=false
+      commands.current = { async captureImage() {
+        // Keep the requested camera even if the user continues walking while
+        // the light worker finishes. The live camera is restored immediately.
+        const requestedCamera=camera.clone()
+        const complete=await awaitExportLight(()=>{
+          if(cancelled)return 'obsolete'
+          if(contextLost||renderer.getContext().isContextLost())return 'pending'
+          if(!gi)return renderer.domElement.dataset.realtimeLighting==='fallback' ? 'fallback' : 'pending'
+          const info=gi.diagnostics() as ReturnType<typeof gi.diagnostics>&{settled?:boolean}
+          const contact=atlas?.stats().status
+          if(info.error)return 'fallback'
+          return (info.settled??(info.ready&&!info.pending))&&(!contact||contact==='ready'||contact==='fallback') ? 'settled' : 'pending'
+        })
+        const visible=editor.visible,liveCamera=camera.clone();editor.visible=false
+        let image:Promise<Blob>
         try{
           if(contextLost||renderer.getContext().isContextLost())throw new Error('Grafik wird gerade wiederhergestellt.')
           renderer.setPixelRatio(realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false))
-          const now=performance.now();gi?.beforeRender(now);atlas?.beforeRender(now);draw(now)
-          return canvasPng(renderer.domElement)
-        }finally{editor.visible=visible;renderRequested=true}
+          camera.copy(requestedCamera,false);camera.updateMatrixWorld(true)
+          const now=performance.now();gi?.beforeRender(now);atlas?.beforeRender(now);draw(now,true)
+          image=canvasPng(renderer.domElement)
+        }finally{camera.copy(liveCamera,false);camera.updateMatrixWorld(true);editor.visible=visible;renderRequested=true;forceLiveReflection=true}
+        return {blob:await image,preview:!complete}
       }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, resetZoom, home, livingView, facade: facadeView, presetView, settings: applySettings, reflections(enabled) { model.setMirrorReflections(enabled); renderRequested = true }, park(id) { if (model.activateVehicleId(id)) { if(mode==='orbit')presetView('site'); renderRequested = true } }, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
       showFrame(frameRef.current)
       // Load the new lighting engine without ever replacing the live canvas,
@@ -996,7 +1034,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if(cancelled)return
         try {
           fallback?.dispose(); fallback=undefined
-          gi=createRealtimeGi({renderer,scene,camera,model,people,sun,sky,ambient,outdoorLighting,settings:latestSettings.current,floors:plans,mobile:mobileDevice})
+          gi=createRealtimeGi({renderer,scene,camera,model,people,sun,sky,ambient,outdoorLighting,settings:latestSettings.current,floors:plans,mobile:mobileDevice,furnished})
           gi.update(latestSettings.current,lightingFloor)
           renderer.shadowMap.needsUpdate=true;renderRequested=true
           // The high-frequency contact atlas and static draw batching are
@@ -1061,19 +1099,19 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         try{refined=!!atlas?.beforeRender(now)||refined}catch(reason){console.warn(reason);atlas?.dispose();atlas=undefined}
 
         if(viewMoved||moved||animated||peopleAnimated||vehicleAnimated||renderRequested||refined||renderer.shadowMap.needsUpdate){
-          try{draw(now)}
+          try{draw(now,forceLiveReflection)}
           catch(reason){
-            if(gi){failRealtime(reason);draw(now)}
+            if(gi){failRealtime(reason);draw(now,forceLiveReflection)}
             else throw reason
           }
-          drawnView.copy(camera.matrixWorld);drawnProjection.copy(camera.projectionMatrix);renderRequested=false
+          drawnView.copy(camera.matrixWorld);drawnProjection.copy(camera.projectionMatrix);renderRequested=false;forceLiveReflection=false
         }
       })
       if (import.meta.env.DEV) { let meshes = 0; model.group.traverse(object => { if (object instanceof THREE.Mesh) meshes++ }); window.__house = { position: () => walker?.position() ?? camera.position, cameraView, teleport: (x, y, z) => {walker?.teleport(new THREE.Vector3(x,y,z));renderRequested=true}, look: yaw => { camera.rotation.set(0,yaw,0,'YXZ');renderRequested=true },
         lookAt:(x,y,z)=>{camera.lookAt(x,y,z);renderRequested=true},
         setOpening:(id,amount)=>{const ok=walker?walker.setOpening(id,amount):model.setOpening(id,amount);updateOpenings();return ok?(model.doors.find(d=>d.id===id)?.amount??false):false},
         lightStats:()=>({engine:renderer.domElement.dataset.realtimeLighting,ratio:renderer.getPixelRatio(),drawAt:lastDraw,shadowNeedsUpdate:renderer.shadowMap.needsUpdate,
-          renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,actualLampMode:latestSettings.current.lampMode??'auto',gi:gi?.diagnostics(),contactAtlas:atlas?.stats(),staticBatches:batches?.stats(),refined:!!gi?.diagnostics().ready}),
+          renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,actualLampMode:latestSettings.current.lampMode??'auto',exposure:renderer.toneMappingExposure,exposureEV:clampExposureEV(latestSettings.current.exposureEV),gi:gi?.diagnostics(),contactAtlas:atlas?.stats(),staticBatches:batches?.stats(),windowReflections:windowReflections.stats(),refined:!!gi?.diagnostics().ready}),
         door: toggleOpening, mode, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, amount:door.amount, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
       setLoading(false)
       if (import.meta.env.DEV && window.__house) {
@@ -1117,7 +1155,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         compareCommands.current = null
         if(captureView)captureView.current=null
         siteLayer?.dispose()
-        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); windowReflections.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
@@ -1273,12 +1311,24 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </fieldset>
       </SceneSettingsGroup>
   )
+  const exposureEV=clampExposureEV(settings.exposureEV)
+  const exposureText=exposureEV===0?'0 EV · automatisch':`${exposureEV>0?'+':''}${exposureEV.toFixed(1).replace('.',',')} EV`
   const lightSettings = (
-      <SceneSettingsGroup id="light" title="Licht & Sonnenschutz" description="Datum und Raffstores" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      <SceneSettingsGroup id="light" title="Licht & Sonnenschutz" description="Datum, Belichtung und Raffstores" active={activeSettingsSection} onChange={setActiveSettingsSection}>
         <fieldset className="sun-settings"><legend>Sonnenlicht</legend><label htmlFor="sun-season">Datum</label><select id="sun-season" value={settings.season} onChange={event => update({ season: event.target.value as SceneSettings['season'] })}><option value="spring">20. März · MEZ</option><option value="summer">21. Juni · MESZ</option><option value="winter">21. Dezember · MEZ</option></select><output className="sun-altitude">{solar.altitude > 0 ? `Sonnenhöhe ${Math.round(solar.altitude * 180 / Math.PI)}°` : 'Sonne unter dem Horizont'}</output></fieldset>
+        <fieldset className="sun-settings exposure-settings"><legend>Belichtung</legend>
+          <div className="exposure-heading"><label htmlFor="exposure-ev">Bildhelligkeit</label><output htmlFor="exposure-ev">{exposureText}</output></div>
+          <input id="exposure-ev" aria-label="Belichtung" aria-valuetext={exposureText} type="range" min={EXPOSURE_EV_MIN} max={EXPOSURE_EV_MAX} step={EXPOSURE_EV_STEP} value={exposureEV} onChange={event=>update({exposureEV:clampExposureEV(Number(event.target.value))})}/>
+          <div className="exposure-footer"><span>Nur Darstellung, kein zusätzliches Licht.</span><button type="button" className="exposure-reset" aria-label="Belichtung zurücksetzen" onClick={()=>update({exposureEV:0})} disabled={exposureEV===0}>Zurücksetzen</button></div>
+        </fieldset>
       <SunshadeControls settings={settings} targets={sunshadeTargets} onChange={update}/>
       </SceneSettingsGroup>
   )
+  const gardenStyleControl=(<>
+      <label htmlFor="garden-style">Gartengestaltung</label><select id="garden-style" value={gardenStyleFor(settings)} onChange={event=>update(gardenStylePatch(event.target.value as GardenStyle))}>{gardenStyleOptions.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select>
+      {gardenStyleFor(settings)==='family'&&<output>Offene Spielwiese, kleiner Naturgarten, Beeren und Kräuter, niedrige Stauden. Maßstäbliche Gestaltungsstudie; bestehende Wege, Terrasse und Carport bleiben unverändert.</output>}
+      {gardenStyleFor(settings)==='none'&&<output>Ohne Pflanzung, Hecke und Zaun; Wege und Carport bleiben sichtbar.</output>}
+  </>)
   const groundsSettings = (
       <SceneSettingsGroup id="grounds" title="Garten & Umgebung" description="Terrassenbeschattung, Nachbarn, PV" active={activeSettingsSection} onChange={setActiveSettingsSection}>
       {supportsTerraceShade && <fieldset className="finish-settings"><legend>Terrassenbeschattung · Haus Ost</legend>
@@ -1287,12 +1337,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         <output>Optionale, maßstäbliche Studie. Im Rundgang und in der Außenansicht sichtbar. Keine zusätzliche Fläche in der Modell-GRZ berechnet; Befestigung, Statik und mögliche GRZ-Anrechnung vor Ausführung prüfen.</output>
       </fieldset>}
       <label htmlFor="west-house-view">Nachbar-DHH West</label><select id="west-house-view" value={settings.westHouseView} onChange={event => update({ westHouseView: event.target.value as WestHouseView })}><option value="shell">Weiße Hülle</option><option value="detailed">E3 gespiegelt (Vergleich)</option><option value="hidden">Ausgeblendet</option></select>
-      <label className="check-setting"><input type="checkbox" checked={settings.surroundings} onChange={event => update({ surroundings: event.target.checked })} />Nachbarschaft</label><label className="check-setting"><input type="checkbox" checked={settings.landscaping} onChange={event => update({ landscaping: event.target.checked })} />Garten, Hecke und Zaun</label>
+      <label className="check-setting"><input type="checkbox" checked={settings.surroundings} onChange={event => update({ surroundings: event.target.checked })} />Nachbarschaft</label>
+      {gardenStyleControl}
       <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>{`${solarKwFor(settings.bathPlan).toLocaleString('de-DE')} kWp · ${solarCount('south',settings.bathPlan)} Module Süd, ${solarCount('north',settings.bathPlan)} Nord · ${architectStudy ? 'Aussparungen für vier Dachfenster' : settings.bathPlan ? 'Hochkantmodule mit Aussparungen für die Dachfenster' : 'Entwurf nach EG-Musterangebot'}.`}</output></fieldset>
       </SceneSettingsGroup>
   )
   const viewSettings = (
       <SceneSettingsGroup id="view" title="Ansicht & Planung" description="Personen, Spiegel, Drempel, Eingang" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      {mode==='walk'&&<fieldset className="finish-settings"><legend>Garten</legend>{gardenStyleControl}</fieldset>}
       <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
         {canEntryRecess && <fieldset className="finish-settings"><legend>Eingang · Haus Ost</legend><label className="check-setting"><input type="checkbox" checked={hasEntryRecess} onChange={event => update({ entryRecess: event.target.checked })} />Eingang · Rücksprung 65 cm mit Sitzbank</label><output>Optionale E3.1-Studie: 2,20 m breit, nach Norden offen unter dem OG; Truhenbank an der Südlaibung, Tür nach innen, ca. 7,9 m² Diele. Tragwerk, Wärmeschutz und Entwässerung noch prüfen.</output>
         </fieldset>}

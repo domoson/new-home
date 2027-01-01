@@ -89,7 +89,7 @@ function geometrySignature(g: THREE.BufferGeometry) {
     if (!(attr instanceof THREE.BufferAttribute) || attr.count !== g.getAttribute('position').count) return undefined
     // Unknown vertex-space data may require its own transform. Only keep
     // known surface attributes; per-receiver irradianceUV is an atlas address.
-    if (!['position','normal','tangent','uv','uv1','uv2','color','irradianceUV','aoUV','rtContactUV'].includes(name)) return undefined
+    if (!['position','normal','tangent','uv','uv1','uv2','color','irradianceUV','aoUV','rtContactUV','rtContactPatchUV'].includes(name)) return undefined
   }
   return (g.index ? 'i:' : 'n:') + attrs.map(name => {
     const attr=g.attributes[name] as THREE.BufferAttribute

@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { oakFinishPixels, solidOakTexture, layStairOak, solidOakSpan, stairOakFinishPixels, createStairOakMaterials, layStairHandrailOak } from './interiorSurfaces'
 import { flatGeometry } from './geometry'
 import { stairPrism } from './winderStair'
-import { stairSolids, storeyRise } from './model'
+import { elevations, floorSlabs, stair, stairSolids, storeyRise } from './model'
 import { createIndirectLighting } from './indirectLighting'
 import { timberCeilingLevels } from './interiorCeiling'
 
@@ -108,7 +108,22 @@ describe('Natural spruce and oak finish in the ordinary raster model',()=>{
   })
   it('uses the existing window-bounce shader volume all the way to the raised spruce board lining',()=>{
     const model=createIndirectLighting(['EG'],[]),bay=timberCeilingLevels('EG')!.bay
-    expect(model.volumes.some(v=>v.id==='EG-living'&&v.max.y>=bay)).toBe(true)
-    expect(model.volumes.every(v=>v.max.y<bay+.03)).toBe(true)
+    const roomVolumes=model.volumes.filter(v=>v.id!=='EG-stairs')
+    expect(roomVolumes.some(v=>v.id==='EG-living')).toBe(true)
+    for(const v of roomVolumes){
+      expect(v.max.y,v.id).toBeGreaterThanOrEqual(bay)
+      expect(v.max.y,v.id).toBeLessThan(bay+.03)
+    }
+    // The true stair opening continues through the upper slab to the landing.
+    // A ceiling-clipped ordinary room must not force that air volume dark.
+    const stairs=model.volumes.filter(v=>v.id==='EG-stairs')
+    expect(stairs).toHaveLength(1)
+    const x=stair.x+.5,z=stair.z+.5
+    expect(floorSlabs('OG').some(s=>x>s.x&&x<s.x+s.width&&z>s.z&&z<s.z+s.depth)).toBe(false)
+    const atLanding=new THREE.Vector3(x,elevations.OG,z)
+    expect(model.contains(stairs[0],atLanding)).toBe(true)
+    expect(roomVolumes.some(v=>model.contains(v,atLanding))).toBe(false)
+    expect(stairs[0].max.y).toBeGreaterThanOrEqual(elevations.OG)
+    expect(stairs[0].max.y).toBeLessThan(elevations.OG+.03)
   })
 })

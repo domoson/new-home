@@ -15,6 +15,7 @@ import type { ParkingId } from './parkingPaths'
 import { addEastBicycles, addEastBinCabinet } from './carportAccessories'
 import { createCarportFixture } from './exteriorFixtures'
 import { createContextTree } from './contextTree'
+import { createFamilyGarden } from './familyGardenMesh'
 import { createHedge, createShrub } from './outdoorFoliage'
 import { improveNeighborhoodSurfaces, createHedgeTexture, metricUV } from './outdoorSurfaces'
 import { contextVegetation, frontGardenBeds } from './contextVegetation'
@@ -330,10 +331,10 @@ export function createSurroundings() {
   if(doubleCarport) for(const [i,plate] of doubleHousePlates.entries()) band(garden,plate,construction.terrain+.016,paving,'double-house-path-plate-'+i)
   band(garden, e3DrivewayPolygon, construction.terrain + .012, herringbonePaving, 'e3-driveway')
   const plantBed = siteHouseRect(terracePlantBed)
-  band(garden, rectCorners(plantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed')
+  band(garden, rectCorners(plantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed').userData.gardenLayer='terrace-bed'
   for (let idx = 0; idx < 4; idx++) {
     const shrub=createShrub({x:plantBed.x+.45+(idx%2)*.8,y:construction.terrain,z:plantBed.z+.4+idx*(compactTerrace?Math.min(.62,(plantBed.depth-.4-.55)/3):.62),width:.55,height:.42+(idx%3)*.14,depth:.55},foliage[idx%foliage.length],56201+idx*350,idx===1||idx===3)
-    shrub.name='terrace-bed-shrub';garden.add(shrub)
+    shrub.name='terrace-bed-shrub';shrub.userData.gardenLayer='simple';garden.add(shrub)
   }
 
   for (const { side, carport, roof: canopy, bikeBay, bikeAccess, open, openPoint, openApron, bins, binAccess, gardenEdge, angle, origin, point, passagePoints, approach } of siteParking) {
@@ -485,13 +486,13 @@ export function createSurroundings() {
   for (const [start, end] of [[Math.max(boundaryZ(-.225, 0), boundaryZ(.225, 0)), Math.min(eastBounds.z, westBounds.z)], [Math.max(eastBounds.z + eastBounds.depth, westBounds.z + westBounds.depth), Math.min(boundaryZ(-.225, 2), boundaryZ(.225, 2))]]) {
     if(end>start) {
       const hedge=createHedge({x:-.225,y:construction.terrain,z:start,width:.45,height:1.45,depth:end-start},hedgeMaterial,Math.round(start*10000)+6723)
-      metricUV(hedge,.68,.68);garden.add(hedge)
+      metricUV(hedge,.68,.68);hedge.userData.gardenLayer='boundary';garden.add(hedge)
     }
   }
   for (const side of [1, 3] as const) for (let south = 13.8; south < 20; south += 1.1) {
     const east = boundaryX(south, side) + (side === 3 ? .65 : -1.25)
     if (side === 1) continue
-    const shrub=createShrub({x:east,y:construction.terrain,z:south,width:.6,height:.45+random()*.35,depth:.8},foliage[Math.floor(random()*foliage.length)],Math.round(south*1000)+87201);shrub.name='boundary-shrub';garden.add(shrub)
+    const shrub=createShrub({x:east,y:construction.terrain,z:south,width:.6,height:.45+random()*.35,depth:.8},foliage[Math.floor(random()*foliage.length)],Math.round(south*1000)+87201);shrub.name='boundary-shrub';shrub.userData.gardenLayer='boundary';garden.add(shrub)
   }
   const fenceMatrices: THREE.Matrix4[] = []
   for (let side = 0; side < siteBoundary.length; side++) {
@@ -505,6 +506,7 @@ export function createSurroundings() {
     }
   }
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fence, fenceMatrices.length)
-  fenceMatrices.forEach((matrix, index) => posts.setMatrixAt(index, matrix)); posts.castShadow = true; posts.receiveShadow = true; posts.name = 'boundary-fence'; garden.add(posts)
+  fenceMatrices.forEach((matrix, index) => posts.setMatrixAt(index, matrix)); posts.castShadow = true; posts.receiveShadow = true; posts.name = 'boundary-fence'; posts.userData.gardenLayer='boundary'; garden.add(posts)
+  garden.add(createFamilyGarden(material,textures,carportGrain))
   return { neighborhood, garden, colliders, activateVehicle(object: THREE.Object3D) { return carParking?.activate(object) ?? false }, activateVehicleId(id:ParkingId) { return carParking?.activateId(id) ?? false }, updateVehicle(delta: number, reducedMotion: boolean) { return carParking?.update(delta, reducedMotion) ?? false }, setWoodTone(side: 'east' | 'west', tone: number) { const color = (woodTones[tone] ?? woodTones[0]).color; carportWood[side].color.set(color); if (side === 'east') eastBeam.color.set(color) }, dispose() { for (const group of [neighborhood, garden]) group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); if (object instanceof THREE.InstancedMesh) object.dispose() } else if(object instanceof THREE.SpotLight)object.dispose() }); materials.forEach(material => material.dispose()); textures.forEach(texture => texture.dispose()) } }
 }

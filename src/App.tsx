@@ -1,3 +1,4 @@
+import {gardenStyleFor,gardenStylePatch} from './gardenStyle'
 import { seatNicheStudy } from './seatNicheStudy'
 import { familyStudies } from './familyWindows'
 import type { FamilyStudy } from './familyWindows'
@@ -18,10 +19,11 @@ import { siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { applyFamilyStudy, danishStandard, deedParcelArea, siteArea, siteHalfArea } from './context'
 import type { SceneSettings } from './context'
-import { readStartupDesignStorage, startupScene, readTerraceShadePreference, writeTerraceShadePreference,readOakFloorPreference,writeOakFloorPreference } from './sceneDesigns'
+import { readStartupDesignStorage, startupScene, readTerraceShadePreference, writeTerraceShadePreference,readOakFloorPreference,writeOakFloorPreference,readGardenStylePreference,writeGardenStylePreference,readExposurePreference,writeExposurePreference } from './sceneDesigns'
 import { applyFacadeStudy, facadeStudyById } from './facadeStudies'
 import type { FacadeStudyAppearance } from './facadeStudies'
 import { downloadBlob, planPng } from './exportImage'
+import type { RenderedPng } from './renderExportReady'
 import { ceilingForFloor, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
 import { utilityEquipment, equipmentStatus } from './utilityPlan'
 import './App.css'
@@ -62,11 +64,14 @@ export default function App() {
     const saved = startupScene(designStartup.library)
     const chosen = Object.hasOwn(familyStudies, study) ? applyFamilyStudy(saved,study) : saved
     const facade = applyFacadeStudy(chosen, requestedFacadeStudy?.id)
-    const value = {...facade, oakFloor:readOakFloorPreference({getItem:key=>window.localStorage.getItem(key)},facade.oakFloor??'natural'), terraceShade:readTerraceShadePreference({getItem:key=>window.localStorage.getItem(key)}, facade.terraceShade??'none')}
+    const value = {...facade,exposureEV:readExposurePreference({getItem:key=>window.localStorage.getItem(key)},facade.exposureEV??0),...gardenStylePatch(readGardenStylePreference({getItem:key=>window.localStorage.getItem(key)},gardenStyleFor(facade))), oakFloor:readOakFloorPreference({getItem:key=>window.localStorage.getItem(key)},facade.oakFloor??'natural'), terraceShade:readTerraceShadePreference({getItem:key=>window.localStorage.getItem(key)}, facade.terraceShade??'none')}
     return new URLSearchParams(location.search).get('eingang') === 'ruecksprung' ? { ...value, entryRecess: true } : value
   })
   useEffect(()=>writeTerraceShadePreference({setItem:(key,value)=>window.localStorage.setItem(key,value)},settings.terraceShade??'none'),[settings.terraceShade])
+  useEffect(()=>writeExposurePreference({setItem:(key,value)=>window.localStorage.setItem(key,value)},settings.exposureEV??0),[settings.exposureEV])
   useEffect(()=>writeOakFloorPreference({setItem:(key,value)=>window.localStorage.setItem(key,value)},settings.oakFloor??'natural'),[settings.oakFloor])
+  const gardenStyle=gardenStyleFor(settings)
+  useEffect(()=>writeGardenStylePreference({setItem:(key,value)=>window.localStorage.setItem(key,value)},gardenStyle),[gardenStyle])
   const priorFacadeStudy = useRef<{ designId: string; appearance: FacadeStudyAppearance } | null>(null)
   const [mode, setMode] = useState<'plan' | 'orbit' | 'walk'>(() => {
     if(carryView)return carryView.mode
@@ -84,7 +89,7 @@ export default function App() {
   const [info, setInfo] = useState(false)
   const [roomsOpen, setRoomsOpen] = useState(false)
   const canvasArea = useRef<HTMLDivElement>(null)
-  const captureImage = useRef<(() => Promise<Blob>) | null>(null)
+  const captureImage = useRef<(() => Promise<RenderedPng>) | null>(null)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
 
@@ -140,7 +145,12 @@ export default function App() {
       const svg = canvasArea.current?.querySelector<SVGSVGElement>('.floor-plan')
       const image = mode === 'plan' && svg ? planPng(svg) : captureImage.current?.()
       if (!image) throw new Error('Die Ansicht ist noch nicht bereit. Bitte erneut versuchen.')
-      downloadBlob(await image, `Hausentwurf-${name}.png`)
+      const result=await image
+      if(result instanceof Blob)downloadBlob(result, `Hausentwurf-${name}.png`)
+      else {
+        downloadBlob(result.blob, `Hausentwurf-${name}${result.preview?'-Lichtvorschau':''}.png`)
+        if(result.preview)setExportError('PNG gespeichert: Die endgültige Lichtberechnung war noch nicht fertig (Lichtvorschau).')
+      }
     } catch (reason) {
       setExportError(reason instanceof Error ? reason.message : 'PNG-Export fehlgeschlagen.')
     } finally {

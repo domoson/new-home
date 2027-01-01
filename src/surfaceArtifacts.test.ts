@@ -51,7 +51,7 @@ test('glsl declarations agree with the exact clipping uniforms and exterior mate
  expect(shader.fragmentShader).toContain('volumeMask * roomDaylightSources')
  expect(shader.uniforms).toHaveProperty('bounceRoof')
  expect(outside.customProgramCacheKey()).toBe(plain)
- expect(indoor.customProgramCacheKey()).toContain('daylight-v8')
+ expect(indoor.customProgramCacheKey()).toContain('daylight-v9')
  indoor.dispose();outside.dispose()
 })
 
@@ -86,13 +86,20 @@ test('actual north and south roof, modules, facade and recess keep a uniform ext
   for(const name of ['main-roof-panel','roof-tile-courses','solar-module-black-frames','solar-glass-north','solar-glass-south','entry-recess-soffit','EG-wall-entry-recess-back']){
     const mesh=scene.group.getObjectByName(name) as THREE.Mesh
     expect(mesh,name).toBeDefined()
-    // In the entry return, the inside-facing surface is intentionally plaster.
+    // A split opening wall uses material groups 0=interior plaster,
+    // 1=outside finish, 2=roomward reveal. Verify the outside material
+    // separately rather than relying on the old six-box-face indices.
     const ms=Array.isArray(mesh.material)?mesh.material:[mesh.material]
-    const exterior=name==='EG-wall-entry-recess-back'?ms.filter((_,i)=>i!==1):ms
+    const exterior=name==='EG-wall-entry-recess-back'?[ms[1]]:ms
     expect(exterior.every(m=>!m.customProgramCacheKey().includes('room-bounce')),name).toBe(true)
   }
   const wall=scene.group.getObjectByName('EG-wall-entry-recess-back') as THREE.Mesh
-  expect((wall.material as THREE.Material[])[1].customProgramCacheKey()).toContain('room-bounce')
+  const finishes=wall.material as THREE.Material[]
+  expect(finishes).toHaveLength(3)
+  expect(finishes[0].customProgramCacheKey()).toContain('room-bounce')
+  expect(finishes[1].customProgramCacheKey()).not.toContain('room-bounce')
+  expect(finishes[2].userData.giWallReveal).toBe(true)
+  expect(finishes[2].customProgramCacheKey()).toContain('inset')
   // Roofing and opening geometry remain at their construction levels.
   const mesh=scene.group.getObjectByName('main-roof-panel') as THREE.Mesh
   expect(new THREE.Box3().setFromObject(mesh).min.y).toBeGreaterThan(elevations.DG)

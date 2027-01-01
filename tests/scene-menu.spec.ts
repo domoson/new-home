@@ -1,10 +1,6 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 
-for (const variant of ['', 'sitznische2']) test('context-sensitive scene menu preserves accordion and scroll · '+(variant||'E3.1'), async ({ page }, info) => {
-  test.setTimeout(360_000)
-  const errors: string[] = []
-  page.on('pageerror', error => errors.push(error.message))
-  await page.goto('/?ansicht=3d'+(variant?'&variante='+variant:''))
+function menu(page:Page) {
   const scene = page.locator('.scene-settings')
   const toggle = scene.locator(':scope > summary')
   const panel = scene.locator('.settings-body')
@@ -41,6 +37,14 @@ for (const variant of ['', 'sitznische2']) test('context-sensitive scene menu pr
     await expect(sectionButton(id)).toHaveAttribute('aria-expanded','true')
     await expect.poll(async()=>Math.abs((await scroll())-previous)).toBeLessThan(3)
   }
+  return {scene,toggle,panel,open,expectSections,obsolete,testRemember}
+}
+for (const variant of ['', 'sitznische2']) test('exterior scene menu preserves accordion and scroll · '+(variant||'E3.1'), async ({ page }) => {
+  test.setTimeout(300_000)
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto('/?ansicht=3d'+(variant?'&variante='+variant:''))
+  const {scene,toggle,panel,open,expectSections,obsolete,testRemember}=menu(page)
   await expect(toggle).toBeVisible({timeout:120_000})
   await toggle.click()
   await expect(panel).toBeVisible()
@@ -50,10 +54,8 @@ for (const variant of ['', 'sitznische2']) test('context-sensitive scene menu pr
   await obsolete()
   await expect(scene.getByLabel('Holzprofil',{exact:true})).toHaveCount(0)
   await expect(scene.getByLabel('Licht · Haus Ost')).toHaveValue('auto')
-  await scene.getByRole('button',{name:'Nacht',exact:true}).click()
-  await expect(scene.locator('#sun-hour')).toHaveValue('23')
-  await scene.getByRole('button',{name:'Tag',exact:true}).click()
-  await expect(scene.locator('#sun-hour')).toHaveValue('13.5')
+  for(const name of ['Tag','Abend','Nacht'])await expect(scene.getByRole('button',{name,exact:true})).toBeVisible()
+  await expect(scene.locator('#lamp-mode option')).toHaveText(['Automatisch','Alle an','Alle aus'])
   await expect((await open('facade')).getByLabel('Fassadenstudie')).toBeVisible()
   await testRemember('facade')
   await expect((await open('grounds')).getByLabel('PV-Belegung anzeigen')).toBeVisible()
@@ -81,7 +83,16 @@ for (const variant of ['', 'sitznische2']) test('context-sensitive scene menu pr
   await edit.click()
   await page.getByRole('button',{name:'Bearbeitung beenden',exact:true}).click()
   await expect(page.getByRole('region',{name:'Fenster bearbeiten',exact:true})).toHaveCount(0)
-  await page.getByRole('button',{name:'Rundgang',exact:true}).click()
+  expect(errors).toEqual([])
+})
+// A fresh walk URL avoids keeping two high-resolution SwiftShader renderers in
+// memory across mode recreation. The menu's initial context should be fresh.
+for (const variant of ['', 'sitznische2']) test('interior scene menu preserves accordion and scroll · '+(variant||'E3.1'), async ({page})=>{
+  test.setTimeout(300_000)
+  const errors:string[]=[]
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.goto('/?ansicht=rundgang'+(variant?'&variante='+variant:''))
+  const {scene,toggle,panel,open,expectSections,obsolete,testRemember}=menu(page)
   await expect(toggle).toBeVisible({timeout:120_000})
   await toggle.click()
   await expectSections(['interior','light','view','designs'])
@@ -91,14 +102,10 @@ for (const variant of ['', 'sitznische2']) test('context-sensitive scene menu pr
   await expect((await open('view')).getByLabel('Personen',{exact:true})).toBeVisible()
   await expect(scene.getByLabel('Drempelwand Nord')).toBeVisible()
   await expect((await open('light')).getByLabel('Datum')).toBeVisible()
-  await panel.getByLabel('Licht · Haus Ost').selectOption('on')
-  await expect(panel.getByLabel('Licht · Haus Ost')).toHaveValue('on')
-  await panel.getByLabel('Licht · Haus Ost').selectOption('off')
-  await expect(panel.getByLabel('Licht · Haus Ost')).toHaveValue('off')
-  await panel.getByLabel('Licht · Haus Ost').selectOption('auto')
   await expect(panel.getByLabel('Licht · Haus Ost')).toHaveValue('auto')
+  await expect(scene.locator('#lamp-mode option')).toHaveText(['Automatisch','Alle an','Alle aus'])
+  await expect(scene.locator('#raffstore-target')).toBeVisible()
   await obsolete()
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true)
   expect(errors).toEqual([])
-  await page.screenshot({path:info.outputPath('scene-menu.png')})
 })

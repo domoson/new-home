@@ -349,3 +349,13 @@
 .oak-floor-option img { width:100%;height:46px;object-fit:cover;border-radius:4px;display:block; }
 .oak-floor-option strong { padding-inline:3px;font-size:12px;line-height:1.2; }
 .oak-floor-option small { padding-inline:3px;font-size:10px;line-height:1.15;opacity:.76; }
+
+/* Exposure is a single display correction; keep the reset inline and avoid
+   adding another scene submenu or scrollable card. */
+.exposure-settings .exposure-heading,.exposure-settings .exposure-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.exposure-settings .exposure-heading label { margin:0; }
+.exposure-settings .exposure-heading output { font-variant-numeric:tabular-nums; white-space:nowrap; font-size:11px; }
+.exposure-settings .exposure-footer { font-size:10px; color:#65756b; line-height:1.35; }
+.exposure-settings .exposure-reset { flex:none; border:1px solid #b8c5ba; background:#fff; color:#385044; border-radius:4px; min-height:32px; padding:4px 8px; font-size:11px; }
+.exposure-settings .exposure-reset:disabled { opacity:.45; }
+@media (pointer:coarse) { .exposure-settings input[type=range],.exposure-settings .exposure-reset { min-height:44px; } }

@@ -1,3 +1,4 @@
+import {applyGardenStyle,gardenStyleFor} from './gardenStyle'
 import * as THREE from 'three'
 import { siteBoundary, siteDivision } from './context'
 import type { SceneSettings, WestHouseView } from './context'
@@ -222,7 +223,7 @@ export function createSiteComparison(scene: THREE.Scene, model: THREE.Group, peo
     lastSettings = current
     field.loadAerial(state?.mode === 'field' && state.aerial)
     const showPlan = !state || state.mode === 'planned'
-    for (const object of planned) object.visible = showPlan && (object.name === 'landscaping' ? current.landscaping : !!visibility.get(object))
+    for (const object of planned) {object.visible=showPlan&&!!visibility.get(object);if(object.name==='landscaping')applyGardenStyle(object,gardenStyleFor(current))}
     people.visible = showPlan && current.people
     proxies.forEach((c,i) => { c.visible = proxyVisibility[i] && (!state || (showPlan && !state.keep)) })
     root.visible = !!state

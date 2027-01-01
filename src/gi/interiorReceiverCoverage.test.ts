@@ -18,7 +18,7 @@ afterEach(()=>vi.unstubAllGlobals())
 test('DG parapet caps and ends use the continuous stair/landing label, but bedrooms remain isolated',()=>{
   const group=new T.Group(),east=new T.Group();east.name='house-east';east.position.set(housePlacement.x,0,housePlacement.z);group.add(east)
   const s=initialSettings,plans=makeFloor('DG','east',s.windows,s.entryRecess,s.bathPlan,s.galleryPlan)
-  const layout=buildGiLayout({group} as SceneModel,s,[plans],true),regions=layout.domains[0].regions
+  const layout=buildGiLayout({group} as SceneModel,s,[plans],true,true),regions=layout.domains[0].regions
   const stair=regions.get('DG-stairs'),hall=regions.get('DG-hall'),north=regions.get('DG-child-north'),south=regions.get('DG-child-south')
   expect(stair).toBe(hall)
   expect(north).not.toBe(hall);expect(south).not.toBe(hall)
@@ -51,7 +51,7 @@ test.each(['','sitznische2'])('real DFF lining/frames are closed white interior 
   try {
     model.group.updateMatrixWorld(true)
     const plans=makeFloor('DG','east',s.windows,s.entryRecess,s.bathPlan,s.galleryPlan)
-    const layout=buildGiLayout(model,s,[plans],true),region=layout.domains[0].regions
+    const layout=buildGiLayout(model,s,[plans],true,true),region=layout.domains[0].regions
     for(const w of roofWindowsFor(s.bathPlan)){
       const north=w.z<5.295
       const fixed=model.group.getObjectByName(w.id+'-fixed-frame')!

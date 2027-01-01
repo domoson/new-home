@@ -66,3 +66,78 @@ test('current complete house on phone budget builds chart contacts asynchronousl
     model.setOpening(opening.id,.5);atlas.update({...s,raffstoreExtension:.5});expect(atlas.stats().status).toBe('ready')
   }finally{atlas.dispose();model.dispose();vi.unstubAllGlobals()}
 },30000)
+
+test('contact occluders and receivers respect render drawRange, material groups and a removed slab face',async()=>{
+  const group=new T.Group()
+  const floor:T.Mesh=worldFloor()
+  // Six indexed box faces of two triangles each. Remove the bottom group,
+  // make one side translucent and limit drawRange to first five faces.
+  const opaque=new T.MeshStandardMaterial(),glass=new T.MeshStandardMaterial({transparent:true,opacity:.2})
+  floor.material=Array.from({length:6},(_,i)=>i===1?glass:opaque)
+  floor.geometry.groups=floor.geometry.groups.filter(g=>g.materialIndex!==3)
+  floor.geometry.setDrawRange(0,30)
+  group.add(floor)
+  const model={group,doors:[]} as unknown as SceneModel
+  const atlas=createContactAtlas({model,settings:initialSettings,renderer:{capabilities:{maxTextureSize:512}} as T.WebGLRenderer,mobile:true})
+  try{
+    await waitFor(()=>atlas.stats().status!=='pending')
+    expect(atlas.stats().status).toBe('ready')
+    // First five faces minus transparent and deleted face => six triangles.
+    expect(atlas.stats().triangles).toBe(6)
+    const uv=floor.geometry.attributes.rtContactUV
+    expect(uv).toBeDefined()
+    for(const i of [1,3,5])for(let v=0;v<4;v++){expect(uv.getX(i*4+v)).toBe(0);expect(uv.getY(i*4+v)).toBe(0)}
+    expect(atlas.stats().patch).toBeUndefined()
+  }finally{atlas.dispose();floor.geometry.dispose();opaque.dispose();glass.dispose()}
+})
+
+test('contact subchart belongs only to visible dining furniture and real upward slab face; invalidation removes it',async()=>{
+  const group=new T.Group(),east=new T.Group()
+  east.name='house-east';group.add(east)
+  const slab=worldFloor()
+  slab.geometry.dispose()
+  slab.geometry=new T.BoxGeometry(4,.10,4)
+  east.add(slab)
+  const furniture=new T.Group();east.add(furniture)
+  const leg=new T.Mesh(new T.CylinderGeometry(.025,.025,.5,12),new T.MeshStandardMaterial())
+  leg.position.set(.1,.25,.1);leg.userData.furniture='dining-chair-test'
+  furniture.add(leg)
+  const bench=new T.Mesh(new T.BoxGeometry(1,.3,.4),new T.MeshStandardMaterial())
+  bench.position.set(.70,.15,.25);bench.userData.furniture='dining-bench'
+  furniture.add(bench)
+  const model={group,doors:[]} as unknown as SceneModel
+  const atlas=createContactAtlas({model,settings:initialSettings,renderer:{capabilities:{maxTextureSize:512}} as T.WebGLRenderer,mobile:true})
+  const original=slab.geometry
+  try{
+    await waitFor(()=>atlas.stats().status!=='pending')
+    expect(atlas.stats().status).toBe('ready')
+    expect(atlas.stats().supportTriangles).toBeGreaterThan(12)
+    expect(atlas.stats().patch?.metersPerTexel).toBeLessThan(.06)
+    const uv=slab.geometry.attributes.rtContactPatchUV
+    expect(uv).toBeDefined()
+    for(const face of [0,1,3,4,5])for(let i=0;i<4;i++){expect(uv.getX(face*4+i)).toBe(-2);expect(uv.getY(face*4+i)).toBe(-2)}
+    expect(uv.getX(8)).not.toBe(-2)
+    furniture.visible=false
+    atlas.invalidate()
+    expect(slab.geometry).toBe(original);expect(slab.geometry.attributes.rtContactPatchUV).toBeUndefined()
+    await waitFor(()=>atlas.stats().status!=='pending')
+    expect(atlas.stats().status).toBe('ready')
+    expect(atlas.stats().supportTriangles).toBe(0)
+    expect(atlas.stats().patch).toBeUndefined()
+    expect(slab.geometry.attributes.rtContactPatchUV).toBeUndefined()
+  }finally{atlas.dispose();slab.geometry.dispose();(slab.material as T.Material).dispose();leg.geometry.dispose();leg.material.dispose();bench.geometry.dispose();bench.material.dispose()}
+})
+
+test('extra near-floor contact responds only to actual support triangles and leaves wall/far floor unchanged',()=>{
+  const geometry=new T.CylinderGeometry(.025,.025,.5,16).translate(.048,.25,0)
+  const bvh=new MeshBVH(geometry,{indirect:true})
+  const count=geometry.index!.count/3,p=new T.Vector3(.020,0,0)
+  const old=contactOcclusion(bvh,p,n,a,b,64)
+  const nonSupport=contactOcclusion(bvh,p,n,a,b,64,[count,count*2])
+  const support=contactOcclusion(bvh,p,n,a,b,64,[0,count])
+  expect(nonSupport).toBe(old)
+  expect(support).toBeLessThan(old-.015)
+  const far=new T.Vector3(-.6,0,0)
+  expect(contactOcclusion(bvh,far,n,a,b,64,[0,count])).toBeCloseTo(1)
+  geometry.dispose()
+})

@@ -97,3 +97,14 @@ test('DG slope and furniture lamps are anchored in the legacy and current family
     for (const gallery of [undefined,'flurnische'] as const) checkFurnitureLightSupport(['EG','OG','DG'].map(id=>makeFloor(id as 'EG'|'OG'|'DG','east',{},true,plan,gallery)))
   }
 })
+
+// An indoor cable must never respond to direct sun through the roof/shades.
+// This includes the visible opal receiver (its true emissive term is separate).
+test('all physical indoor fixture parts receive scene shadows without self-occluding analytical lamps',()=>{
+  const visual=createFixtureModels(null,true)
+  try{
+    let parts=0
+    visual.group.traverse(o=>{if(o instanceof THREE.Mesh){parts++;expect(o.receiveShadow, o.name).toBe(true);expect(o.castShadow,o.name).toBe(false)}})
+    expect(parts).toBeGreaterThan(30)
+  }finally{visual.dispose()}
+})

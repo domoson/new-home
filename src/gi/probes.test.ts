@@ -18,6 +18,27 @@ function state(partial:Partial<LightState>={}):LightState {
 const mean=(a:XYZ)=>a.reduce((x,y)=>x+y,0)/3
 
 describe('directional visibility-aware diffuse cache',()=>{
+  it('calibrates diffuse window-only energy without changing direct artificial light or darkness',()=>{
+    // One air probe, no transport neighbours, no solar bounce. Expected
+    // radiance from the calibrated .8 angular sky flux, not measured lux.
+    const g:Grid={origin:[1,1.3,1.3],step:1,dims:[1,1,1],labels:new Uint8Array([1])}
+    const aperture={...source,area:.3,shade:'roller' as const}
+    const rig=createProbeSolver(g,emptyTriangles()),decode=(x:number)=>(x/255)**2*4
+    try{
+      const clear=rig.solve(state({apertures:[aperture]}))
+      const expected=.3*3.5*.8/(1+.18)*.28
+      expect(decode(clear.energy[0])).toBeCloseTo(expected,2)
+      const shaded=rig.solve(state({apertures:[aperture],shades:{window:{extension:1,tilt:75}}}))
+      expect(decode(shaded.energy[0])).toBeLessThan(expected*.05)
+      const lamp={id:'isolated',point:[1,2.3,1.3] as XYZ,direction:[0,-1,0] as XYZ,rgb:[1,.8,.55] as XYZ,lumens:800,beam:130,radius:.1,factor:1}
+      const night=rig.solve(state({daylight:0,apertures:[aperture],lamps:[lamp]}))
+      // Visible central lobe .85+.015 at a distance of 1 m.
+      const expectedLamp=Math.min(3.2,800*.0038*.865/(1+.18))*.28
+      expect(decode(night.lampDirect[0])).toBeCloseTo(expectedLamp,2)
+      const off=rig.solve(state({daylight:0,apertures:[aperture],lamps:[{...lamp,factor:0}]}))
+      expect(off.energy.slice(0,3)).toEqual(new Uint8Array(3))
+    }finally{rig.dispose()}
+  })
   it('does not light a neighboring room through a closed solid partition',()=>{
     const g=grid(),solver=createProbeSolver(g,wall(2))
     try{

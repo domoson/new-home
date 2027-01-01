@@ -67,7 +67,7 @@ test.each(['','sitznische2'])('east ground-floor two new raffstores have real gu
       expect(outsideEdge.y).toBeLessThan(insideEdge.y)
       expect(group(a).userData).toMatchObject({extension:.5,tilt:75})
       expect(group(b).userData).toMatchObject({extension:.5,tilt:75})
-      const sun=buildGiLayout(model,s,plans,true).apertures
+      const sun=buildGiLayout(model,s,plans,true,true).apertures
       for(const id of ids){
         const samples=sun.filter(a=>a.id===id)
         expect(samples.length).toBeGreaterThan(0)

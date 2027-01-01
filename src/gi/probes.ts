@@ -1,3 +1,4 @@
+import { INTERIOR_SKY_GAIN } from '../lightCalibration'
 import { BufferGeometry, Float32BufferAttribute, Vector3, Ray, DoubleSide } from 'three'
 import { MeshBVH } from 'three-mesh-bvh'
 
@@ -11,10 +12,13 @@ export type ApertureSample = {
   // Fraction from bottom along the opening plane, not a room-wide dimmer.
   v:number; shade?:'roller'|'raffstore'|'roof-roller'
 }
-export type LampSample = {id:string; point:XYZ; direction:XYZ; rgb:XYZ; lumens:number; beam:number; radius:number; factor:number; kind?:string}
+export type LampEmitterSample = {point:XYZ;weight:number;radius:number}
+// Samples describe pieces of the same physical aperture, not independent
+// lamps. The switch, total flux, stable id and atlas row remain singular.
+export type LampSample = {id:string; region?:number; point:XYZ; direction:XYZ; rgb:XYZ; lumens:number; beam:number; radius:number; factor:number; kind?:string; samples?:LampEmitterSample[]}
 export type Shade = {extension:number;tilt:number}
 export type LightState = { daylight:number; sunDir:XYZ; sunStrength:number; apertures:ApertureSample[]; lamps:LampSample[]; shades:Record<string,Shade>; dynamic:Triangles; stairPrior?:Record<number,number> }
-export type ProbeResult = { energy:Uint8Array; direction:Uint8Array; roomMean:Uint8Array; lampDirect:Uint8Array; lampCount:number; valid:number; exteriorProbes:number; spillWindows:number; spillEnergy:number; milliseconds:number; rays:number }
+export type ProbeResult = { energy:Uint8Array; direction:Uint8Array; roomMean:Uint8Array; lampDirect:Uint8Array; lampCount:number; valid:number; exteriorProbes:number; spillWindows:number; spillEnergy:number; milliseconds:number; rays:number; surfaceAudit?:SurfaceAudit; surfacePatch?:SurfaceProbeResult }
 export const GI_MAX_ENERGY = 4
 // Reserve a distinct label for the *outside* of the building envelope. It
 // never participates in interior diffuse transport or room mean fallback.
@@ -95,7 +99,26 @@ class Visibility {
   }
 }
 
-type Emission={point:Vector3;rgb:XYZ;normal:Vector3;flux:number;kind:'window'|'sun-bounce'|'lamp';lamp?:LampSample;lampIndex?:number;window?:ApertureSample}
+type Emission={point:Vector3;rgb:XYZ;normal:Vector3;flux:number;kind:'window'|'sun-bounce'|'lamp';lamp?:LampSample;lampIndex?:number;radius?:number;window?:ApertureSample}
+// The exact same incident-source units/attenuation are used at a probe
+// and at a surface receiver. Only receiver position and visibility differ.
+function incidentAt(e:Emission,delta:Vector3,d2:number,shades:Record<string,Shade>){
+  const cosine=-delta.dot(e.normal)
+  if(e.kind==='lamp'){
+    const l=e.lamp!
+    const cutoff=Math.cos(Math.min(179,l.beam/2)*Math.PI/180)
+    const beam=l.beam>200?1:clamp((cosine-cutoff)/Math.max(.15,1-cutoff))*.85+.015*Math.max(0,cosine)
+    const radius=e.radius??l.radius
+    return e.flux*beam/(d2+Math.max(.18,radius*radius))
+  }
+  if(cosine<=.01)return 0
+  let energy=e.flux*cosine/(d2+.18)
+  if(e.kind==='window'&&e.window)energy*=.35+.65*shadeTransmission(e.window,shades[e.window.id],delta)
+  return energy
+}
+export type SurfaceAuditRequest={points:{position:XYZ;region:number}[];localOccluders:Triangles;patch?:{width:number;height:number;region:number}}
+export type SurfaceProbeResult={width:number;height:number;region:number;field:Float32Array;valid:Uint8Array;lampDirect:Float32Array;lampCount:number;directLuma:Float32Array;rays:number;milliseconds:number}
+export type SurfaceAudit={coarse:Float32Array;residual:Float32Array;fine:Float32Array;fineWithFurniture:Float32Array;coarseLamp:Float32Array;fineLamp:Float32Array;fineFurnitureLamp:Float32Array;support:Float32Array;rays:number;milliseconds:number}
 const Y=new Vector3(0,1,0)
 const luma=(r:number,g:number,b:number)=>.2126*r+.7152*g+.0722*b
 
@@ -118,7 +141,7 @@ function sources(state:LightState,world:Visibility):Emission[]{
     }
     const radiation=.92*visible+.08*shadeTransmission(sample,state.shades[sample.id],normal)
     if(radiation>.001){
-      result.push({point,rgb:[1.00,.98,.97],normal:normal.clone().negate(),flux:sample.area*daylight*radiation*3.5,kind:'window',window:sample})
+      result.push({point,rgb:[1.00,.98,.97],normal:normal.clone().negate(),flux:sample.area*daylight*radiation*3.5*INTERIOR_SKY_GAIN,kind:'window',window:sample})
     }
     // Sun itself is rendered once by the project shadow map. Only its first
     // reflected hit enters this diffuse transport cache.
@@ -132,8 +155,12 @@ function sources(state:LightState,world:Visibility):Emission[]{
     result.push({point:hit.point,normal:hit.normal,rgb:[hit.rgb[0]*1.12,hit.rgb[1]*.94,hit.rgb[2]*.74],flux:sample.area*facing*state.sunStrength*.9*transmitted,kind:'sun-bounce'})
   }
   for(const [lampIndex,lamp] of state.lamps.entries())if(lamp.factor>.001&&lamp.lumens>0){
-    const point=V(lamp.point),normal=V(lamp.direction).normalize()
-    result.push({point,normal,rgb:lamp.rgb,flux:lamp.factor*lamp.lumens*.0038,kind:'lamp',lamp,lampIndex})
+    const normal=V(lamp.direction).normalize(),flux=lamp.factor*lamp.lumens*.0038
+    const pieces=lamp.samples?.filter(s=>s.weight>0&&Number.isFinite(s.weight)&&s.point.every(Number.isFinite)&&Number.isFinite(s.radius))
+    const total=pieces?.reduce((sum,s)=>sum+s.weight,0)??0
+    if(pieces?.length&&Number.isFinite(total)&&total>0){
+      for(const piece of pieces)result.push({point:V(piece.point),normal,rgb:lamp.rgb,flux:flux*piece.weight/total,kind:'lamp',lamp,lampIndex,radius:Math.max(0,piece.radius)})
+    }else result.push({point:V(lamp.point),normal,rgb:lamp.rgb,flux,kind:'lamp',lamp,lampIndex,radius:lamp.radius})
   }
   return result
 }
@@ -161,9 +188,11 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
   }
   const staticRays=staticVisibility.rays
   staticVisibility.dispose()
-  const delta=new Vector3(),view=new Vector3()
+  const delta=new Vector3()
   const staticSourceVisibility=new Map<string,Uint8Array>()
   const staticSpillVisibility=new Map<string,Uint8Array>()
+  const surfaceVisibility=new Map<string,Uint8Array>()
+  let surfaceRequest:SurfaceAuditRequest|undefined,surfaceBvh:Occluder
 
   // Only actual apertures reradiate the warm interior/lamps outside. This
   // extra cache stores outdoor samples in world space, independently of
@@ -242,7 +271,81 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
     }
     return {spillWindows:windows.size,spillEnergy}
   }
-  function solve(state:LightState):ProbeResult{
+  function auditSurface(state:LightState,world:Visibility,emitters:Emission[],direct:Float32Array,total:Float32Array,lampDirect:Uint8Array,request:SurfaceAuditRequest):SurfaceAudit {
+    const started=performance.now(),count=request.points.length
+    if(count>4096)throw Error('Surface sample budget exceeded')
+    if(surfaceRequest!==request){surfaceBvh?.geometry.dispose();surfaceBvh=makeBvh(request.localOccluders);surfaceRequest=request;surfaceVisibility.clear()}
+    const extra=new Visibility(surfaceBvh,emptyTriangles())
+    const coarse=new Float32Array(count*6),residual=new Float32Array(count*6),fine=new Float32Array(count*6),fineWithFurniture=new Float32Array(count*6)
+    const coarseLamp=new Float32Array(count*state.lamps.length),fineLamp=new Float32Array(count*state.lamps.length),fineFurnitureLamp=new Float32Array(count*state.lamps.length),support=new Float32Array(count)
+    const point=new Vector3(),ray=new Vector3(),lampRaw=new Float64Array(state.lamps.length*4),lampFurniture=new Float64Array(state.lamps.length*4)
+    function add(out:Float32Array,at:number,rgb:XYZ,energy:number,vector:Vector3){
+      const r=rgb[0]*energy,g=rgb[1]*energy,b=rgb[2]*energy,lum=luma(r,g,b)
+      out[at]+=r;out[at+1]+=g;out[at+2]+=b;out[at+3]+=lum*vector.x;out[at+4]+=lum*vector.y;out[at+5]+=lum*vector.z
+    }
+    const beforeRays=world.rays
+    try{
+      for(let j=0;j<count;j++){
+        const sample=request.points[j],at=j*6
+        if(!sample.region)continue
+        point.fromArray(sample.position)
+        const c=sample.position.map((x,k)=>(x-grid.origin[k])/grid.step),lo=c.map(Math.floor),f=c.map((x,k)=>x-lo[k])
+        for(let dz=0;dz<2;dz++)for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
+          const x=lo[0]+dx,y=lo[1]+dy,z=lo[2]+dz
+          if(x<0||y<0||z<0||x>=nx||y>=ny||z>=nz)continue
+          const i=gridIndex(grid,x,y,z)
+          if(grid.labels[i]!==sample.region)continue
+          const w=(dx?f[0]:1-f[0])*(dy?f[1]:1-f[1])*(dz?f[2]:1-f[2])
+          support[j]+=w
+          for(let k=0;k<6;k++){coarse[at+k]+=direct[i*6+k]*w;residual[at+k]+=(total[i*6+k]-direct[i*6+k])*w}
+          for(let l=0;l<state.lamps.length;l++)coarseLamp[j*state.lamps.length+l]+=(lampDirect[l*n+i]/255)**2*GI_MAX_ENERGY*w
+        }
+        if(support[j]<.19)continue
+        for(let k=0;k<6;k++){coarse[at+k]/=support[j];residual[at+k]/=support[j]}
+        for(let l=0;l<state.lamps.length;l++)coarseLamp[j*state.lamps.length+l]/=support[j]
+        lampRaw.fill(0);lampFurniture.fill(0)
+        for(const e of emitters){
+          ray.subVectors(e.point,point);const d2=ray.lengthSq()
+          if(d2<.0004||d2>125)continue
+          ray.multiplyScalar(1/Math.sqrt(d2));const energy=incidentAt(e,ray,d2,state.shades)
+          if(energy<.001)continue
+          let withFurniture=false
+          if(e.kind==='sun-bounce'){
+            if(!world.visible(point,e.point,.018))continue
+            withFurniture=extra.visible(point,e.point,.018)
+          }else{
+            // Static source positions/relevant mesh geometry are immutable
+            // in this worker revision, dynamic leaves are rechecked every solve.
+            const key=e.kind+':'+e.point.toArray().map(p=>p.toFixed(5)).join(',')
+            let cache=surfaceVisibility.get(key)
+            if(!cache){cache=new Uint8Array(count);surfaceVisibility.set(key,cache)}
+            if(!cache[j])cache[j]=!world.visible(point,e.point,.018,1)?1:extra.visible(point,e.point,.018)?3:2
+            if(cache[j]===1||(state.dynamic.positions.length&&!world.visible(point,e.point,.018,2)))continue
+            withFurniture=cache[j]===3
+          }
+          if(e.lampIndex!==undefined){
+            const offset=e.lampIndex*4
+            lampRaw[offset]+=energy;lampRaw[offset+1]+=energy*ray.x;lampRaw[offset+2]+=energy*ray.y;lampRaw[offset+3]+=energy*ray.z
+            if(withFurniture){lampFurniture[offset]+=energy;lampFurniture[offset+1]+=energy*ray.x;lampFurniture[offset+2]+=energy*ray.y;lampFurniture[offset+3]+=energy*ray.z}
+          }else{
+            const value=Math.min(3.2,energy)*.28
+            add(fine,at,e.rgb,value,ray)
+            if(withFurniture)add(fineWithFurniture,at,e.rgb,value,ray)
+          }
+        }
+        for(const [accum,out,scalars] of [[lampRaw,fine,fineLamp],[lampFurniture,fineWithFurniture,fineFurnitureLamp]] as const)for(let l=0;l<state.lamps.length;l++){
+          const offset=l*4,raw=accum[offset]
+          if(raw<=0)continue
+          const value=Math.min(3.2,raw)*.28
+          scalars[j*state.lamps.length+l]=value
+          ray.set(accum[offset+1],accum[offset+2],accum[offset+3]).divideScalar(raw)
+          add(out,at,state.lamps[l].rgb,value,ray)
+        }
+      }
+      return {coarse,residual,fine,fineWithFurniture,coarseLamp,fineLamp,fineFurnitureLamp,support,rays:world.rays-beforeRays+extra.rays,milliseconds:performance.now()-started}
+    }finally{extra.dispose()}
+  }
+  function solve(state:LightState,request?:SurfaceAuditRequest):ProbeResult{
     const started=performance.now(), world=new Visibility(staticBvh,state.dynamic)
     try{
       const emitters=sources(state,world)
@@ -259,33 +362,18 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
       const spillActive=exteriorIds.length>0&&state.lamps.some(l=>l.factor>.001&&l.lumens>0)
       const lampIncident=spillActive?new Float32Array(n*3):undefined
       const lampCount=state.lamps.length, lampDirect=new Uint8Array(n*lampCount)
+      // Accumulate in linear space before the safety clamp and sqrt byte
+      // encoding. Reuse scratch space for each probe (energy + 3 moments).
+      const lampAccum=new Float64Array(lampCount*4)
       for(const i of validIds){
         const p=points[i]!,ix=i*6
+        lampAccum.fill(0)
         for(const [emitterIndex,e] of emitters.entries()){
           delta.subVectors(e.point,p)
           const d2=delta.lengthSq()
           if(d2<.0004||d2>125)continue
           delta.multiplyScalar(1/Math.sqrt(d2))
-          let cosine=-delta.dot(e.normal), energy=0
-          if(e.kind==='lamp'){
-            const l=e.lamp!
-            // A globe emits in all directions, while actual strip/task/uplight
-            // directions are cosine lobes with soft edges.
-            const cutoff=Math.cos(Math.min(179,l.beam/2)*Math.PI/180)
-            const beam=l.beam>200?1:
-              clamp((cosine-cutoff)/Math.max(.15,1-cutoff))*.85+.015*Math.max(0,cosine)
-            energy=e.flux*beam/(d2+Math.max(.18,l.radius*l.radius))
-          }else{
-            if(cosine<=.01)continue
-            energy=e.flux*cosine/(d2+.18)
-            if(e.kind==='window'&&e.window){
-              // A low-angle ray through a slat bank sees a different open
-              // fraction from the window's sky quadrature.
-              view.copy(delta)
-              const directShade=shadeTransmission(e.window,state.shades[e.window.id],view)
-              energy*=.35+.65*directShade
-            }
-          }
+          let energy=incidentAt(e,delta,d2,state.shades)
           if(energy<.001)continue
           const cached=visibility[emitterIndex]
           if(cached){
@@ -294,12 +382,31 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
           }else if(!world.visible(p,e.point,.018))continue
           // Integrated incident radiance. Store first directional moment; the
           // shader uses both color and direction to illuminate surface normals.
+          if(e.lampIndex!==undefined){
+            // Every piece may have a different visibility and direction. An
+            // extended source contributes the sum of its visible pieces.
+            const at=e.lampIndex*4
+            lampAccum[at]+=energy;lampAccum[at+1]+=energy*delta.x;lampAccum[at+2]+=energy*delta.y;lampAccum[at+3]+=energy*delta.z
+            continue
+          }
           energy=Math.min(3.2,energy)*.28
-          if(e.lampIndex!==undefined)lampDirect[e.lampIndex*n+i]=Math.round(255*Math.sqrt(clamp(energy/GI_MAX_ENERGY)))
           const r=e.rgb[0]*energy,g=e.rgb[1]*energy,b=e.rgb[2]*energy,lum=luma(r,g,b)
           direct[ix]+=r;direct[ix+1]+=g;direct[ix+2]+=b
-          if(lampIncident&&e.kind==='lamp'){lampIncident[i*3]+=r;lampIncident[i*3+1]+=g;lampIncident[i*3+2]+=b}
           direct[ix+3]+=lum*delta.x;direct[ix+4]+=lum*delta.y;direct[ix+5]+=lum*delta.z
+        }
+        for(let l=0;l<lampCount;l++){
+          const at=l*4,raw=lampAccum[at]
+          if(raw<=0)continue
+          // A single cap for the real lamp preserves the established near-
+          // field safety bound when increasing quadrature sample count.
+          const energy=Math.min(3.2,raw)*.28,scale=energy/raw
+          const [red,green,blue]=state.lamps[l].rgb
+          const r=red*energy,g=green*energy,b=blue*energy
+          lampDirect[l*n+i]=Math.round(255*Math.sqrt(clamp(energy/GI_MAX_ENERGY)))
+          direct[ix]+=r;direct[ix+1]+=g;direct[ix+2]+=b
+          if(lampIncident){lampIncident[i*3]+=r;lampIncident[i*3+1]+=g;lampIncident[i*3+2]+=b}
+          const lum=luma(red,green,blue)*scale
+          direct[ix+3]+=lum*lampAccum[at+1];direct[ix+4]+=lum*lampAccum[at+2];direct[ix+5]+=lum*lampAccum[at+3]
         }
         // Dynamic leaf visibility is re-tested on every solve (closed/open
         // door, window frames). Geometry orientation is current world-space.
@@ -340,6 +447,27 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
         const tmp=prev;prev=next;next=tmp
         const lampTmp=lampPrev;lampPrev=lampNext;lampNext=lampTmp
       }
+      let surfaceAudit:SurfaceAudit|undefined,surfacePatch:SurfaceProbeResult|undefined
+      if(request)try{
+        surfaceAudit=auditSurface(state,world,emitters,direct,prev,lampDirect,request)
+        if(request.patch){
+          const {width,height,region}=request.patch,count=width*height
+          const field=new Float32Array(count*6),valid=new Uint8Array(count),directLuma=new Float32Array(count)
+          for(let i=0;i<count;i++){
+            if(request.points[i].region!==region||surfaceAudit.support[i]<.19)continue
+            valid[i]=1;const at=i*6,raw=[0,1,2].map(k=>Math.max(0,surfaceAudit!.residual[at+k]+surfaceAudit!.fineWithFurniture[at+k]))
+            const rawLum=Math.max(.00001,luma(raw[0],raw[1],raw[2]))
+            for(let k=0;k<3;k++)field[at+k]=Math.min(GI_MAX_ENERGY,raw[k])
+            const lum=luma(field[at],field[at+1],field[at+2])
+            for(let k=0;k<3;k++)field[at+3+k]=clamp((surfaceAudit.residual[at+3+k]+surfaceAudit.fineWithFurniture[at+3+k])/rawLum,-1,1)*lum
+            directLuma[i]=luma(surfaceAudit.fineWithFurniture[at],surfaceAudit.fineWithFurniture[at+1],surfaceAudit.fineWithFurniture[at+2])
+          }
+          surfacePatch={width,height,region,field,valid,lampDirect:surfaceAudit.fineFurnitureLamp,lampCount,directLuma,rays:surfaceAudit.rays,milliseconds:surfaceAudit.milliseconds}
+          // Only corrected residual+direct field, not redundant audit arrays,
+          // is transferred to the production runtime.
+          surfaceAudit=undefined
+        }
+      }catch(error){console.warn('Optional surface refinement:',error)}
       const energy=new Uint8Array(n*4), direction=new Uint8Array(n*4), roomMean=new Uint8Array(256*4)
       const roomTotals=new Float32Array(256*4)
       // RGBA unsigned normalized textures work on every WebGL2 device; sqrt
@@ -372,10 +500,10 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
       // A switched-off exterior field is explicitly black, with valid labels
       // for interpolation. No persistent light survives a lamp toggle.
       if(!lampPrev)for(const i of exteriorIds){energy[i*4+3]=255;direction[i*4]=direction[i*4+1]=direction[i*4+2]=128;direction[i*4+3]=GI_EXTERIOR}
-      return {energy,direction,roomMean,lampDirect,lampCount,valid:validIds.length,exteriorProbes:exteriorIds.length,...spill,milliseconds:performance.now()-started,rays:world.rays+staticRays}
+      return {energy,direction,roomMean,lampDirect,lampCount,valid:validIds.length,exteriorProbes:exteriorIds.length,...spill,milliseconds:performance.now()-started,rays:world.rays+staticRays,...(surfaceAudit?{surfaceAudit}:{}),...(surfacePatch?{surfacePatch}:{})}
     }finally{world.dispose()}
   }
-  return { solve, dispose(){staticBvh?.geometry.dispose()} }
+  return { solve, dispose(){staticBvh?.geometry.dispose();surfaceBvh?.geometry.dispose();surfaceVisibility.clear()} }
 }
 
 /** CPU equivalent of shader interpolation, used for tests/diagnostics.

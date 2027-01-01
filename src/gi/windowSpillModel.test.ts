@@ -16,7 +16,7 @@ test.each(['','sitznische2'])('full mobile house %s has bounded physical window-
       model.setInteriorCeiling(settings.interiorCeiling,settings.interiorCeilingOG)
       model.group.updateMatrixWorld(true)
       const floors=floorIds.map(id=>makeFloor(id,'east',settings.windows,settings.entryRecess,settings.bathPlan,settings.galleryPlan))
-      const layout=buildGiLayout(model,settings,floors,true)
+      const layout=buildGiLayout(model,settings,floors,true,true)
       const geometry=collectOccluders(model,layout)
       const solver=createProbeSolver(layout.grid,geometry)
       try{

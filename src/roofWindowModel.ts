@@ -115,3 +115,26 @@ export function roofCoreSlices(outline:Rect,windows:readonly Rect[],ridge:number
   }
   return slices
 }
+
+
+// Slice caps are useful for collision prisms, but a cap wholly buried
+// inside its neighbour is not a visible roof surface. The two opposing
+// coplanar caps created around the DFF stripes and at the ridge can flash
+// at a shared raster edge even though the solid roof has no actual gap.
+// Only remove a whole face when the adjacent solid contains it; partially
+// exposed DFF side reveals must stay. The cross-section has straight
+// bounds in slope-normal thickness, so containment at both (inner/outer)
+// ends proves containment throughout the span.
+export function buriedRoofCoreFaces(part:CoreSlice,slices:readonly CoreSlice[],ridge:number):number[] {
+  const close=(a:number,b:number)=>Math.abs(a-b)<1e-8
+  const contains=(a:CoreSlice,b:CoreSlice)=>a.outerNorth<=b.outerNorth+1e-8
+    &&a.outerSouth>=b.outerSouth-1e-8&&a.innerNorth<=b.innerNorth+1e-8&&a.innerSouth>=b.innerSouth-1e-8
+  const sameSpan=(a:CoreSlice)=>close(a.x,part.x)&&close(a.width,part.width)
+  const neighbours=slices.filter(other=>other!==part)
+  const faces:number[]=[]
+  if(close(part.outerNorth,ridge)&&close(part.innerNorth,ridge)&&neighbours.some(other=>sameSpan(other)&&close(other.outerSouth,ridge)&&close(other.innerSouth,ridge)))faces.push(2)
+  if(close(part.outerSouth,ridge)&&close(part.innerSouth,ridge)&&neighbours.some(other=>sameSpan(other)&&close(other.outerNorth,ridge)&&close(other.innerNorth,ridge)))faces.push(3)
+  if(neighbours.some(other=>close(other.x+other.width,part.x)&&contains(other,part)))faces.push(4)
+  if(neighbours.some(other=>close(other.x,part.x+part.width)&&contains(other,part)))faces.push(5)
+  return faces
+}

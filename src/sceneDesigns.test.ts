@@ -3,7 +3,7 @@ import { initialSettings } from './context'
 import { makeFloor } from './model'
 import { southTerraceOpenings } from './egHolzhausE3'
 import { windowDraft } from './windowEdits'
-import { deleteDesign, emptyDesignLibrary, mergeDesigns, parseDesignLibrary, readDesignStorage, readSceneSettings, savedSnapshot, sceneDesignStorageKey, settingsSignature, startupScene, writeDesignStorage } from './sceneDesigns'
+import { deleteDesign, emptyDesignLibrary, mergeDesigns, parseDesignLibrary, readDesignStorage, readSceneSettings, savedSnapshot, sceneDesignStorageKey, settingsSignature, startupScene, writeDesignStorage, exposurePreferenceKey, readExposurePreference, writeExposurePreference } from './sceneDesigns'
 
 describe('saved scene designs', () => {
   it('defaults to the west shell and preserves explicit west visibility in existing designs', () => {
@@ -110,4 +110,21 @@ it('defaults old saved designs to both drempel walls and preserves each choice i
   expect(readSceneSettings(legacy).dgDrempel).toEqual({ north: true, south: true })
   expect(readSceneSettings({ ...legacy, dgDrempel: { ...dgDrempel, north: false } }).dgDrempel)
     .toEqual({ north: false, south: true })
+})
+
+
+it('persists exposure independently and migrates older designs to automatic 0EV',()=>{
+  const {exposureEV:_, ...old}=initialSettings
+  expect(readSceneSettings(old).exposureEV).toBe(0)
+  expect(settingsSignature(old)).toBe(settingsSignature({...old,exposureEV:0}))
+  expect(readSceneSettings({...old,exposureEV:99}).exposureEV).toBe(1.5)
+  const stored=savedSnapshot(emptyDesignLibrary(),'Belichtung',{...initialSettings,exposureEV:-1.2})
+  expect(startupScene(parseDesignLibrary(JSON.stringify(stored))).exposureEV).toBe(-1.2)
+  let value:string|null=null
+  const store={getItem:(key:string)=>{expect(key).toBe(exposurePreferenceKey);return value},setItem:(key:string,next:string)=>{expect(key).toBe(exposurePreferenceKey);value=next}}
+  expect(readExposurePreference(store,.7)).toBe(.7)
+  writeExposurePreference(store,1.3);expect(readExposurePreference(store)).toBe(1.3)
+  writeExposurePreference(store,-9);expect(readExposurePreference(store)).toBe(-1.5)
+  value='broken';expect(readExposurePreference(store,.3)).toBe(.3)
+  expect(readExposurePreference({getItem:()=>{throw new Error('disabled')}},.1)).toBe(.1)
 })

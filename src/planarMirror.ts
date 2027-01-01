@@ -175,6 +175,8 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
       camera.projectionMatrixInverse.copy(projection).invert()
 
       const previous = renderer.getRenderTarget(), xr = renderer.xr.enabled, shadows = renderer.shadowMap.autoUpdate
+      const windowGlazing:THREE.Object3D[]=[]
+      scene.traverse(o=>{if(o.visible&&o.userData.terraceReflection){windowGlazing.push(o);o.visible=false}})
       mesh.visible = false; reflecting = true
       renderer.xr.enabled = false; renderer.shadowMap.autoUpdate = false
       try {
@@ -185,6 +187,7 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
       } finally {
         renderer.setRenderTarget(previous)
         renderer.xr.enabled = xr; renderer.shadowMap.autoUpdate = shadows
+        for(const o of windowGlazing)o.visible=true
         mesh.visible = true; reflecting = false
       }
       uniforms.live.value = 1; uniforms.tDiffuse.value = target.texture

@@ -1,3 +1,5 @@
+import {clampExposureEV} from './lightCalibration'
+import {gardenStyleFor,gardenStyleIds,isGardenStyle,type GardenStyle} from './gardenStyle'
 import {isOakFloorFinish,oakFloorIds,type OakFloorFinish} from './oakFloor'
 import { readSunshadeOverrides } from './sunshadeOverrides'
 import { seatNicheStudy, seatNicheWindowDefaults, framelessSeatNicheStudy } from './seatNicheStudy'
@@ -111,6 +113,7 @@ function readHouse(value: unknown, side: 'east' | 'west' = 'east'): HouseAppeara
 }
 export function readSceneSettings(value: unknown): SceneSettings {
   const settings = record(value), lights = record(settings.lights)
+  const gardenStyle=settings.gardenStyle===undefined?gardenStyleFor({landscaping:settings.landscaping===undefined?true:boolean(settings.landscaping)}):choice(settings.gardenStyle,gardenStyleIds)
   const dgDrempel = record(settings.dgDrempel ?? {})
   const tvArt = settings.tvArt === undefined ? undefined : record(settings.tvArt)
   if (tvArt && Object.keys(tvArt).length > 32) throw new Error('Zu viele Fernseher.')
@@ -129,8 +132,8 @@ export function readSceneSettings(value: unknown): SceneSettings {
     oakFloor: settings.oakFloor === undefined ? 'natural' : choice(settings.oakFloor,oakFloorIds),
     westHouseView: settings.westHouseView !== undefined ? choice(settings.westHouseView, ['shell', 'detailed', 'hidden'])
       : settings.showWestHouse === undefined ? initialSettings.westHouseView : boolean(settings.showWestHouse) ? 'detailed' : 'hidden',
-    people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: boolean(settings.landscaping), transparentGround: boolean(settings.transparentGround),
-    hour: number(settings.hour, 0, 23.75), season: choice(settings.season, ['summer', 'spring', 'winter']),
+    people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: gardenStyle!=='none', gardenStyle, transparentGround: boolean(settings.transparentGround),
+    hour: number(settings.hour, 0, 23.75), exposureEV:clampExposureEV(settings.exposureEV), season: choice(settings.season, ['summer', 'spring', 'winter']),
     // Retain the old saved field for compatibility. It no longer selects a renderer.
     lightingMode: settings.lightingMode === undefined ? 'room' : choice(settings.lightingMode, ['room', 'global']),
     lampMode: settings.lampMode === undefined ? 'auto' : choice(settings.lampMode, ['auto', 'on', 'off']),
@@ -231,4 +234,26 @@ export function readOakFloorPreference(storage:Pick<Storage,'getItem'>,fallback:
 }
 export function writeOakFloorPreference(storage:Pick<Storage,'setItem'>,value:OakFloorFinish){
   try{storage.setItem(oakFloorPreferenceKey,value)}catch{/* optional storage */}
+}
+
+
+// Same plot and garden in either floor-plan variant; share this reversible
+// display preference. Named design snapshots carry their own garden style.
+export const gardenStylePreferenceKey='grundriss.garden-style.v1'
+export function readGardenStylePreference(storage:Pick<Storage,'getItem'>,fallback:GardenStyle='simple'){
+  try{const value=storage.getItem(gardenStylePreferenceKey);return isGardenStyle(value)?value:fallback}catch{return fallback}
+}
+export function writeGardenStylePreference(storage:Pick<Storage,'setItem'>,value:GardenStyle){
+  try{storage.setItem(gardenStylePreferenceKey,value)}catch{/* optional storage */}
+}
+
+// Exposure is a view preference, useful across both plan variants. A saved
+// scene retains its own offset; older saved scenes and missing preferences
+// migrate naturally to the calibrated automatic (0 EV) setting.
+export const exposurePreferenceKey='grundriss.render-exposure-ev.v1'
+export function readExposurePreference(storage:Pick<Storage,'getItem'>, fallback=0) {
+  try {const value=storage.getItem(exposurePreferenceKey);if(value===null||value.trim()==='')return clampExposureEV(fallback);const numeric=Number(value);return Number.isFinite(numeric)?clampExposureEV(numeric):clampExposureEV(fallback)} catch {return clampExposureEV(fallback)}
+}
+export function writeExposurePreference(storage:Pick<Storage,'setItem'>,value:unknown) {
+  try {storage.setItem(exposurePreferenceKey,String(clampExposureEV(value)))} catch {/* optional storage */}
 }
