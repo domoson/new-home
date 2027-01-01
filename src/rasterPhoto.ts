@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { createFixtureModels, fixtureModelGroupName } from './fixtureModels'
-import { house, housePlacement } from './model'
+import { housePlacement } from './model'
 import type { Floor, FloorId } from './model'
 import { createBeautyContacts, withBeautyLighting } from './beautyLighting'
 import type { BeautyLighting } from './beautyLighting'
+import type { PhotoLamp } from './indirectLighting'
 import type { PhotoBackend, PhotoOptions, PhotoStudio } from './photo'
 
 // RGBA32F renderability is required by the tracer's accumulation and Sobol
@@ -69,7 +70,8 @@ export function createRasterStudio(
   const originalFixtures = roots.map(root => root.getObjectByName(fixtureModelGroupName)).filter(o => o != null)
   const priorVisibility = originalFixtures.map(o => o.visible)
   originalFixtures.forEach(o => { o.visible = false })
-  const lights = Array.from({ length: beauty && mobile ? 2 : 4 }, () => new THREE.PointLight(0xffffff,0,3.8,2))
+  const roomLamps=beauty?.lighting.beginPhotoLamps
+  const lights = Array.from({ length: roomLamps ? 0 : beauty && mobile ? 2 : 4 }, () => new THREE.PointLight(0xffffff,0,3.8,2))
   const rig = new THREE.Group(); rig.name = 'compatible-photo-lighting'; rig.add(models.group, ...lights); scene.add(rig)
   const contacts = beauty && furnished ? createBeautyContacts(beauty.floors) : undefined
   if(contacts) rig.add(contacts.mesh)
@@ -80,24 +82,26 @@ export function createRasterStudio(
   let currentOptions: PhotoOptions | undefined, currentLevel: FloorId = floor ?? 'EG'
   const status = (message: string) => { if (message !== lastMessage) { report(message); lastMessage = message } }
   const restoreSize = () => { if (renderer.getPixelRatio() !== baseRatio) renderer.setPixelRatio(baseRatio) }
-  function updateLights(options: PhotoOptions, level: FloorId) {
+  function updateLights(options: PhotoOptions, level: FloorId):readonly PhotoLamp[] {
     const up = sun.position.y / 45
     const evening = 1 - THREE.MathUtils.smoothstep(up, -.065, .12)
-    const x = camera.position.x - housePlacement.x, z = camera.position.z - housePlacement.z
-    const inside = x > 0 && x < house.width && z > 0 && z < house.depth && camera.position.y < 9
     const enabled = models.models.map(model => {
       const factor = options.lamps === 'on' ? 1 : options.lamps === 'off' ? 0 : evening * model.spec.evening
       model.diffuser.emissiveIntensity = 3 * factor
       const pos = model.position.clone(); pos.y += model.fixture.position.y
       return { model, factor, pos }
-    }).filter(({ model, factor }) => factor > .001 && (!inside || model.spec.floor === level || model.spec.type === 'sconce'))
-      .sort((a,b) => a.pos.distanceToSquared(camera.position) - b.pos.distanceToSquared(camera.position))
+    })
+    const active=enabled.filter(({model,factor})=>factor>.001 && (model.spec.floor===level||model.spec.type==='sconce'))
+    // Compatibility callers without the installed room shader use fixed lights,
+    // never a camera-dependent nearest-neighbour allocation.
+    active.sort((a,b)=>b.factor*b.model.spec.lumens-a.factor*a.model.spec.lumens || a.model.spec.id.localeCompare(b.model.spec.id))
     lights.forEach((source, i) => {
-      const entry = enabled[i]
+      const entry = active[i]
       source.intensity = entry ? 3 * entry.factor * entry.model.spec.lumens / 780 : 0
       if (!entry) return
       source.position.copy(entry.pos); source.color.copy(entry.model.color)
     })
+    return enabled.map(({model,factor,pos})=>({floor:model.spec.floor as FloorId,room:model.spec.room,x:pos.x-housePlacement.x,y:pos.y,z:pos.z-housePlacement.z,lumens:model.spec.lumens*factor}))
   }
   function draw(options: PhotoOptions, level: FloorId, fine: boolean) {
     if (disposed || renderer.getContext().isContextLost()) return false
@@ -105,7 +109,8 @@ export function createRasterStudio(
     renderer.getSize(size)
     const ratio = beauty ? beautyPixelRatio(size.x,size.y,baseRatio,fine,mobile) : rasterPhotoPixelRatio(size.x,size.y,baseRatio,fine,mobile)
     if (Math.abs(renderer.getPixelRatio()-ratio) > .0001) renderer.setPixelRatio(ratio)
-    updateLights(options,level)
+    const lamps=updateLights(options,level)
+    const restoreLamps=roomLamps?.(lamps)
     const originalTone = renderer.toneMapping, originalEV = renderer.toneMappingExposure
     try {
       renderer.toneMapping = THREE.AgXToneMapping
@@ -114,7 +119,7 @@ export function createRasterStudio(
         renderer.render(scene,camera)
       })
       else { renderer.toneMappingExposure = originalEV * 2 ** options.ev; renderer.render(scene,camera) }
-    } finally { renderer.toneMapping = originalTone; renderer.toneMappingExposure = originalEV }
+    } finally { restoreLamps?.(); renderer.toneMapping = originalTone; renderer.toneMappingExposure = originalEV }
     return true
   }
   return {

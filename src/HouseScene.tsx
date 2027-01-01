@@ -371,7 +371,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const value = latestSettings.current
         const floors = (mode === 'walk' || roof ? floorIds : [floorId]).map(id=>makeFloor(id,'east',value.windows,value.entryRecess,value.bathPlan,value.galleryPlan))
         const fallback = createRasterStudio(renderer, scene, camera, [model.group, people.group], sun, mode === 'walk' || roof ? null : floorId, furnished, isMobileMirrorDevice(), setPhotoStatus, {
-          kind, floors, lighting: { ambient, sky, sun, globalFill, setDaylight: model.setDaylight,
+          kind, floors, lighting: { ambient, sky, sun, globalFill, setDaylight: model.setDaylight, beginPhotoLamps: model.beginPhotoLamps,
             normalDaylight: ()=>{ const latest=latestSettings.current;return daylightLevels(sunPosition(latest.hour,latest.season).altitude,latest.lightingMode).interior } }
         })
         studio = fallback

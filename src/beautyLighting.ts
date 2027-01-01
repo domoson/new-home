@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { PhotoLamp } from './indirectLighting'
 import type { Floor, Rect } from './model'
 import { house, housePlacement } from './model'
 
@@ -12,6 +13,7 @@ export type BeautyLighting = {
   globalFill: THREE.Group
   setDaylight: (strength:number)=>void
   normalDaylight: ()=>number
+  beginPhotoLamps?: (lamps:readonly PhotoLamp[])=>()=>void
 }
 export function beautyLightLevels(up: number, indoors: boolean) {
   const day = THREE.MathUtils.smoothstep(up,-.08,.35)
