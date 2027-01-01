@@ -67,7 +67,7 @@ export function buildCoffeeFurniture(item: Furniture, y: number, materials: T.Ma
     mesh.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), diff.normalize())
   }
   if (item.id === 'metod-coffee-station') {
-    const blue = mat('Reform · Linoleum Graublau (angenähert)', '#657780', .91)
+    const blue = mat('Reform · Linoleum Graublau (angenähert)', '#566e7a', .91)
     const light = mat('Kaffeestation · helle Arbeitsplatte', '#b6beba', .79)
     const edge = mat('Reform · Eichenkante', '#b28e63', .67)
     const shadow = mat('METOD · Fugen und Sockel', '#383f42', .87)

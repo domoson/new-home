@@ -141,6 +141,32 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
     }
   } else if (item.kind === 'chair') {
     const seat = item.seatHeight ?? .45, stool = item.seatHeight !== undefined
+    if (item.id.startsWith('kitchen-stool-') && stool) {
+      // A quiet Danish counter stool: dished solid-oak saddle, gently splayed
+      // turned legs and discreet solid-oak stretchers. Keep the 65cm seating
+      // height and all detail wholly within the existing furniture envelope.
+      const halfW = w * .465, halfD = d * .475
+      const profile = [[0,-.029],[.48,-.029],[.76,-.028],[.91,-.022],[.98,-.010],[1,.001],[.992,.009],[.960,.014],[.91,.013],[.81,.008],[.60,.002],[.30,0],[0,0]]
+      const shell = new THREE.LatheGeometry(profile.map(([r,y])=>new THREE.Vector2(r,y)), 40).scale(halfW,1,halfD)
+      const uv = shell.attributes.uv, pos = shell.attributes.position
+      for (let i=0;i<uv.count;i++) uv.setXY(i,pos.getX(i)/solidOakSpan.x+.5,pos.getZ(i)/solidOakSpan.z+.5)
+      part(shell, top, 0,seat,0,`barstool-seat-${item.id}`)
+      const fx=w/2-.034, fz=d/2-.030, hx=w*.30, hz=d*.30, headY=seat-.021
+      for (const sx of [-1,1]) for (const sz of [-1,1]) {
+        leg(sx*fx,.002,sz*fz,sx*hx,headY,sz*hz,.012,.018,finish.legs,`barstool-leg-${item.id}-${sx}-${sz}`)
+      }
+      const at = (level:number) => {
+        const t=(level-.002)/(headY-.002)
+        return [THREE.MathUtils.lerp(fx,hx,t),THREE.MathUtils.lerp(fz,hz,t)]
+      }
+      const footrestY=.265, braceY=.31, [rx,rz]=at(footrestY), [bx,bz]=at(braceY)
+      // The forward rail (toward the kitchen) is the comfortable foot rest;
+      // the rear and side braces are slightly higher and visually slimmer.
+      leg(-rx,footrestY,-rz,rx,footrestY,-rz,.014,.014,finish.legs,`barstool-footrest-${item.id}`)
+      leg(-bx,braceY,bz,bx,braceY,bz,.010,.010,finish.legs,`barstool-rear-brace-${item.id}`)
+      for(const sign of [-1,1]) leg(sign*bx,braceY,-bz,sign*bx,braceY,bz,.010,.010,finish.legs,`barstool-side-brace-${item.id}-${sign}`)
+      return root
+    }
     const footX = w / 2 - .026, footZ = d / 2 - .026, hipX = w * .32, hipZ = d * .31
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       leg(sx * footX, .002, sz * footZ, sx * hipX, seat - .018, sz * hipZ, .015, .023)

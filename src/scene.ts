@@ -130,7 +130,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   roofWindowExterior.metalness = .38
   const weave = upholsteryWeave(); textures.push(weave)
   const accents = includeSite && furnished ? interiorAccents(weave, materials) : undefined
-  const calmOak = mat('#ffffff',.86,calmOakTexture(textures))
+  const calmOak = mat('#ffffff',.86,calmOakTexture(textures)), stoolOak = mat('#c4a783',.78)
   const interiorFinishes = createInteriorFinishes(timber, weave, materials)
   const fabric = (color: string) => {
     const material = mat(color, .94, weave); material.bumpMap = weave; material.bumpScale = .0008
@@ -155,7 +155,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const frameFaces = (...inside: number[]) => Array.from({ length: 6 }, (_, face) => inside.includes(face) ? frameInsideMaterial : frameMaterial)
   const worktop = includeSite && furnished ? worktopTexture() : undefined
   if (worktop) textures.push(worktop)
-  const kitchenStone = mat(worktop ? '#ffffff' : '#eeeee8', .50, worktop), kitchenWhite = mat('#e9e4da', .71), kitchenSage = mat('#a1ac9c', .72), steel = mat('#b9c0bf', .26)
+  const kitchenStone = mat(worktop ? '#ffffff' : '#eeeee8', .50, worktop), kitchenWhite = mat('#e9e4da', .78), kitchenSage = mat('#84917c', .84), steel = mat('#b9c0bf', .26)
   steel.metalness = .75
   const doorMaterial = mat(finishes.interiorDoor[1].color, .75)
   const roofCourseMaterial = mat(initialAppearance.roof)
@@ -321,8 +321,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     } else if (kind === 'chair' && ['study-chair', 'child1-chair', 'child2-chair'].includes(item.id)) {
       group.add(studioChair(item, elevation, interiorFinishes))
     } else if (kind === 'sofa' || kind === 'chair' || kind === 'table' && item.id !== 'ironing-board') {
-      const finish = item.sofaLayout ? { ...furnitureFinishes, linen: sofaDCover, frame: sofaDBase } : furnitureFinishes
-      group.add(livingFurniture(item, elevation, finish, item.kind === 'table' && item.color ? mat(item.color) : item.id==='dining' ? calmOak : timber))
+      const finish = item.sofaLayout ? { ...furnitureFinishes, linen: sofaDCover, frame: sofaDBase } : item.id.startsWith('kitchen-stool-') ? { ...furnitureFinishes, legs: stoolOak } : furnitureFinishes
+      group.add(livingFurniture(item, elevation, finish, item.kind === 'table' && item.color ? mat(item.color) : item.id === 'dining' || item.id.startsWith('kitchen-stool-') ? calmOak : timber))
       if (accents && (item.id === 'dining' || item.id === 'coffee') && kind === 'table') group.add(accents.tabletop(item, elevation))
     } else if (kind === 'chaise') {
       surface(.1, .2, timber, true); surface(.3, .18, linen, true)
@@ -496,9 +496,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       else surface(height - .03, .03, kitchenStone, true)
       for (const module of kitchenModules(item)) {
         box(module.x + .05, module.z + .05, module.width - .1, module.depth - .1, 0, .1, dark)
-        box(module.x + .021, module.z + .021, module.width - .042, module.depth - .042, .1, height - (counterParts && sinkCut && module.z < sinkCut.z + sinkCut.depth && module.z + module.depth > sinkCut.z ? .265 : .13), item.id === 'peninsula' ? timber : kitchenSage).name = `${module.id}-base`
+        box(module.x + .021, module.z + .021, module.width - .042, module.depth - .042, .1, height - (counterParts && sinkCut && module.z < sinkCut.z + sinkCut.depth && module.z + module.depth > sinkCut.z ? .265 : .13), kitchenSage).name = `${module.id}-base`
         const bounds = moduleFront(module), alongZ = module.front === 'west' || module.front === 'east'
-        const front = box(bounds.x, bounds.z, bounds.width, bounds.depth, .105, height - .145, module.front === 'south' && item.id === 'peninsula' ? timber : kitchenSage)
+        const front = box(bounds.x, bounds.z, bounds.width, bounds.depth, .105, height - .145, kitchenSage)
         front.name = `kitchen-module-${module.id}`; front.userData.kitchenModule = module
         const rows = module.use === 'drawers' ? module.id === 'hob-drawers' ? 2 : 3 : 1
         for (let row = 1; row <= rows; row++) {
@@ -506,6 +506,11 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           box(bounds.x + (module.front === 'east' ? .018 : -.001), bounds.z + (alongZ ? .04 : module.front === 'south' ? .018 : -.001), alongZ ? .003 : bounds.width - .08, alongZ ? bounds.depth - .08 : .003, level, .012, dark)
         }
         if (module.use === 'cupboard' && (module.frontLength ?? module.width) > .8) box(bounds.x + bounds.width / 2, bounds.z, .005, .022, .105, height - .145, dark)
+      }
+      if (item.id === 'peninsula') {
+        // A discreet oak edge at the dining-facing end of the sage cabinet.
+        // It stays inside the west end cabinet's envelope and clears its door.
+        box(x + .022, z + depth - .027, .014, .008, .1, height - .13, calmOak).name = 'peninsula-oak-end-edge'
       }
       if (item.id === 'coffee-counter') box(x, z, .018, depth, height, .12, kitchenStone)
     } else if (item.id === 'wardrobe' && item.angle === Math.PI) {
