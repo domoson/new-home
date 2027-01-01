@@ -5,7 +5,7 @@ import { existingPlants } from './existingSiteData'
 import type { ExistingPlant, SitePoint } from './existingSiteData'
 import { houseEnvelope } from './model'
 import { doubleHousePath, e3DrivewayPolygon, rectCorners, siteParking } from './parking'
-import { outdoorHeatPump, terraceMain, terraceStep } from './terrace'
+import { outdoorHeatPump, terraceMain, terraceStep, westTerraceMain } from './terrace'
 
 export type ComparisonMode = 'existing' | 'field' | 'planned'
 export type SiteComparison = {
@@ -38,7 +38,7 @@ export function workZones(west: WestHouseView, westParking = false): WorkZone[] 
     const detailed = west === 'detailed'
     zones.push({ label: 'Haus West (Annahme)', points: rectCorners(detailed ? siteHouseRect(houseEnvelope(), 'west') : partnerEnvelope()), building: true })
     if (detailed) {
-      zones.push({ label: 'Westterrasse', points: rectCorners(siteHouseRect(terraceMain, 'west')) })
+      zones.push({ label: 'Westterrasse', points: rectCorners(siteHouseRect(westTerraceMain, 'west')) })
     }
   }
   for (const { side, roof, open, openPoint, openApron, bins, binAccess, bikeAccess, point, approach, passagePoints } of siteParking) {

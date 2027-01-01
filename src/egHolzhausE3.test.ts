@@ -60,7 +60,7 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
       } finally { model.dispose() }
     }
   })
-  it('reconstructs exact 7.20x10.59 envelope, slab-on-grade heights, 35° roof and 15 m² terrace', () => {
+  it('reconstructs exact 7.20x10.59 envelope, slab-on-grade heights, 35° roof and compact 13.5 m² terrace', () => {
     expect(floorIds).toEqual(['EG', 'OG', 'DG'])
     expect(houseEnvelope('EG')).toEqual({ x: 0, z: 0, width: 7.2, depth: 10.59 })
     expect(houseEnvelope('OG')).toEqual({ x: 0, z: 0, width: 7.2, depth: 10.59 })
@@ -79,9 +79,9 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     expect(ridgeElevations.outside - construction.terrain).toBeCloseTo(10.64, 2)
     expect(atticCeiling.height).toBe(2.6)
 
-    expect(terraceMain).toEqual({ x: 2.2, z: 10.59, width: 5, depth: 3 })
-    expect(terraceArea).toBeCloseTo(15, 4)
-    expect(terraceStep).toEqual({ x: 7.2, z: 12.385, width: .34, depth: 1.205 })
+    expect(terraceMain).toEqual({ x: 2.2, z: 10.59, width: 5, depth: 2.7 })
+    expect(terraceArea).toBeCloseTo(13.5, 4)
+    expect(terraceStep).toEqual({ x: 7.2, z: 12.085, width: .34, depth: 1.205 })
     expect(outdoorHeatPump.unit.z).toBeLessThan(0)
 
     const canopy = entryCanopy(makeFloor('EG'))
@@ -421,16 +421,16 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     }
 
     const table = terraceFurniture.find(item => item.id === 'terrace-table')!, chairs = terraceFurniture.filter(item => item.kind === 'chair')
-    expect(table.width).toBeCloseTo(1.6)
-    expect(table.depth).toBeCloseTo(.8)
+    expect(table.width).toBeCloseTo(.8)
+    expect(table.depth).toBeCloseTo(1.6)
     expect(chairs).toHaveLength(4)
-    expect(chairs.reduce((sum, chair) => sum + chair.x + chair.width / 2, 0) / chairs.length).toBeCloseTo(table.x + table.width / 2)
+    expect(chairs.reduce((sum, chair) => sum + chair.z + chair.depth / 2, 0) / chairs.length).toBeCloseTo(table.z + table.depth / 2)
     for (const chair of chairs) {
-      const gap = chair.z < table.z ? table.z - (chair.z + chair.depth) : chair.z - (table.z + table.depth)
+      const gap = chair.x < table.x ? table.x - (chair.x + chair.width) : chair.x - (table.x + table.width)
       expect(gap, chair.id).toBeGreaterThan(.08)
       expect(gap, chair.id).toBeLessThan(.2)
-      expect(chair.x, chair.id).toBeGreaterThanOrEqual(table.x)
-      expect(chair.x + chair.width, chair.id).toBeLessThanOrEqual(table.x + table.width)
+      expect(chair.z, chair.id).toBeGreaterThanOrEqual(table.z)
+      expect(chair.z + chair.depth, chair.id).toBeLessThanOrEqual(table.z + table.depth)
     }
   })
 

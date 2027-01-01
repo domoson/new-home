@@ -22,7 +22,7 @@ import { e3KitchenSink, sinkBowlOpening, sinkWorktopParts } from './kitchenFixtu
 import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture'
 import { sanitaryFurniture } from './sanitaryFurniture'
 import { createInteriorFinishes, fittedCabinet, studioChair, studioDesk, tailoredBed } from './interiorFurniture'
-import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture } from './terrace'
+import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture, westTerraceParts } from './terrace'
 import { createUtilityMesh } from './utilityMeshes'
 import { heatingServiceDetails, utilityAccessory } from './utilityAccessories'
 import { techStairEnclosure } from './techStairEnclosure'
@@ -1112,17 +1112,18 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
   }
   if (walk || showRoof || floorId === 'EG') {
-    for (const part of terraceParts) addBox(part, construction.terrain, -construction.terrain - .02, dark).name = 'terrace-base'
+    const deckParts = includeSite ? terraceParts : westTerraceParts
+    for (const part of deckParts) addBox(part, construction.terrain, -construction.terrain - .02, dark).name = 'terrace-base'
     const deckTexture = oak.clone(); deckTexture.rotation = Math.PI / 2; deckTexture.repeat.set(.125, 1); deckTexture.needsUpdate = true; textures.push(deckTexture)
     const deckMaterial = mat('#ffffff', .85, deckTexture)
-    // E3: Lange Bretterkanten parallel x (West–Ost), 20 Streifen à ca. 0.15 m auf z_E3 = +0.18 (y_model = +0.02)
-    for (const part of terraceParts) for (let offset = 0; offset < part.depth - .006; offset += .15) {
+    // E3: Lange Bretterkanten parallel x (West–Ost), 18 Streifen auf dem kürzeren Ostdeck.
+    for (const part of deckParts) for (let offset = 0; offset < part.depth - .006; offset += .15) {
       const mesh = addBox(rect(part.x, part.z + offset, part.width, Math.min(.144, part.depth - offset)), -.02, .04, deckMaterial)
       mesh.name = 'terrace-board'; mesh.castShadow = false
     }
     if (includeSite) {
       if(!doubleStudy){
-      // Kleiner östlicher Holztritt an der Terrasse [7.20, 12.385, 7.54, 13.59]
+      // Der östliche Holztritt bleibt bündig mit dem südlichen Deckrand.
       addBox(terraceStep, construction.terrain, .13, dark).name = 'terrace-step-base'
       addBox(terraceStep, construction.terrain + .13, .04, deckMaterial).name = 'terrace-step'
       }

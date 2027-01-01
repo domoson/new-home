@@ -5,7 +5,7 @@ import { construction } from './model'
 import { flatGeometry } from './geometry'
 import { doubleHousePlates, doublePosts, doubleScreens, doubleStorageCabinet, carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
 import { grainTexture } from './timberCladding'
-import { terracePlantBed } from './terrace'
+import { compactTerrace, terracePlantBed } from './terrace'
 import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
 import { addDirectNeighbors } from './directNeighbors'
 import { createSeatLeon } from './seatLeon'
@@ -319,7 +319,7 @@ export function createSurroundings() {
   const plantBed = siteHouseRect(terracePlantBed)
   band(garden, rectCorners(plantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed')
   for (let idx = 0; idx < 4; idx++) {
-    box(garden, plantBed.x + .45 + (idx % 2) * .8, construction.terrain, plantBed.z + .4 + idx * .62, .55, .42 + (idx % 3) * .14, .55, foliage[idx % foliage.length]).name = 'terrace-bed-shrub'
+    box(garden, plantBed.x + .45 + (idx % 2) * .8, construction.terrain, plantBed.z + .4 + idx * (compactTerrace ? Math.min(.62,(plantBed.depth-.4-.55)/3) : .62), .55, .42 + (idx % 3) * .14, .55, foliage[idx % foliage.length]).name = 'terrace-bed-shrub'
   }
 
   for (const { side, carport, roof: canopy, bikeBay, bikeAccess, open, openPoint, openApron, bins, binAccess, gardenEdge, angle, origin, point, passagePoints, approach } of siteParking) {

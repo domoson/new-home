@@ -3,7 +3,7 @@ import { partner, partnerEnvelope, siteHouseEnvelope, siteHouseRect } from './co
 import { distance, metres } from './measure'
 import { doubleHousePath, e3DrivewayPolygon, rectCorners, siteParking } from './parking'
 import type { SiteRect } from './parking'
-import { outdoorHeatPump, terraceArea, terraceMain, terraceOutline } from './terrace'
+import { outdoorHeatPump, terraceArea, terraceMain, terraceOutline, terraceStep, compactTerrace } from './terrace'
 import { contextAnnexes, contextBuildings, footprintPlacement, placementPoint } from './neighborhoodLayout'
 import { directAnnexPoint, directNeighborPoint, directNeighbors } from './directNeighbors'
 import { neighbor8, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
@@ -31,7 +31,7 @@ export const siteItems: SiteItem[] = [
   { ...rectangle('house-west', 'Nachbar-DHH West', partnerEnvelope(), '#f3f4f1'), details: `${metres(partnerEnvelope().width)} × ${metres(partnerEnvelope().depth)} · schematische Hülle an der Kommunwand, ${metres(partner.z)} nach Süden versetzt (Abstandsfläche der Nordtraufe zur Nordgrenze)` },
   ...(['east'] as const).filter(() => terraceArea > 0).map(side => {
     const point = (east: number, south: number): [number, number] => { const { x, z } = siteHouseRect({ x: east, z: south, width: 0, depth: 0 }, side); return [x, z] }
-    return { ...rectangle(`terrace-${side}`, 'Terrasse Ost', terraceMain, '#d7c5a6', point), points: terraceOutline.map(([east, south]) => point(east, south)), dimensionPoints: rectCorners(terraceMain).map(([east, south]) => point(east, south)), details: doubleStudy ? '5,00 × 2,26 m · Holzdeck · 11,30 m²' : `5,00 m × 3,00 m Holzdeck (Bretter West–Ost) + kleiner Osttritt 0,34 m × 1,21 m · ${terraceArea.toLocaleString('de-DE', { maximumFractionDigits: 2 })} m²` }
+    return { ...rectangle(`terrace-${side}`, 'Terrasse Ost', terraceMain, '#d7c5a6', point), points: terraceOutline.map(([east, south]) => point(east, south)), dimensionPoints: rectCorners(terraceMain).map(([east, south]) => point(east, south)), details: doubleStudy ? '5,00 × 2,26 m · Holzdeck · 11,30 m²' : `${metres(terraceMain.width)} × ${metres(terraceMain.depth)} Holzdeck (Bretter West–Ost) · ${terraceArea.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m²${compactTerrace?' · 160 × 80 cm Tisch + 4 Stühle':''} + Osttritt ${metres(terraceStep.width)} × ${metres(terraceStep.depth)}` }
   }),
   { ...rectangle('heatpump-east', 'Außengerät WP', siteHouseRect(outdoorHeatPump.pad), '#cfd6d4'), details: `${metres(outdoorHeatPump.unit.width)} × ${metres(outdoorHeatPump.unit.depth)} m Gerät auf ${metres(outdoorHeatPump.pad.width)} × ${metres(outdoorHeatPump.pad.depth)} m Aufstellpodest nördlich des Hauses` },
   ...(doubleCarport ? [{id:'path-double-east',name:'Hausweg vom Carport',points:doubleHousePath,color:'#b9d1c5',details:doubleStudy?'0,80 m Hausweg ab hinterer Dachkante · Südosttür':'0,80 m breite einzelne Trittplatten (35 cm tief) im Rasen · Nordosttür · GRZ-Anrechnung offen'}] : []),
