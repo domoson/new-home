@@ -144,9 +144,6 @@ export function roofWindowsFor(bathPlan?: BathPlan): typeof roofWindows {
     { ...rect(1.91, 1.75, .94, depth), id: 'DG-north-skylight-pair', name: 'Dachfenster Nord-West (D03b)', length: 1.40 },
     // D04 sits in the second bay of the portrait array, 2.60 m down the slope.
     { ...roofWindows.find(w => w.id === 'DG-south-skylight')!, ...rect(2.044, house.depth / 2 + 2.60 * cosPitch, .94, depth) },
-    // Small remote-operated rooflight above the north stair arm/open landing.
-    // 0.64 m from the ridge along the slope; one north PV module is omitted.
-    { ...rect(2.040, house.depth / 2 - (0.64 + .98) * cosPitch, .55, .98 * cosPitch), id:'DG-north-stair-skylight', name:'Dachfenster Treppe Nord (D05)', length:.98 },
   ]
 }
 export const roofEdgeDetail = { vergeOverhang: .1, eavesOverhang: .11, thickness: .055, ventilationGap: .015, flashingHeight: .065, flashingThickness: .004 } as const

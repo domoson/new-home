@@ -9,9 +9,7 @@ export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'eas
     south: wall.axis === 'z' ? wall.z + opening.start + opening.width / 2 : wall.id === 'north' ? wall.z + wall.depth + .2 : wall.z - .2,
     area: opening.width * opening.height,
   })))
-  const roofLights=roofWindowsFor(houseSide==='east'?bathPlan:undefined)
-  const stairLight=roofLights.find(w=>w.id==='DG-north-stair-skylight')
-  if (floorId === 'DG') for (const window of roofLights) apertures.push({ east: window.x + window.width / 2, south: window.z + window.depth / 2, area: window.width * window.length })
+  if (floorId === 'DG') for (const window of roofWindowsFor(houseSide === 'east' ? bathPlan : undefined)) apertures.push({ east: window.x + window.width / 2, south: window.z + window.depth / 2, area: window.width * window.length })
   const rooms = [...floor.rooms, { id: 'stairs', parts: stairOpeningPartsFor(floorId) }]
   const contains = (parts: Rect[], east: number, south: number) => parts.some(part => east >= part.x && east <= part.x + part.width && south >= part.z && south <= part.z + part.depth)
   const sources=rooms.map(room => {
@@ -22,8 +20,8 @@ export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'eas
     return { id: `${floorId}-${room.id}`, glazing, center, strength: Math.min(1.25, glazing / area(room.parts) * 4) * (floorId === 'KG' ? .08 : 1) }
   })
   // The open stairwell borrows light from the connected living room / landing.
-  // The additional D05 is direct daylight in DG; below, light can only
-  // arrive as attenuated reflected light through the open stairwell.
+  // Its own glazing remains zero; it should not turn into a black void just
+  // because the windows are a few metres away in the adjoining room.
   if(floorId!=='KG') {
     const source=sources.find(s=>s.id===`${floorId}-stairs`)
     const centre=new THREE.Vector2(stair.x+stair.width/2,stair.z+stair.depth/2)
@@ -31,23 +29,9 @@ export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'eas
       const connected=sources.filter(s=>s.id!==source.id && s.glazing>0)
         .sort((a,b)=>a.center.distanceToSquared(centre)-b.center.distanceToSquared(centre))
       const nearest=connected.find(s=>['living','entry','hall','gallery'].includes(s.id.replace(`${floorId}-`,''))) ?? connected[0]
-      const borrowed=nearest?Math.min(.57,Math.max(.32,nearest.strength*.60)):0
-      if(stairLight) {
-        const roofCentre=new THREE.Vector2(stairLight.x+stairLight.width/2,stairLight.z+stairLight.depth/2)
-        if(floorId==='DG'&&source.glazing>0) {
-          // Direct aperture dominates; add a little of the adjoining daylight.
-          source.center.copy(roofCentre)
-          source.strength=Math.min(1.25,source.strength+borrowed*.30)
-        }else {
-          // Lower straight/winder runs are not in direct view of the entire
-          // aperture. The local room shader contains the borrowed component.
-          const extra=floorId==='OG'?.15:.06
-          source.center.copy(nearest?.center??roofCentre).lerp(roofCentre,floorId==='OG'?.60:.25)
-          source.strength=Math.min(floorId==='OG'?.78:.67,borrowed+extra)
-        }
-      } else if(nearest) {
+      if(nearest) {
         source.center.copy(nearest.center)
-        source.strength=Math.max(source.strength,borrowed)
+        source.strength=Math.min(.57,Math.max(.32,nearest.strength*.60))
       }
     }
   }

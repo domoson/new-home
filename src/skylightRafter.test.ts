@@ -22,7 +22,7 @@ test('two 94×140 cm windows share a single inner opening while the exterior 120
   expect(p.gap.x).toBeCloseTo(1.79);expect(p.gap.z).toBeCloseTo(1.75);expect(p.bounds.width).toBeCloseTo(2)
   expect(windows.slice(0,2).every(w=>w.width===.94&&w.length===1.40&&overlaps(p.gap,w)<1e-8)).toBe(true)
   expect(roofPanels(windows).reduce((sum,r)=>sum+overlaps(r,p.gap),0)).toBeCloseTo(area([p.gap]),8)
-  expect(solarPanelsFor(plan)).toHaveLength(24);expect(solarKwFor(plan)).toBeCloseTo(11.04)
+  expect(solarPanelsFor(plan)).toHaveLength(25);expect(solarKwFor(plan)).toBeCloseTo(11.5)
   for(const panel of solarPanelsFor(plan)){
     const a=roofZ(panel.side,panel.t),b=roofZ(panel.side,panel.t+panel.length),bounds={x:panel.x,z:Math.min(a,b),width:panel.width,depth:Math.abs(a-b)}
     expect(overlaps(bounds,p.gap)).toBeLessThan(1e-8)
@@ -37,8 +37,8 @@ test('real room scene: uninterrupted inner recess, shallow outer connector, sepa
   const p=pairedRoofOpenings(roofWindowsFor(s.bathPlan))[0];scene.group.updateMatrixWorld(true)
   expect(scene.group.getObjectByName('DG-north-skylight-central-rafter')).toBeUndefined()
   const core:THREE.Mesh[]=[],skin:THREE.Mesh[]=[],connector:THREE.Mesh[]=[],header:THREE.Mesh[]=[]
-  scene.group.traverse(o=>{if(o instanceof THREE.Mesh){if(o.name==='main-roof-core')core.push(o);if(o.name==='main-roof-panel')skin.push(o);if(o.name.endsWith('outer-connector'))connector.push(o);if(o.name==='paired-skylight-shared-header')header.push(o)}})
-  expect(connector).toHaveLength(2);expect(header).toHaveLength(2)
+  scene.group.traverse(o=>{if(o instanceof THREE.Mesh){if(o.name==='main-roof-core')core.push(o);if(o.name==='main-roof-panel')skin.push(o);if(o.name==='paired-skylight-shared-cover')connector.push(o);if(o.name==='paired-skylight-shared-header')header.push(o)}})
+  expect(connector).toHaveLength(1);expect(header).toHaveLength(0)
   const x=p.gap.x+p.gap.width/2,z=p.gap.z+p.gap.depth/2,origin=new THREE.Vector3(x+housePlacement.x,roofInnerElevation(z)-.40,z+housePlacement.z)
   const ray=new THREE.Raycaster(origin,new THREE.Vector3(0,1,0),0,1.5)
   expect(ray.intersectObjects(core)).toHaveLength(0)
@@ -58,16 +58,16 @@ test('real room scene: uninterrupted inner recess, shallow outer connector, sepa
  }finally{scene.dispose()}
 },30000)
 
-test.each(['sitznische','sitznische2'])('real %s URL also keeps open shared roof-window recess and 24 PV modules',async variant=>{
+test.each(['sitznische','sitznische2'])('real %s URL also keeps open shared roof-window recess and 25 PV modules',async variant=>{
  vi.stubGlobal('location',{search:`?variante=${variant}`});vi.resetModules()
  const [{buildScene},{initialSettings},{seatNicheVariantId}]=await Promise.all([import('./scene'),import('./context'),import('./seatNicheStudy')])
  expect(seatNicheVariantId).toBe(variant)
  const scene=buildScene('DG',true,true,true,false,true,{east:false},{east:initialSettings.windows,bathPlan:initialSettings.bathPlan,galleryPlan:initialSettings.galleryPlan},'shell',true)
  try {
   expect(scene.group.getObjectByName('DG-north-skylight-central-rafter')).toBeUndefined()
-  expect(scene.group.getObjectByName('paired-skylight-shared-header')).toBeDefined()
+  expect(scene.group.getObjectByName('paired-skylight-shared-cover')).toBeDefined()
   expect(scene.doors.some(d=>d.id==='DG-north-skylight-pair')).toBe(true)
   const solar=scene.group.getObjectByName('solar-module-black-frames') as THREE.InstancedMesh
-  expect(solar.count).toBe(24)
+  expect(solar.count).toBe(25)
  }finally{scene.dispose();vi.stubGlobal('location',undefined)}
 },60000)

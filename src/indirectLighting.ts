@@ -79,7 +79,7 @@ function lightingFootprints(floor:Floor):Map<string,Rect[]> {
   }))
 }
 
-export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan, exteriorMaterials:ReadonlySet<THREE.Material>=new Set(), insetMaterials:ReadonlySet<THREE.Material>=new Set(), doorMaterials:ReadonlySet<THREE.Material>=new Set()) {
+export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan, exteriorMaterials:ReadonlySet<THREE.Material>=new Set(), insetMaterials:ReadonlySet<THREE.Material>=new Set(), doorMaterials:ReadonlySet<THREE.Material>=new Set(), roofInsetMaterials:ReadonlySet<THREE.Material>=new Set()) {
   const recess = entryRecess && floors.includes('EG') ? makeFloor('EG',houseSide,windows,true,bathPlan,galleryPlan).entryRecess : undefined
   // The actual ridge is about 5.293 m into the house, not 5 m. Finish the
   // room box at the true peak, then use the existing sloped-ceiling mask to
@@ -116,11 +116,11 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
   for (const material of materials) {
     if (!(material instanceof THREE.MeshStandardMaterial) || material.transparent || exteriorMaterials.has(material)) continue
     const compile = material.onBeforeCompile, cacheKey = material.customProgramCacheKey()
-    const inset=insetMaterials.has(material), door=doorMaterials.has(material)
+    const inset=insetMaterials.has(material), door=doorMaterials.has(material),roofInset=roofInsetMaterials.has(material)
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
       Object.assign(shader.uniforms, uniforms)
-      shader.vertexShader = `uniform mat4 bounceCoordinates; varying vec3 bouncePosition;\n${shader.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
+      shader.vertexShader = `uniform mat4 bounceCoordinates; ${roofInset?'uniform vec4 bounceRoof;':''} varying vec3 bouncePosition;\n${shader.vertexShader}`.replace('#include <project_vertex>', `#include <project_vertex>
         vec4 bounceVertex = vec4(transformed, 1.0);
         #ifdef USE_BATCHING
           bounceVertex = batchingMatrix * bounceVertex;
@@ -132,6 +132,8 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         ${inset ? `// The inner frame is recessed in the wall opening; sample the room side.
         bouncePosition.x = clamp(bouncePosition.x, ${house.west+.006}, ${house.east-.006});
         bouncePosition.z = clamp(bouncePosition.z, ${house.north+.006}, ${house.south-.006});` : ''}
+        ${roofInset?`// Only the white room-facing skylight frame/reveal samples the adjacent attic air.
+        bouncePosition.y=min(bouncePosition.y,bounceRoof.z+min(bouncePosition.z-bounceRoof.x,bounceRoof.y-bouncePosition.z)*bounceRoof.w-.015);` : ''}
       `)
       shader.fragmentShader = `varying vec3 bouncePosition; ${door?'uniform mat4 bounceCoordinates;':''} uniform vec3 bounceMin[${volumes.length}]; uniform vec3 bounceMax[${volumes.length}]; uniform vec4 roomLampSources[${volumes.length}]; uniform float photoLampMode; uniform float previewFill; uniform float bounceFloor[${volumes.length}]; uniform vec4 bounceRoof; uniform vec4 bounceRecess; uniform float roomDaylightLevel; uniform vec3 roomDaylightSources[${volumes.length}];\n${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         float roomBounce = 0.0;
@@ -176,7 +178,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.94, 0.97, 1.0) * daylightBounce * roomDaylightLevel * (0.8 + 0.2 * max(0.0, -bounceNormal.y));
       `)
     }
-    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v8${inset?'-inset':''}${door?'-door-face':''}`
+    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v8${inset?'-inset':''}${door?'-door-face':''}${roofInset?'-roof-inset':''}`
     material.needsUpdate = true
   }
   return { volumes, uniforms, contains: (volume:typeof volumes[number],point:THREE.Vector3)=>insideIndoorBounce(point,volume,recess), setDaylight(strength: number) { uniforms.roomDaylightLevel.value = strength },

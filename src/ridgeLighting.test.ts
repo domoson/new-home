@@ -76,17 +76,17 @@ test('real roof underside has no gap at ridge, same intact plaster faces in WebG
     expect(ray.intersectObjects(roofMeshes)[0].distance).toBeCloseTo(.35,2)
    }
   }finally{snapshot.dispose();fixture.dispose()}
-  expect(roofWindowsFor(s.bathPlan)).toHaveLength(4);expect(solarPanelsFor(s.bathPlan)).toHaveLength(24)
+  expect(roofWindowsFor(s.bathPlan)).toHaveLength(3);expect(solarPanelsFor(s.bathPlan)).toHaveLength(25)
  }finally{model.dispose()}
 },30000)
 
-test.each(['sitznische','sitznische2'])('real %s URL also keeps ceiling masks continuous and D05 intact',async variant=>{
+test.each(['sitznische','sitznische2'])('real %s URL also keeps ceiling masks continuous and the restored roof layout intact',async variant=>{
  vi.stubGlobal('location',{search:`?variante=${variant}`});vi.resetModules()
  const [{createIndirectLighting},{initialSettings},{seatNicheVariantId},{roofWindowsFor,roofInnerElevation}]=await Promise.all([import('./indirectLighting'),import('./context'),import('./seatNicheStudy'),import('./model')])
  expect(seatNicheVariantId).toBe(variant)
  const rig=createIndirectLighting(['DG'],[],new THREE.Matrix4(),'east',initialSettings.windows,initialSettings.bathPlan,true,initialSettings.galleryPlan)
  const point=new THREE.Vector3(3.2,roofInnerElevation(ridge)-.001,ridge)
  expect(rig.volumes.some(v=>rig.contains(v,point))).toBe(true)
- expect(roofWindowsFor(initialSettings.bathPlan).some(w=>w.id==='DG-north-stair-skylight')).toBe(true)
+ expect(roofWindowsFor(initialSettings.bathPlan).some(w=>w.id==='DG-north-stair-skylight')).toBe(false)
  vi.stubGlobal('location',undefined)
 },30000)

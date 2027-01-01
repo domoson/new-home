@@ -35,6 +35,7 @@ import { createIndirectLighting, type PhotoLamp } from './indirectLighting'
 import { stairPrism } from './winderStair'
 import { clearRasterGlazing,setGlazingDaylight } from './windowGlazing'
 import { pairedRoofOpenings } from './skylightRafter'
+import { createRoofWindowAssembly, roofWindowProfile, roofCoreSlices } from './roofWindowModel'
 import { roofTileGeometry } from './roofTiles'
 import { drempelSide, drempelSides } from './model'
 import type { DrempelSide, DrempelVisibility, FloorId, Furniture, Rect, Solid, WindowEdits } from './model'
@@ -123,6 +124,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   canopyFinish.setComposition(initialAppearance.composition, initialAppearance.woodTone, 'boards')
   const timber = mat('#ffffff', .70, solidOakTexture(textures)), plaster = mat('#ffffff'), ceramic = mat('#f4f7f3', .28), linen = mat('#e6e5db'), sage = mat('#9fab94'), teal = mat('#687d77'), dark = mat('#343e3b'), stone = mat('#cfcec6'), plinthMaterial = mat('#858986', .9), roofMaterial = mat(initialAppearance.roof), frameMaterial = mat(initialAppearance.frame)
   const frameInsideMaterial = mat(initialAppearance.frameInside)
+  const roofWindowInterior = mat('#f5f5f2', .71), roofWindowExterior = mat('#484e51', .46), roofWindowSeal = mat('#434747', .92)
+  roofWindowExterior.metalness = .38
   const weave = upholsteryWeave(); textures.push(weave)
   const accents = includeSite && furnished ? interiorAccents(weave, materials) : undefined
   const calmOak = mat('#ffffff',.86,calmOakTexture(textures))
@@ -158,7 +161,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   // These finish materials have no room-facing surface. Keep their direct sun,
   // sky and normal material response; room bounce must never paint rectangles
   // on the outside of the house (roof fields/PV, recess plaster, trim, frames).
-  const exteriorMaterials = new Set<THREE.Material>([facade,recessFacade,canopyFinish.material,plinthMaterial,roofMaterial,roofCourseMaterial,roofTrimMaterial,frameMaterial,entryDoorMaterial])
+  const exteriorMaterials = new Set<THREE.Material>([facade,recessFacade,canopyFinish.material,plinthMaterial,roofMaterial,roofCourseMaterial,roofTrimMaterial,frameMaterial,entryDoorMaterial,roofWindowExterior,roofWindowSeal])
   const groundMaterial = mat('#ffffff', 1); groundMaterial.side = THREE.DoubleSide
   const glass = new THREE.MeshStandardMaterial({ color: '#bddadc', roughness: .15, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide }); materials.push(glass)
   const windowGlass=clearRasterGlazing(), balconyGlass=clearRasterGlazing(true); materials.push(windowGlass)
@@ -1079,13 +1082,24 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const panel = wedge(part, [top[0] - roofEdgeDetail.thickness, top[1] - roofEdgeDetail.thickness], top, [roofTrimMaterial, roofMaterial, roofTrimMaterial, roofTrimMaterial, roofTrimMaterial, roofTrimMaterial])
       panel.name = 'main-roof-panel'
     }
-    for (const part of roofPanels(coreOpenings)) {
-      const left = Math.max(part.x, envelope.x), right = Math.min(part.x + part.width, envelope.x + envelope.width)
-      const north = Math.max(part.z, envelope.z), south = Math.min(part.z + part.depth, envelope.z + envelope.depth)
-      if (right > left && south > north) {
-        const core = wedge(rect(left, north, right - left, south - north), [roofAt(north), roofAt(south)], [roofOuterElevation(north) - roofEdgeDetail.thickness, roofOuterElevation(south) - roofEdgeDetail.thickness], [plaster, plaster, facade, facade, facade, facade])
-        core.name = 'main-roof-core'
-      }
+    // Splay the head reveal to avoid the moving upper sash hitting the
+    // insulated roof. Outer roof geometry and PV stay unchanged.
+    const coreOutline={...envelope}
+    const splay=(roofVerticalThickness-roofEdgeDetail.thickness)/Math.tan(house.pitch*Math.PI/180)
+    for (const part of roofCoreSlices(coreOutline,coreOpenings,house.depth/2,splay)) {
+      const x=part.x,r=x+part.width,n=part.innerNorth,z=part.innerSouth,tn=part.outerNorth,tz=part.outerSouth
+      const vertices=new Float32Array([
+        x,roofAt(n),n, r,roofAt(n),n, r,roofAt(z),z, x,roofAt(z),z,
+        x,roofOuterElevation(tn)-roofEdgeDetail.thickness,tn, r,roofOuterElevation(tn)-roofEdgeDetail.thickness,tn,
+        r,roofOuterElevation(tz)-roofEdgeDetail.thickness,tz, x,roofOuterElevation(tz)-roofEdgeDetail.thickness,tz,
+      ])
+      const indices=new Uint32Array([0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,3,2,6,3,6,7,0,3,7,0,7,4,1,5,6,1,6,2])
+      const geometry=flatGeometry(vertices,indices)
+      for(let face=0;face<6;face++) geometry.addGroup(face*6,6,face)
+      const edgeNorth=Math.abs(tn-envelope.z)<1e-8,edgeSouth=Math.abs(tz-envelope.z-envelope.depth)<1e-8
+      const edgeWest=Math.abs(x-envelope.x)<1e-8,edgeEast=Math.abs(r-envelope.x-envelope.width)<1e-8
+      const core=new THREE.Mesh(geometry,[plaster,plaster,edgeNorth?facade:roofWindowInterior,edgeSouth?facade:roofWindowInterior,edgeWest?facade:roofWindowInterior,edgeEast?facade:roofWindowInterior])
+      core.name='main-roof-core';core.castShadow=true;core.receiveShadow=true;group.add(core);triangles.push({vertices,indices})
     }
     const ridge = new THREE.Mesh(new THREE.CylinderGeometry(construction.ridgeCapAllowance, construction.ridgeCapAllowance, outline.width, 20), roofMaterial)
     ridge.rotation.z = Math.PI / 2; ridge.position.set(outline.x + outline.width / 2, ridgeElevations.roofSurface, house.depth / 2)
@@ -1136,36 +1150,32 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       solarRoof.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])exteriorMaterials.add(m)})
       group.add(solarRoof)
     }
-    // Continuous top and bottom reveal through the centre gap, stopping at
-    // the underside of the outer weatherproof skin. No lowered middle rafter.
-    const border=.04
-    for(const pair of paired)for(const z of [pair.gap.z,pair.gap.z+pair.gap.depth-border]){
-      const part=rect(pair.gap.x,z,pair.gap.width,border)
-      wedge(part,[roofAt(part.z),roofAt(part.z+part.depth)],[roofOuterElevation(part.z)-roofEdgeDetail.thickness,roofOuterElevation(part.z+part.depth)-roofEdgeDetail.thickness],frameInsideMaterial).name='paired-skylight-shared-header'
+    // The pair is one generous plastered reveal, with a shallow white
+    // cover under the actual metal connecting gutter only, not a lowered
+    // middle rafter. The original 120 mm exterior frame spacing is retained.
+    for(const pair of paired){
+      const north=pair.gap.z<house.depth/2,length=pair.left.length,centre=pair.gap.z+pair.gap.depth/2
+      const connector=new THREE.Group();connector.name='paired-skylight-weatherproof-connector'
+      connector.position.set(pair.gap.x,roofOuterElevation(centre),centre)
+      connector.rotation.x=Math.PI/2+(north?-1:1)*house.pitch*Math.PI/180
+      group.add(connector)
+      const gap=pair.gap.width,back=roofWindowProfile.bodyBack
+      // A single continuous shallow cover meets the two frames flush;
+      // no center seam/overlap and no old dropped rafter.
+      addBox(rect(0,back-.010,gap,.010),-length/2,length,roofWindowInterior,false,false,connector).name='paired-skylight-shared-cover'
+      const side=roofWindowProfile.flashingSide
+      addBox(rect(side,-.021,gap-2*side,.010),-length/2-roofWindowProfile.flashingEnd,length+2*roofWindowProfile.flashingEnd,roofWindowExterior,false,false,connector).name='paired-skylight-middle-gutter'
     }
     for (const skylight of skylights) {
       const southSlope = skylight.z >= house.depth / 2
-      const end = skylight.z + skylight.depth, pair=paired.find(p=>p.left.id===skylight.id||p.right.id===skylight.id)
-      const sides=[{part:rect(skylight.x,skylight.z+(pair?border:0),border,skylight.depth-(pair?2*border:0)),inner:pair?.right.id===skylight.id},
-        {part:rect(skylight.x+skylight.width-border,skylight.z+(pair?border:0),border,skylight.depth-(pair?2*border:0)),inner:pair?.left.id===skylight.id}]
-      const headers=[rect(skylight.x+(pair?0:border),skylight.z,skylight.width-(pair?0:2*border),border),rect(skylight.x+(pair?0:border),end-border,skylight.width-(pair?0:2*border),border)]
-      for(const {part,inner} of [...sides,...headers.map(part=>({part,inner:false}))]){
-        const bottom=(z:number)=>inner?roofOuterElevation(z)-roofEdgeDetail.thickness:roofAt(z)
-        const frame=wedge(part,[bottom(part.z),bottom(part.z+part.depth)],[roofOuterElevation(part.z)+.02,roofOuterElevation(part.z+part.depth)+.02],inner?frameMaterial:frameInsideMaterial)
-        frame.name=inner?`${skylight.id}-outer-connector`:`${skylight.id}-lining`
-      }
-      const centerZ = skylight.z + skylight.depth / 2
-      const pivot = new THREE.Group(); pivot.name = skylight.id; pivot.position.set(skylight.x, roofOuterElevation(centerZ) + .055, centerZ); const pitch = Math.PI / 2 + (southSlope ? 1 : -1) * house.pitch * Math.PI / 180; pivot.rotation.x = pitch; group.add(pivot)
-      const length = skylight.length, leafWidth = skylight.width - .1, leafLength = length - .1
-      const leafBottom = -leafLength / 2
-      const mesh = addBox(rect(.05, -.015, leafWidth, .03), leafBottom, leafLength, windowGlass, false, false, pivot)
-      mesh.name = `${skylight.id}-glass`
-      for (const edge of [.05, skylight.width - .1]) addBox(rect(edge, -.025, .05, .05), leafBottom, leafLength, frameMaterial, false, false, pivot)
-      for (const bottom of [leafBottom, leafBottom + leafLength - .05]) addBox(rect(.1, -.025, skylight.width - .2, .05), bottom, .05, frameMaterial, false, false, pivot)
-      doors.push({ id: skylight.id, label: `DG · ${skylight.name} · Klapp-/Schwingfenster`, kind: 'window', pivot, closedAngle: 0, closedPitch: pitch, direction: southSlope ? -1 : 1, amount: 0, open: false, size: new THREE.Vector3(leafWidth, leafLength, .05), center: mesh.position.clone(), position: pivot.position.clone(), object: mesh, sliding: false })
-      const shutter = createRoofShutter(skylight.id, skylight.width, length, southSlope, frameMaterial)
-      shutter.group.position.copy(pivot.position); shutter.group.rotation.x = pitch
-      blinds.push(shutter); group.add(shutter.group)
+      const centerZ=skylight.z+skylight.depth/2
+      const pitch=Math.PI/2+(southSlope?1:-1)*house.pitch*Math.PI/180
+      const {fixed,pivot,pane,size,center,direction}=createRoofWindowAssembly(skylight.id,skylight.width,skylight.length,southSlope,{interior:roofWindowInterior,exterior:roofWindowExterior,seal:roofWindowSeal,glass:windowGlass})
+      for(const node of [fixed,pivot]){node.position.set(skylight.x,roofOuterElevation(centerZ),centerZ);node.rotation.x=pitch;group.add(node)}
+      doors.push({id:skylight.id,label:`DG · ${skylight.name} · Schwingfenster`,kind:'window',pivot,closedAngle:0,closedPitch:pitch,direction,amount:0,open:false,size,center,position:pivot.position.clone(),object:pane,sliding:false})
+      const shutter=createRoofShutter(skylight.id,skylight.width,skylight.length,southSlope,roofWindowExterior)
+      shutter.group.position.copy(pivot.position);shutter.group.rotation.x=pitch
+      blinds.push(shutter);group.add(shutter.group)
     }
   }
   if (walk || showRoof || floorId === 'EG') {
@@ -1298,7 +1308,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(shell)
   }
   const west = includeSite && westHouseView === 'detailed' ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, 'hidden') : undefined
-  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials,new Set([frameInsideMaterial]),new Set([doorMaterial]))
+  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials,new Set([frameInsideMaterial]),new Set([doorMaterial]),new Set([roofWindowInterior]))
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
     for (const collider of west.colliders) colliders.push({ position: new THREE.Vector3(-collider.position.x - housePlacement.x, collider.position.y, collider.position.z + partner.z + housePlacement.z), size: collider.size.clone(), rotation: new THREE.Quaternion(collider.rotation.x, -collider.rotation.y, -collider.rotation.z, collider.rotation.w) })
@@ -1345,7 +1355,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     if (door.closedPitch !== undefined && value > 0 && blinds.some(blind => blind.group.name === `${id}-roller` && blind.group.userData.extension > 0)) return false
     const amount = THREE.MathUtils.clamp(value, 0, 1)
     door.amount = amount; door.open = amount > 0; door.pivot.position.copy(door.position)
-    door.pivot.rotation.set(door.closedPitch === undefined ? 0 : door.closedPitch - amount * (door.direction ?? 1) * Math.PI / 5, door.closedAngle + (!door.sliding && door.closedPitch === undefined ? amount * (door.direction ?? 1) * Math.PI / 2 : 0), 0)
+    door.pivot.rotation.set(door.closedPitch === undefined ? 0 : door.closedPitch - amount * (door.direction ?? 1) * roofWindowProfile.normalOpening, door.closedAngle + (!door.sliding && door.closedPitch === undefined ? amount * (door.direction ?? 1) * Math.PI / 2 : 0), 0)
     if (door.sliding) { door.pivot.position.x += amount * door.size.x; door.pivot.position.z -= Math.min(1, amount * 10) * .07; door.pivot.position.y += Math.min(1, amount * 10) * .012 }
     door.pivot.updateMatrixWorld(true); return true
   }, setFinish(key, color, house = 'east') {
