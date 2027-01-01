@@ -343,6 +343,16 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
     expect(scene.doors.some(d=>d.id==='OG-o03a-gallery-east')).toBe(false)
     expect(scene.group.getObjectByName('OG-o03a-gallery-east-fixed-0')).toBeDefined()
     expect(scene.group.getObjectByName('OG-o03a-gallery-east-french-balcony')).toBeDefined()
+    // The north bathroom ribbon uses the same clear glazing as the hall,
+    // including its operable middle panel. No window dimensions change.
+    const clear=(scene.group.getObjectByName('EG-e03-hall-fixed-fixed-0') as Mesh).material
+    for(const id of ['OG-o02-bath-fixed-0','OG-o02-bath-fixed-2']){
+      const pane=scene.group.getObjectByName(id) as Mesh
+      expect(pane.material).toBe(clear);expect(pane.userData.glazing).toBe(true)
+    }
+    const bathLeaf=scene.doors.find(d=>d.id==='OG-o02-bath-secondary')!
+    expect(bathLeaf.object.material).toBe(clear);expect(bathLeaf.object.userData.glazing).toBe(true)
+
     for(const id of ['o03-study-east','o05-study-south']) {
       expect(scene.group.getObjectByName('OG-'+id+'-mullion')).toBeDefined()
       expect(scene.group.getObjectByName('OG-'+id+'-mullion-2')).toBeDefined()

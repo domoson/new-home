@@ -285,6 +285,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     if (!commands.current) throw new Error('Die Ansicht ist noch nicht bereit. Bitte erneut versuchen.')
     return commands.current.captureImage()
   }, [])
+  const mobilePhotoDevice = isMobileMirrorDevice()
   const [photo, setPhoto] = useState<PhotoOptions>(()=>({ enabled: false, backend: defaultPhotoBackend(isMobileMirrorDevice()), lamps: 'auto', high: false, denoise: true, ev: 0 }))
   const photoOptions = useRef(photo)
   const [familyStatus, setFamilyStatus] = useState<'loading' | 'ready' | 'error'>('loading')
@@ -383,13 +384,23 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const wasRaster = studio?.kind === 'raster' || studio?.kind === 'beauty'
         try { studio?.dispose() } catch (disposeError) { console.warn('Fotomodus aufräumen', disposeError) }
         studio = undefined; renderRequested = true
-        if (!wasRaster && !rasterAttempted) {
+        const contextLost = renderer.getContext().isContextLost()
+        if (!contextLost && !wasRaster && !rasterAttempted) {
           try { startRasterPhoto(reason instanceof Error ? reason.message.slice(0,180) : String(reason).slice(0,180)); return } catch (fallbackError) { console.warn('Kompatibler Fotomodus', fallbackError) }
         }
         photoOptions.current = { ...photoOptions.current, enabled: false }
         setPhoto(photoOptions.current)
-        setPhotoError('Fotomodus konnte auch im kompatiblen WebGL-Modus nicht gestartet werden. Die Vorschau bleibt aktiv.')
+        setPhotoError(contextLost ? 'Grafikkontext überlastet. Der Fotomodus wurde beendet, die 3D-Vorschau wird wiederhergestellt.' : 'Fotomodus konnte auch im kompatiblen WebGL-Modus nicht gestartet werden. Die Vorschau bleibt aktiv.')
       }
+      const onPhotoContextLost = (event:Event) => {
+        if (!photoOptions.current.enabled) return
+        event.preventDefault()
+        photoSerial++; importing=false
+        photoFailure(new Error('WebGL-Kontext verloren'))
+      }
+      const onPhotoContextRestored = () => { if(!photoOptions.current.enabled)renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderRequested=true; renderer.shadowMap.needsUpdate=true }
+      renderer.domElement.addEventListener('webglcontextlost',onPhotoContextLost)
+      renderer.domElement.addEventListener('webglcontextrestored',onPhotoContextRestored)
       let siteLayer: ReturnType<typeof createSiteComparison> | undefined
       const compareSite = (next: SiteComparison | null) => {
         if (next && !siteLayer) siteLayer = createSiteComparison(scene,model.group,people.group,latestSettings.current, status => {
@@ -859,7 +870,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           }
         }
         try {
-          if (studio?.frame(now, photo, editor.visible, lightingFloor, renderRequested || renderer.shadowMap.needsUpdate)) { renderRequested = false; return }
+          if (studio?.frame(now, photo, editor.visible, lightingFloor, renderRequested || renderer.shadowMap.needsUpdate, mobilePhotoDevice && (orbitPointer !== null || walkGesture.active() || !!walker?.keys.size || !!walker?.moveVector.x || !!walker?.moveVector.y))) { renderRequested = false; return }
         } catch (reason) { photoFailure(reason) }
         if (walker || moved || animated || peopleAnimated || renderRequested || renderer.shadowMap.needsUpdate) { renderer.render(scene, camera); renderRequested = false }
       })
@@ -890,7 +901,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       cleanup = () => {
         compareCommands.current = null
         siteLayer?.dispose()
-        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); studio?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); studio?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
@@ -1015,9 +1026,9 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       <div className="photo-panel">
         <label className="check-setting"><input type="checkbox" checked={photo.enabled} onChange={event => { setPhotoError(''); setPhoto({ ...photo, enabled: event.target.checked }) }} />Fotomodus</label>
         {photoError && <p className="scene-design-error" role="alert">{photoError}</p>}
-        <label htmlFor="photo-backend">Renderqualität</label><select id="photo-backend" value={photo.backend ?? defaultPhotoBackend(isMobileMirrorDevice())} onChange={event=>{setPhotoError('');setPhoto({...photo,backend:event.target.value as PhotoBackend})}}><option value="beauty">Schönrender · schnell (empfohlen auf Handy)</option><option value="pathtracing">Pathtracing · aufwändig</option></select>
+        <label htmlFor="photo-backend">Renderqualität</label><select id="photo-backend" value={photo.backend ?? defaultPhotoBackend(isMobileMirrorDevice())} onChange={event=>{setPhotoError('');setPhoto({...photo,backend:event.target.value as PhotoBackend})}}><option value="beauty">Schönrender · schnell (empfohlen auf Handy)</option><option value="pathtracing">{mobilePhotoDevice ? 'Pathtracing · Handy-Sparmodus' : 'Pathtracing · aufwändig'}</option></select>
         {photo.enabled && <>
-          <p>{photoKind === 'beauty' ? 'Schneller Schönrender: weiches Tageslicht, Raumreflexion und dezente Kontaktschatten. Gleiche 3D-Geometrie, kein Pathtracing. PNG speichert den aktuellen Blick.' : photoKind === 'raster' ? 'Pathtracing nicht verfügbar: kompatibler Schönrender mit optimierter Beleuchtung. PNG speichert den aktuellen Blick.' : 'Echtes Pathtracing: Beim Bewegen siehst du die Vorschau. Im Stand verfeinert sich das Bild automatisch. PNG speichert den aktuellen Stand.'}</p>
+          <p>{photoKind === 'beauty' ? 'Schneller Schönrender: weiches Tageslicht, Raumreflexion und dezente Kontaktschatten. Gleiche 3D-Geometrie, kein Pathtracing. PNG speichert den aktuellen Blick.' : photoKind === 'raster' ? 'Pathtracing nicht verfügbar: kompatibler Schönrender mit optimierter Beleuchtung. PNG speichert den aktuellen Blick.' : mobilePhotoDevice ? 'Echtes Pathtracing im Handy-Sparmodus: Beim Bewegen nur Vorschau. Im Stand wenige kleine Rechenpakete mit GPU-Pausen und begrenzter Auflösung. Nach spätestens 8 bzw. 12 Samples oder Zeitlimit stoppt die Berechnung. Für feinere Bilder bitte Desktop verwenden.' : 'Echtes Pathtracing: Beim Bewegen siehst du die Vorschau. Im Stand verfeinert sich das Bild automatisch. PNG speichert den aktuellen Stand.'}</p>
           {photoKind !== 'beauty' && <details className="photo-diagnostics" open={photoKind === 'raster'}><summary>Grafikdiagnose</summary><p>{photoDiagnostic}</p></details>}
           <div className="lighting-mode"><button onClick={() => update({ hour: 13.5 })}>Tag · 13:30</button><button onClick={() => update({ hour: 23 })}>Nacht · 23:00</button></div>
           <label htmlFor="photo-lamps">Leuchten · Haus Ost</label>
@@ -1026,8 +1037,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           </select>
           <label htmlFor="photo-ev">Belichtung · {photo.ev.toFixed(2)} EV</label>
           <input id="photo-ev" type="range" min="-3" max="3" step=".25" value={photo.ev} onChange={event => setPhoto({ ...photo, ev: Number(event.target.value) })} />
-          {photoKind === 'pathtracing' && <label className="check-setting"><input type="checkbox" checked={photo.denoise} onChange={event => setPhoto({ ...photo, denoise: event.target.checked })} />Rauschen reduzieren (OIDN, wenn verfügbar)</label>}
-          <label className="check-setting"><input type="checkbox" checked={photo.high} onChange={event => setPhoto({ ...photo, high: event.target.checked })} />Fein · höhere Auflösung</label>
+          {photoKind === 'pathtracing' && <label className="check-setting"><input type="checkbox" checked={photo.denoise} onChange={event => setPhoto({ ...photo, denoise: event.target.checked })} />{mobilePhotoDevice ? 'Rauschen reduzieren (kleiner Basisfilter)' : 'Rauschen reduzieren (OIDN, wenn verfügbar)'}</label>}
+          <label className="check-setting"><input type="checkbox" checked={photo.high} onChange={event => setPhoto({ ...photo, high: event.target.checked })} />{mobilePhotoDevice && photoKind === 'pathtracing' ? 'Fein · höheres, weiterhin begrenztes Handy-Budget' : 'Fein · höhere Auflösung'}</label>
         </>}
       </div>
       <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>

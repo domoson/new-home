@@ -70,7 +70,28 @@ export function photoRig(floor: FloorId | null, furnished: boolean, geometry:Fix
 // The editor retains ownership of source geometry and textures. Never clone
 // whole objects: opening targets hold cyclic references and mirrors use a
 // raster-only shader. Flatten only visible geometry, including instancing.
-export function photoScene(roots: THREE.Group[], rig: ReturnType<typeof photoRig>, halfFloatSky = false) {
+export function assertMobilePhotoSceneBudget(roots:THREE.Object3D[]) {
+  // Upper bound before the BVH generator duplicates/merges buffers. The
+  // current complete default house is ~1.05m triangles / 1.16m vertices;
+  // unusually heavy imported models fall back rather than risk an OOM.
+  let triangles=0, vertices=0, instances=0
+  const materials=new Set<THREE.Material>(), textures=new Set<THREE.Texture>()
+  for(const root of roots)root.traverseVisible(object=>{
+    if(!(object instanceof THREE.Mesh) || object.userData.rasterFixture || object.name==='opening-target' || !object.geometry.attributes.position?.count)return
+    const count=object instanceof THREE.InstancedMesh?object.count:1
+    instances+=count
+    triangles+=count*(object.geometry.index?.count??object.geometry.attributes.position.count)/3
+    vertices+=count*object.geometry.attributes.position.count
+    for(const material of Array.isArray(object.material)?object.material:[object.material])materials.add(material)
+  })
+  for(const material of materials)for(const value of Object.values(material))if(value instanceof THREE.Texture)textures.add(value)
+  if(triangles>1_300_000||vertices>1_500_000||instances>13_000||textures.size>64||materials.size>2048)
+    throw new Error('Mobiles Pathtracing: Szene überschreitet das Speicherbudget')
+}
+
+export function photoScene(roots: THREE.Group[], rig: ReturnType<typeof photoRig>, halfFloatSky = false, mobile = false) {
+  if(mobile)assertMobilePhotoSceneBudget([...roots,rig.group])
+  const parts:THREE.BufferGeometry[]=[]
   const scene = new THREE.Scene()
   const mirror = new THREE.MeshStandardMaterial({ color: '#ebeded', roughness: .025, metalness: 1 })
   const glass = new THREE.MeshPhysicalMaterial({
@@ -108,7 +129,10 @@ export function photoScene(roots: THREE.Group[], rig: ReturnType<typeof photoRig
         const part = new THREE.BufferGeometry()
         part.attributes = geometry.attributes
         const indices = geometry.index
-        part.setIndex(Array.from({ length: count }, (_, n) => indices ? indices.getX(start + n) : start + n))
+        const split = new Uint32Array(count)
+        for(let n=0;n<count;n++)split[n]=indices?indices.getX(start+n):start+n
+        part.setIndex(new THREE.BufferAttribute(split,1))
+        parts.push(part)
         add(part, convert(object.material[materialIndex ?? 0]))
       }
     })
@@ -151,6 +175,10 @@ export function photoScene(roots: THREE.Group[], rig: ReturnType<typeof photoRig
     },
     dispose() {
       scene.environment?.dispose()
+      // Only dispose geometry and materials created by this snapshot; the
+      // shared source buffers and maps are still owned by the app.
+      for(const part of parts)part.dispose()
+      mirror.dispose(); glass.dispose()
       scene.clear()
     },
   }

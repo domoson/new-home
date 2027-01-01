@@ -23,3 +23,8 @@ Die im Terminal angezeigte Adresse im Browser mit WebGL 2 und Hardwarebeschleuni
 - Die Einstellungen des Fotomodus sind temporär. Falls der Browser die notwendigen Gleitkomma-Texturen nicht unterstützt, bleibt die normale 3D-Vorschau verfügbar.
 
 Prüfen: `npm run test -- src/photoScene.test.ts src/photoDenoise.test.ts` und `npm run build`.
+
+## Mobil: echter Pathtracing-Sparmodus
+- Empfohlen bleibt Schönrender. Pathtracing wird auf Touch-Geräten bewusst als kurze Standbildberechnung eingesetzt: 36.000 Pixel / maximal 360 Pixel Kantenlänge, Fein 72.000 / 540. Die Darstellung ist weich hochskaliert. Das Desktop-Budget bleibt unverändert.
+- Mobile Texturarrays sind auf 128 × 128 je Ebene begrenzt; 3 statt 5 Licht-Bounces (Fein 4), maximal 8 bzw. 12 Samples. Nach 20 bzw. 30 Sekunden aktiver Berechnung wird das zuletzt fertig dargestellte Bild behalten. Kein WebGPU/OIDN-Download oder GPU-Readback auf dem Handy, nur ein kleiner optionaler Basisfilter.
+- Bei Bewegung, Pinch oder Tastendruck nur Raster-Vorschau; erst nach 700 ms Ruhe geht die Berechnung weiter. Jeweils nur ein kleines Tile in der GPU-Warteschlange, mit nichtblockierendem Fence und Abkühlpause. Fertig bedeutet keine weiteren Tracing-Aufträge. Überlastete Grafikkontexte, zu langsame Tiles und übergroße Szenen führen zum Schönrender-Fallback.

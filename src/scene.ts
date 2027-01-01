@@ -153,9 +153,6 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const roofCourseMaterial = mat(initialAppearance.roof)
   roofCourseMaterial.color.copy(roofMaterial.color).multiplyScalar(.72)
   const groundMaterial = mat('#ffffff', 1); groundMaterial.side = THREE.DoubleSide
-  const satin = mat('#d5e0dc', .68)
-  satin.emissive.set('#434a46')
-  satin.name = 'Sichtschutzglas · matt'
   const glass = new THREE.MeshStandardMaterial({ color: '#bddadc', roughness: .15, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide }); materials.push(glass)
   const balconyGlass = new THREE.MeshStandardMaterial({ color: '#d6e8e4', roughness: .04, metalness: .1, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide })
   const balconyGlassEdge = new THREE.MeshStandardMaterial({ color: '#8cb8aa', roughness: .2, transparent: true, opacity: .8, depthWrite: false })
@@ -804,7 +801,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         if (opening.kind === 'window') {
           if (openHeight <= 0) continue
           const glazing = opening.cornerGlazing ? { ...opening, width: (wall.axis === 'x' ? wall.width : wall.depth) - opening.start + (wall.axis === 'x' ? construction.exteriorWall / 2 : -construction.exteriorWall / 2) } : opening
-          const pane = windowEdits.bathPlan && opening.id === 'o02-bath' ? satin : glass
+          const pane = glass
           const openingFrame = opening.infill === 'aluminium' ? entryDoorMaterial : frameMaterial
           const fixedBox = (start: number, bottom: number, width: number, height: number, material: THREE.Material, thickness = .08) => {
             const bounds = wall.axis === 'x' ? rect(east + start, south - thickness / 2, width, thickness) : rect(east - thickness / 2, south + start, thickness, width)

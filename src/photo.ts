@@ -11,6 +11,7 @@ import { house } from './model'
 import type { makePhotoDenoiser } from './photoDenoise'
 import { assertPhotoFloatTarget, photoGpuBlocker, photoGpuSupport } from './rasterPhoto'
 import { isMobileMirrorDevice } from './planarMirror'
+import { mobilePhotoQuality, mobilePhotoScale, mobilePhotoCanvasRatio, mobilePhotoScheduler } from './mobilePhotoBudget'
 
 export type PhotoBackend = 'beauty' | 'pathtracing'
 export type PhotoOptions = { enabled: boolean; backend?: PhotoBackend; lamps: 'auto' | 'on' | 'off'; high: boolean; denoise: boolean; ev: number }
@@ -19,8 +20,32 @@ export type PhotoStudio = {
   setCeiling(value: CeilingFinish, upper?: CeilingFinish): void
   display(): boolean
   invalidate(): void
-  frame(now: number, options: PhotoOptions, blocked: boolean, level: FloorId, redraw?: boolean): boolean
+  frame(now: number, options: PhotoOptions, blocked: boolean, level: FloorId, redraw?: boolean, interacting?: boolean): boolean
   dispose(): void
+}
+
+// In the pinned three-gpu-pathtracer 0.0.24, dispose() releases the main
+// accumulation buffers but not the low-res tracer or its material uniforms.
+// These own BVH textures/atlases, so repeated photo sessions otherwise retain
+// large GPU allocations. Do not dispose source material maps or environment
+// background (the snapshot owns its sky).
+function disposeTracer(tracer:WebGLPathTracer) {
+  type Owned = {dispose?:()=>void; renderTarget?:{dispose:()=>void}; tex?:{dispose:()=>void}}
+  type Internal = {material?:THREE.ShaderMaterial;dispose:()=>void;_blendQuad?:{material?:THREE.Material}}
+  const internal=tracer as unknown as {_pathTracer?:Internal;_lowResPathTracer?:Internal}
+  const resources=new Set<Owned>()
+  for(const path of [internal._pathTracer,internal._lowResPathTracer]) {
+    const uniforms=path?.material?.uniforms
+    for(const key of ['bvh','attributesArray','materialIndexAttribute','materials','textures','lights','iesProfiles','envMapInfo','stratifiedTexture','stratifiedOffsetTexture']) {
+      const owned=uniforms?.[key]?.value as Owned|undefined
+      if(owned)resources.add(owned.renderTarget??owned.tex??owned)
+    }
+    path?.material?.dispose()
+    path?._blendQuad?.material?.dispose()
+  }
+  for(const resource of resources)resource.dispose?.()
+  internal._lowResPathTracer?.dispose()
+  tracer.dispose()
 }
 
 export function createStudio(
@@ -33,6 +58,15 @@ export function createStudio(
   assertPhotoFloatTarget(renderer)
   const halfFloatSky = !caps.floatLinear
   const mobile = isMobileMirrorDevice()
+  if (mobile && typeof (renderer.getContext() as WebGL2RenderingContext).fenceSync !== 'function') throw new Error('Mobiles Pathtracing: GPU-Synchronisierung fehlt')
+  const mobileSchedule = mobile ? mobilePhotoScheduler(renderer.getContext() as WebGL2RenderingContext) : undefined
+  const baseRatio = renderer.getPixelRatio(), canvasSize = new THREE.Vector2()
+  const capCanvas = () => {
+    if (!mobile) return
+    renderer.getSize(canvasSize)
+    const ratio = mobilePhotoCanvasRatio(canvasSize.x,canvasSize.y,baseRatio)
+    if (Math.abs(renderer.getPixelRatio()-ratio) > .0001) renderer.setPixelRatio(ratio)
+  }
   const worker = new GenerateMeshBVHWorker()
   let tracer: WebGLPathTracer
   try { tracer = new WebGLPathTracer(renderer) }
@@ -42,14 +76,14 @@ export function createStudio(
       // Material IDs have already been baked into attributes. Give the worker
       // one contiguous index range, not thousands of independent groups.
       geometry.clearGroups()
-      return worker.generate(geometry, { ...options, maxLeafTris: undefined, maxLeafSize: 4 })
+      return worker.generate(geometry, { ...options, maxLeafTris: undefined, maxLeafSize: mobile ? 8 : 4 })
     },
   })
-  tracer.textureSize.setScalar(mobile ? 256 : 512)
+  tracer.textureSize.setScalar(mobile ? 128 : 512)
   tracer.renderToCanvas = false
   tracer.renderDelay = 0
-  tracer.bounces = mobile ? 4 : 5
-  tracer.transmissiveBounces = mobile ? 5 : 8
+  tracer.bounces = mobile ? 3 : 5
+  tracer.transmissiveBounces = mobile ? 3 : 8
   tracer.filterGlossyFactor = .45
   const rig = photoRig(floor, furnished,geometry)
   scene.add(rig.preview)
@@ -62,7 +96,8 @@ export function createStudio(
   let snapshot: ReturnType<typeof photoScene> | undefined
   let dirty = true, busy = false, disposed = false, shown = false
   let lightKey = '', viewKey = '', lastMessage = '', previousEV = NaN, previousFilter = false
-  let readyAt = 0, exposure = 1
+  let readyAt = 0, exposure = 1, previewDirty = true, wasInteracting = false
+  let mobileFinished = false
   const lifetime = new AbortController()
   let cleaner: Awaited<ReturnType<typeof makePhotoDenoiser>>
   let cleanerState: 'idle' | 'loading' | 'ready' | 'fallback' = mobile ? 'fallback' : 'idle'
@@ -112,22 +147,26 @@ export function createStudio(
     } finally { operation = undefined }
   }
   const status = (message: string) => {
-    if (message !== lastMessage) { report('Pathtracing · '+message); lastMessage = message }
+    if (message !== lastMessage) { report((mobile ? 'Pathtracing · Handy · ' : 'Pathtracing · ')+message); lastMessage = message }
   }
   const reset = () => {
     shown = false
     cancelDenoise()
-    readyAt = performance.now() + 320
+    const now = performance.now()
+    readyAt = now + (mobile ? 700 : 320)
+    previewDirty = true
+    mobileFinished = false
+    mobileSchedule?.reset(now)
     tracer.reset()
   }
   function display() {
-    if (!shown) return false
+    if (!shown || (mobile && !Number.isInteger(tracer.samples))) return false
     const original = renderer.toneMappingExposure, originalTone = renderer.toneMapping
     try {
       renderer.toneMappingExposure = exposure * 2 ** previousEV
       renderer.toneMapping = THREE.AgXToneMapping
       filter.map = (previousFilter && cleaned) || tracer.target.texture
-      filter.sigma = tracer.samples < 32 ? 3 : 2
+      filter.sigma = mobile ? 1 : tracer.samples < 32 ? 3 : 2
       filter.threshold = (tracer.samples < 32 ? .27 : .12) / exposure
       filter.kSigma = previousFilter && !cleaned ? 1 : 0
       quad.render(renderer)
@@ -137,19 +176,35 @@ export function createStudio(
   return {
     kind: 'pathtracing',
     setCeiling(value: CeilingFinish, upper?: CeilingFinish) {
-      if (rig.setCeiling(value,upper)) { dirty = true; readyAt = performance.now() + 220; cancelDenoise() }
+      if (rig.setCeiling(value,upper)) { dirty = true; reset() }
     },
     display,
     invalidate() { dirty = true; reset() },
-    frame(now: number, options: PhotoOptions, blocked: boolean, level: FloorId) {
+    frame(now: number, options: PhotoOptions, blocked: boolean, level: FloorId, redraw = false, interacting = false) {
+      // Only repaint the moving raster preview when necessary. In particular
+      // the walk renderer must not run in parallel with a pending trace tile.
+      const preview = (moving = false) => {
+        if (!mobile) return false
+        if (moving || previewDirty || redraw) { previewDirty = false; return false }
+        return true
+      }
       if (renderer.getContext().isContextLost()) throw new Error('WebGL-Kontext verloren')
       if (shaderFailed) throw new Error('Pathtracing-Shader: '+shaderFailed)
       if (busy && preparationStarted && now - preparationStarted > (mobile ? 30000 : 90000)) throw new Error('Pathtracing-Vorbereitung dauerte zu lange')
       if (document.hidden || blocked || renderer.domElement.width < 8 || renderer.domElement.height < 8) {
-        if (shown) reset()
+        if (shown || (mobile && tracer.samples > 0)) reset()
         status('Vorschau')
-        return false
+        return mobile && (document.hidden || !!mobileSchedule?.pending(now))
       }
+      capCanvas()
+      if (mobile && interacting) {
+        if (!wasInteracting) reset()
+        wasInteracting = true
+        readyAt = now + 700
+        status('Vorschau · Pause beim Bewegen')
+        return mobileSchedule?.pending(now) || preview(true)
+      }
+      if (wasInteracting) { wasInteracting = false; reset() }
       if (options.denoise) loadCleaner()
       camera.updateMatrixWorld()
       const { width, height } = renderer.domElement
@@ -160,10 +215,11 @@ export function createStudio(
         world.copy(camera.matrixWorld)
         projection.copy(camera.projectionMatrix)
         viewKey = view
-        tracer.renderScale = Math.min(1, Math.sqrt((mobile ? options.high ? 650000 : 300000 : options.high ? 1200000 : 550000) / (width * height)))
-        tracer.tiles.setScalar(mobile ? options.high ? 4 : 3 : options.high ? 3 : 2)
-        tracer.bounces = mobile && !options.high ? 4 : 5
-        tracer.transmissiveBounces = mobile && !options.high ? 5 : 8
+        const quality = mobilePhotoQuality(options.high)
+        tracer.renderScale = mobile ? mobilePhotoScale(width,height,options.high) : Math.min(1, Math.sqrt((options.high ? 1200000 : 550000) / (width * height)))
+        tracer.tiles.setScalar(mobile ? quality.tiles : options.high ? 3 : 2)
+        tracer.bounces = mobile ? quality.bounces : 5
+        tracer.transmissiveBounces = mobile ? quality.transmission : 8
         tracer.updateCamera()
         reset()
       }
@@ -171,18 +227,22 @@ export function createStudio(
       const inside = x > 0 && x < house.width && z > 0 && z < house.depth && y < 9
       const light = [sun.position.toArray(), sun.intensity, options.lamps, inside ? level : 'outside'].join()
       if (!shown || light !== lightKey) rig.update(sun.position.y / 45, options.lamps, camera, inside ? level : null)
-      if (busy) return false
-      if (now < readyAt) { status('Vorschau'); return false }
+      if (mobileSchedule?.pending(now)) return true
+      if (busy) return preview()
+      if (now < readyAt) { status('Vorschau'); return preview() }
+      if (mobileSchedule && !mobileSchedule.ready(now)) return true
       if (!snapshot || dirty || light !== lightKey) {
         const rebuild = dirty || !snapshot
         if (rebuild) {
           snapshot?.dispose()
-          snapshot = photoScene(roots, rig, halfFloatSky)
+          snapshot = photoScene(roots, rig, halfFloatSky, mobile)
           dirty = false
         }
         const day = snapshot!.light(sun)
         exposure = THREE.MathUtils.lerp(inside ? 4.8 : 3.2, inside ? 3.1 : 1, day)
         shown = false
+        mobileFinished = false
+        mobileSchedule?.reset(now)
         cancelDenoise()
         lightKey = light
         if (rebuild) {
@@ -190,44 +250,61 @@ export function createStudio(
           preparationStarted = now
           status('Szene wird vorbereitet …')
           tracer.setSceneAsync(snapshot!.scene, camera).then(() => {
-            if (!disposed) { tracer.updateCamera(); busy = false; preparationStarted = 0 }
+            if (!disposed) {
+              tracer.updateCamera(); busy = false; preparationStarted = 0
+              // Include texture/geometry upload in the GPU queue gate.
+              mobileSchedule?.submit(performance.now(),false)
+            }
           }).catch(reason => { if (!disposed) fail(reason) })
-          return false
+          return preview()
         }
         tracer.updateEnvironment()
         tracer.updateLights()
         tracer.updateMaterials()
+        if (mobileSchedule) { mobileSchedule.submit(now,false); return true }
       }
       const advanced = options.denoise && cleanerState !== 'fallback'
-      const limit = options.high ? (advanced ? 128 : 256) : (advanced ? 48 : 128)
+      const quality = mobilePhotoQuality(options.high)
+      const limit = mobile ? quality.samples : options.high ? (advanced ? 128 : 256) : (advanced ? 48 : 128)
+      if (mobileSchedule?.timedOut(now,quality.duration)) {
+        if (!shown) throw new Error('Mobiles Pathtracing: Zeitbudget für erstes Bild überschritten')
+        mobileFinished = true
+      }
       const changed = previousEV !== options.ev || previousFilter !== options.denoise
       if (previousFilter && !options.denoise) cancelDenoise()
       previousEV = options.ev; previousFilter = options.denoise
-      if (tracer.samples < limit) {
+      if (tracer.samples < limit && !mobileFinished) {
+        const before = tracer.samples
         tracer.renderSample()
         if (shaderFailed) throw new Error('Pathtracing-Shader: '+shaderFailed)
         if ('isCompiling' in tracer && tracer.isCompiling === true && tracer.samples < 1) {
           if (!compileStarted) compileStarted = now
           if (now-compileStarted > (mobile ? 45000 : 90000)) throw new Error('Pathtracing-Shader-Kompilierung dauerte zu lange')
         } else compileStarted = 0
-        if (mobile && tracer.samples <= 1) {
+        if (mobile) {
           const gl = renderer.getContext(), error = gl.getError()
           if (gl.isContextLost() || error === gl.OUT_OF_MEMORY || error === gl.INVALID_FRAMEBUFFER_OPERATION) throw new Error('Pathtracing-Speicher oder Float-Framebuffer nicht verfügbar')
         }
         const n = Math.floor(tracer.samples)
         status(n ? n + ' / ' + limit : 'Licht wird berechnet …')
         shown = n >= 1
-        if (Number.isInteger(tracer.samples)) display()
+        if (tracer.samples >= 1 && Number.isInteger(tracer.samples) && (!mobile || tracer.samples !== before)) display()
+        mobileSchedule?.submit(now,tracer.samples!==before)
       } else if (advanced && !cleaned) {
         status(cleanerState === 'loading' ? 'OIDN wird geladen …' : 'OIDN entrauscht …')
         if (cleanerState === 'ready') void denoise()
         if (changed) display()
       } else {
-        const done = cleaned ? 'Fertig · OIDN' : options.denoise ? 'Fertig · Basisfilter' : 'Fertig · ungefiltert'
-        if (lastMessage !== done || changed) display()
+        const done = mobile ? (mobileFinished ? 'Zeitbudget erreicht · GPU ruht' : 'Fertig · GPU ruht') : cleaned ? 'Fertig · OIDN' : options.denoise ? 'Fertig · Basisfilter' : 'Fertig · ungefiltert'
+        // A time limit can fall mid-sample: keep the previously displayed full
+        // image, not a partially updated tile. A completed sample is shown once.
+        if (mobile ? changed && Number.isInteger(tracer.samples) : lastMessage !== done || changed) {
+          display()
+          mobileSchedule?.submit(now,false)
+        }
         status(done)
       }
-      return shown
+      return mobile ? true : shown
     },
     dispose() {
       disposed = true
@@ -235,12 +312,14 @@ export function createStudio(
       lifetime.abort()
       cancelDenoise()
       cleaner?.dispose()
+      mobileSchedule?.dispose()
+      if (mobile && !renderer.getContext().isContextLost() && renderer.getPixelRatio() !== baseRatio) renderer.setPixelRatio(baseRatio)
       // three-mesh-bvh 0.9.9 omits the inherited dispose() in its types.
       if ('dispose' in worker && typeof worker.dispose === 'function') worker.dispose()
       snapshot?.dispose()
       rig.dispose()
       rasterFixtures.forEach((o, i) => { o.visible = priorVisibility[i] })
-      quad.dispose(); filter.dispose(); tracer.dispose()
+      quad.dispose(); filter.dispose(); disposeTracer(tracer)
     },
   }
 }

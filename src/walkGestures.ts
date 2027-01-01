@@ -41,6 +41,7 @@ export function createWalkGesture() {
   const pointers = new Map<number, WalkPoint>()
   let tapStart: WalkPoint | null = null, suppressTap = false
   return {
+    active: () => pointers.size > 0,
     start(id: number, point: WalkPoint) {
       if (!pointers.size) { tapStart = point; suppressTap = false }
       else suppressTap = true
