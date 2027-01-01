@@ -1326,7 +1326,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   )
   const gardenStyleControl=(<>
       <label htmlFor="garden-style">Gartengestaltung</label><select id="garden-style" value={gardenStyleFor(settings)} onChange={event=>update(gardenStylePatch(event.target.value as GardenStyle))}>{gardenStyleOptions.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select>
-      {gardenStyleFor(settings)==='family'&&<output>Offene Spielwiese, kleiner Naturgarten, Beeren und Kräuter, niedrige Stauden. Maßstäbliche Gestaltungsstudie; bestehende Wege, Terrasse und Carport bleiben unverändert.</output>}
+      {gardenStyleFor(settings)==='family'&&<output>Offene Spielwiese, lockere, gemischte Sichtschutzgruppen zur Straße, Naturgarten, Beeren und Kräuter. Maßstäbliche Gestaltungsstudie; bestehende Wege, Terrasse und Carport bleiben unverändert.</output>}
       {gardenStyleFor(settings)==='none'&&<output>Ohne Pflanzung, Hecke und Zaun; Wege und Carport bleiben sichtbar.</output>}
   </>)
   const groundsSettings = (

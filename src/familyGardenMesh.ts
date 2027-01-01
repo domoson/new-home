@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { construction } from './model'
 import {siteParcels,siteHouseEnvelope} from './context'
 import { createContextTree } from './contextTree'
-import { createShrub, seededRandom, foliageFinish } from './outdoorFoliage'
+import { createShrub, createLeafLobe, seededRandom, foliageFinish } from './outdoorFoliage'
 import { metricUV } from './outdoorSurfaces'
 import { designFamilyGarden, type FamilyGardenPlan, type GardenPlant } from './familyGarden'
 
@@ -199,6 +199,46 @@ function turfMeshGeometry(shape:THREE.Shape,y:number){
   g.setAttribute('position',new THREE.Float32BufferAttribute(triangles,3));g.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));g.computeVertexNormals();return g
 }
 
+// Small rounded subcanopies with real folded leaves replace the old
+// exposed, faceted shrub cores. The unit growing envelope is still exact.
+function matureShrubGeometry(seed:number,form:'broad'|'upright'|'mound'='mound',detail=8){
+  const r=seededRandom(seed),parts:THREE.BufferGeometry[]=[]
+  for(let i=0;i<detail;i++){
+    const a=i*2.399963,high=i===0||i===8||i===9
+    const reach=high?.025+r()*.10:form==='upright'?.11+r()*.12:.19+r()*.10
+    const y=high?(i===0?.78:.62+r()*.17):form==='broad'?.33+r()*.24:.32+r()*.25
+    const lobe=createLeafLobe(seed+i*77,detail>8?44:38)
+    const sx=(form==='upright'?.18:.22)+r()*.07,sy=(form==='upright'?.24:.21)+r()*.08,sz=.22+r()*.07
+    lobe.scale(sx,sy,sz);lobe.translate(Math.cos(a)*reach,y,Math.sin(a)*reach)
+    const p=lobe.attributes.position
+    for(let n=0;n<p.count;n++)p.setXYZ(n,THREE.MathUtils.clamp(p.getX(n),-.49,.49),THREE.MathUtils.clamp(p.getY(n),0,1),THREE.MathUtils.clamp(p.getZ(n),-.49,.49))
+    parts.push(lobe)
+  }
+  const result=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());result.computeBoundingBox();result.computeBoundingSphere();return result
+}
+
+// Mature screen specimen: overlapping rounded inner leaf canopies
+// rather than sparse vertical tufts. The large central leaf mass is organic
+// and rounded (not a box), while smaller offset crowns distinguish forms.
+function densePrivacyShrubGeometry(seed:number,form:'broad'|'upright'|'mound'){
+  const r=seededRandom(seed),parts:THREE.BufferGeometry[]=[]
+  const upright=form==='upright',broad=form==='broad'
+  const add=(cx:number,y:number,cz:number,sx:number,sy:number,sz:number,i:number)=>{
+    const lobe=createLeafLobe(seed+i*533,52)
+    lobe.scale(sx,sy,sz);lobe.translate(cx,y,cz)
+    const p=lobe.attributes.position
+    for(let n=0;n<p.count;n++)p.setXYZ(n,THREE.MathUtils.clamp(p.getX(n),-.49,.49),THREE.MathUtils.clamp(p.getY(n),0,1),THREE.MathUtils.clamp(p.getZ(n),-.49,.49))
+    parts.push(lobe)
+  }
+  add(0,.47,0,.39,.39,.43,0)
+  add(.015,upright?.78:.72,-.03,upright?.27:.38,.28,upright?.28:.37,1)
+  for(let i=0;i<8;i++){
+    const a=i*2.399963,reach=.16+r()*.09,y=(i%2===0?.34:.53)+r()*.12
+    add(Math.cos(a)*reach,y,Math.sin(a)*reach,.24+r()*.08,.22+r()*.09,(broad?.28:.23)+r()*.09,i+2)
+  }
+  const result=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());result.computeBoundingBox();result.computeBoundingSphere();return result
+}
+
 export function createFamilyGarden(material:MaterialFactory,textures:THREE.Texture[],woodMap:THREE.Texture,plan=currentFamilyGardenPlan()){
   const root=new THREE.Group();root.name='family-garden';root.userData.gardenLayer='family';root.visible=false
   const ground=construction.terrain,soilMap=organicTexture('family-garden-mulch'),sandMap=organicTexture('family-garden-sand',true)
@@ -233,6 +273,34 @@ export function createFamilyGarden(material:MaterialFactory,textures:THREE.Textu
   const turfMat=material('#d4ecc5',turfMap);turfMat.side=THREE.DoubleSide;turfMat.vertexColors=true;turfMat.bumpMap=turfRelief;turfMat.bumpScale=.009
   const turf=new THREE.Mesh(turfGeo,turfMat);turf.name='family-garden-turf';turf.receiveShadow=true;metricUV(turf,.90,.90);root.add(turf)
   for(const bed of plan.beds)if(!bed.existing)horizontal(bed.points,ground+.007,soil,'family-garden-bed-'+bed.id)
+  if(plan.screens.length){
+    // Tufts of real leafy canopy geometry, not a continuous textured core.
+    // Distinct silhouettes: spreading broadleaf, upright multi-stem form,
+    // and rounded loose mound. The spaces between groups remain genuine.
+    const screenFinishes=['#64804a','#506f3e','#879c60','#698951','#526d46'].map(c=>foliageFinish(material(c)))
+    for(const screen of plan.screens){
+      const dx=screen.end[0]-screen.start[0],dz=screen.end[1]-screen.start[1],length=Math.hypot(dx,dz)
+      const group=new THREE.Group();group.name='family-garden-'+screen.id
+      group.position.set((screen.start[0]+screen.end[0])/2,ground,(screen.start[1]+screen.end[1])/2)
+      group.rotation.y=Math.atan2(dx,dz)
+      const upright=screen.form==='upright',broad=screen.form==='broad'
+      const pieces=[
+        {z:-.21,x:.018,w:.91,d:.57,h:upright?.73:broad?.89:.81,form:'mound' as const},
+        {z:0,x:-.008,w:upright?.88:.98,d:upright?.73:.86,h:1,form:screen.form},
+        {z:.25,x:.022,w:.91,d:.48,h:upright?.82:broad?.75:.90,form:'broad' as const},
+      ]
+      for(let i=0;i<pieces.length;i++){
+        const o=pieces[i],g=densePrivacyShrubGeometry(63001+screen.tone*229+i*813,o.form)
+        const m=new THREE.Mesh(g,screenFinishes[(screen.tone+i)%screenFinishes.length])
+        m.name='mixed-privacy-shrub-'+i
+        m.position.set(screen.width*o.x,0,length*o.z)
+        m.scale.set(screen.width*o.w,screen.height*o.h,length*o.d)
+        m.castShadow=m.receiveShadow=true;m.userData.vegetation=true
+        group.add(m)
+      }
+      root.add(group)
+    }
+  }
   const instanced=new Map<string,GardenPlant[]>()
   const berries: GardenPlant[]=[]
   for(const p of plan.plants){
@@ -243,8 +311,8 @@ export function createFamilyGarden(material:MaterialFactory,textures:THREE.Textu
   for(const [key,plants] of instanced){
     const type=plants[0].kind,tone=plants[0].tone
     const shrub=type==='shrub'||type==='berry'
-    const geometry=shrub?createShrub({x:-.5,y:0,z:-.5,width:1,height:1,depth:1},greens[tone],45001+tone*853,false).geometry:plantGeometry(type,tone)
-    const mesh=new THREE.InstancedMesh(geometry,shrub?greens[tone]:leafMaterial,plants.length)
+    const geometry=type==='shrub'?matureShrubGeometry(45001+tone*853):shrub?createShrub({x:-.5,y:0,z:-.5,width:1,height:1,depth:1},greens[tone],45001+tone*853,false).geometry:plantGeometry(type,tone)
+    const mesh=new THREE.InstancedMesh(geometry,shrub?foliageFinish(greens[tone]):leafMaterial,plants.length)
     mesh.name='family-garden-clumps-'+key;mesh.castShadow=mesh.receiveShadow=true
     // Coarse GI vegetation proxies use one mesh bounding box; a batch across
     // the whole plot would invent a huge blocking hedge. Low individual

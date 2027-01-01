@@ -3,7 +3,8 @@ import type {Mesh} from 'three'
 import {designFamilyGarden,gardenFootprintInside,gardenPolygonDistance,plantFootprint} from './familyGarden'
 import {siteParcels,siteHouseEnvelope} from './context'
 import {gardenObstacles} from './gardenAreas'
-import {rectCorners} from './parking'
+import {rectCorners,e3DrivewayPolygon} from './parking'
+import {construction} from './model'
 
 test('family garden occupies current surveyed parcel without obstructing the entrance, parking, terrace, utility or main lawn',()=>{
  const plan=designFamilyGarden(),lawn=rectCorners(plan.lawn!)
@@ -11,9 +12,9 @@ test('family garden occupies current surveyed parcel without obstructing the ent
  expect(plan.lawnArea).toBeCloseTo(45.9612657821666,5)
  expect(plan.beds.map(b=>b.kind)).toEqual(expect.arrayContaining(['south','north','herbs','berries','terrace']))
  expect(plan.elements.map(e=>e.kind)).toEqual(expect.arrayContaining(['sandbox','tree','bench','log']))
- expect(plan.plants.length).toBeGreaterThan(220)
+ expect(plan.plants.length).toBeGreaterThan(160)
  expect(plan.beds.filter(b=>b.kind==='border').length).toBeGreaterThanOrEqual(3)
- expect(plan.plants.filter(p=>p.kind==='groundcover').length).toBeGreaterThan(100)
+ expect(plan.plants.filter(p=>p.kind==='groundcover').length).toBeGreaterThan(65)
  expect(plan.plants.filter(p=>p.kind==='shrub'&&p.height>.85&&p.bed!=='south-perennials').length).toBeGreaterThanOrEqual(10)
  const obstacles=[...gardenObstacles,rectCorners(siteHouseEnvelope())]
  for(const poly of [lawn,...plan.beds.map(b=>b.points),...plan.elements.map(e=>rectCorners(e.rect)),...plan.plants.map(p=>rectCorners(plantFootprint(p)))]){
@@ -22,7 +23,18 @@ test('family garden occupies current surveyed parcel without obstructing the ent
  }
  for(const p of [...plan.beds.map(b=>b.points),...plan.elements.map(e=>rectCorners(e.rect)),...plan.plants.map(p=>rectCorners(plantFootprint(p)))])expect(gardenPolygonDistance(lawn,p)).toBeGreaterThan(0)
  for(const p of plan.plants)expect(gardenFootprintInside(rectCorners(plantFootprint(p)),plan.beds.find(b=>b.id===p.bed)!.points)).toBe(true)
- expect(plan.plants.filter(p=>p.bed==='south-perennials').every(p=>p.height<=.52)).toBe(true)
+ expect(plan.screens).toHaveLength(3)
+ expect(Math.max(...plan.screens.map(s=>s.height))).toBeGreaterThanOrEqual(1.6)
+ expect(new Set(plan.screens.map(s=>s.form)).size).toBe(3)
+ for(const [i,screen] of plan.screens.entries()){
+   expect(screen.height).toBeGreaterThanOrEqual(1.2);expect(screen.height).toBeLessThan(1.8)
+   expect(gardenFootprintInside(screen.points,siteParcels.east,.12)).toBe(true)
+   expect(gardenPolygonDistance(screen.points,lawn)).toBeGreaterThan(.04)
+   expect(gardenPolygonDistance(screen.points,e3DrivewayPolygon)).toBeGreaterThanOrEqual(.80)
+   for(const o of obstacles)expect(gardenPolygonDistance(screen.points,o)).toBeGreaterThanOrEqual(.12-1e-6)
+   for(const other of plan.screens.slice(i+1))expect(gardenPolygonDistance(screen.points,other.points)).toBeGreaterThan(.25)
+ }
+ expect(plan.plants.filter(p=>p.bed==='south-perennials'&&p.x>5.95).every(p=>p.height<=.58)).toBe(true)
 })
 
 test('three garden modes preserve visible hardscape and previous planting; family scene is bounded and deterministic',async()=>{
@@ -55,9 +67,25 @@ test('three garden modes preserve visible hardscape and previous planting; famil
      expect(object.geometry.attributes.position.count).toBeGreaterThan(0)
    }})
    console.info(JSON.stringify({familyGardenCalls:calls,familyGardenTriangles:triangles}))
-   expect(calls).toBeLessThan(60);expect(triangles).toBeLessThan(155_000)
-   for(const name of ['family-garden-north-tree','family-garden-north-bench','family-garden-children-sandbox','family-garden-currants'])expect(designed.getObjectByName(name)).toBeDefined()
+   expect(calls).toBeLessThan(70);expect(triangles).toBeLessThan(190_000)
+   for(const name of ['family-garden-south-privacy-west','family-garden-south-privacy-centre','family-garden-south-privacy-east','family-garden-north-tree','family-garden-north-bench','family-garden-children-sandbox','family-garden-currants'])expect(designed.getObjectByName(name)).toBeDefined()
    expect(designed.getObjectByName('context-tree')).toBeUndefined()
+   for(const screen of designFamilyGarden().screens){
+     const group=designed.getObjectByName('family-garden-'+screen.id)!
+     expect(group.children).toHaveLength(3)
+     const bounds=new T.Box3().setFromObject(group)
+     expect(bounds.max.y-construction.terrain).toBeGreaterThan(screen.height*.85)
+     expect(bounds.max.y-construction.terrain).toBeLessThanOrEqual(screen.height+.001)
+     expect(group.children.every(c=>(c as Mesh).castShadow&&(c as Mesh).receiveShadow)).toBe(true)
+     const dx=screen.end[0]-screen.start[0],dz=screen.end[1]-screen.start[1],length=Math.hypot(dx,dz)
+     const cross=new T.Vector3(-dz/length,0,dx/length)
+     let occupied=0,total=0
+     for(const t of [.12,.24,.36,.48,.60,.72,.84,.92])for(const fraction of [.35,.51,.65]){
+       const eye=new T.Vector3(screen.start[0]+dx*t,construction.terrain+screen.height*fraction,screen.start[1]+dz*t).addScaledVector(cross,-1.2)
+       if(new T.Raycaster(eye,cross,0,2.4).intersectObject(group,true).length)occupied++;total++
+     }
+     expect(occupied/total).toBeGreaterThan(.55) // substantial irregular leafy group, not isolated twigs.
+   }
    const turf=designed.getObjectByName('family-garden-turf') as import('three').Mesh<import('three').BufferGeometry,import('three').MeshStandardMaterial>
    expect(turf.material.bumpMap).not.toBeNull();expect(turf.material.vertexColors).toBe(true)
    expect(turf.geometry.attributes.color.count).toBe(turf.geometry.attributes.position.count)
