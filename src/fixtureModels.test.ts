@@ -82,3 +82,8 @@ test('ceiling fixtures and cable mounts independently follow EG and OG',()=>{
     expect(models.models.filter(m=>m.spec.floor==='DG').every(m=>m.fixture.position.y===0)).toBe(true)
   } finally {models.dispose()}
 })
+
+test('all E3.1 ground ceiling lamps attach to board bays, never intersecting joists',async()=>{
+  const {checkEgCeilingMounts}=await import('./fixtureBoardMountChecks')
+  checkEgCeilingMounts()
+})

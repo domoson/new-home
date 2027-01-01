@@ -147,3 +147,8 @@ test('furnished 3D, wood ceiling junction, true walk routes and inward terrace s
     } finally { walker.dispose() }
   } finally { model.dispose() }
 },60000)
+
+test('Sitznische ceiling lamps all mount to the board bays, including dining table',async()=>{
+  const {checkEgCeilingMounts}=await import('./fixtureBoardMountChecks')
+  checkEgCeilingMounts()
+})

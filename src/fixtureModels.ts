@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import fixtures from './photoFixtures.json'
 import { roofInnerElevation } from './model'
 import type { FloorId } from './model'
-import { ceilingBeams, ceilingForFloor, exposedMountRise, isTimberCeiling } from './interiorCeiling'
+import { ceilingBeams, ceilingForFloor, exposedMountRise, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 
 type Fixture = Omit<typeof fixtures[number], 'ceilingY'> & { ceilingY?: number }
@@ -45,6 +45,21 @@ const lamps = architectStudy ? fixtures.flatMap(light => {
   return {...light,position:[x,light.position[1],z],target:[x+light.target[0]-light.position[0],light.target[1],z+light.target[2]-light.position[2]]}
 }) : fixtures
 
+// Keep ceiling canopies away from the beam flank, not just its underside.
+// Search around the intended fitting axis in millimetre steps; the nearest
+// free bay preserves the dining/peninsula alignment and the room arrangement.
+function nearestBoardZ(beams: ReturnType<typeof ceilingBeams>, x: number, z: number, halfWidth: number, halfDepth: number, min = z - .63, max = z + .63) {
+  const levels = timberCeilingLevels('EG')!
+  const clearance = .012
+  for (let i = 0; i <= 630; i++) {
+    for (const candidate of i ? [z - i / 1000, z + i / 1000] : [z]) {
+      if (candidate < min || candidate > max) continue
+      if (Math.abs(exposedMountRise('EG', beams, x, candidate, halfWidth + clearance, halfDepth + clearance) - (levels.bay - levels.plaster)) < 1e-8) return candidate
+    }
+  }
+  return z
+}
+
 export const fixtureModelGroupName = 'house-east-physical-lamps'
 export function createFixtureModels(floors: FloorId[] | null, furnished: boolean, offsetX = 0, offsetZ = 0) {
   const group = new THREE.Group()
@@ -68,10 +83,23 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     const dgPendant = openDg && (id === 'DG-hall' || furnished)
     const drop = id === 'DG-hall' ? .34 : .49
     const roofMount = openDg ? roofInnerElevation(south) : undefined
-    const spec: Fixture = roofMount === undefined ? original : {
+    let spec: Fixture = roofMount === undefined ? original : {
       ...original, type: dgPendant ? 'pendant' : 'flush',
       beam: dgPendant ? 285 : original.beam,
       ceilingY: roofMount, position: [original.position[0], roofMount - (dgPendant ? drop : .14), south],
+    }
+    // Current E3.1 and Sitznische: fixtures attach to the boards at the top
+    // of the bays. Keep suspended lamp bodies at their authored task height;
+    // only the cable is extended to the higher board.
+    const boardMount = spec.floor === 'EG' && !architectStudy && ['flush','pendant','linear-pendant','linear'].includes(spec.type)
+    if (boardMount && spec.type !== 'linear') {
+      const [x,y,z] = spec.position
+      const halfWidth = spec.type === 'flush' ? spec.width / 2 : spec.type === 'linear-pendant' ? spec.width * .34 + .024 : .048
+      const halfDepth = spec.type === 'flush' ? spec.depth / 2 : spec.type === 'linear-pendant' ? .024 : .048
+      // The two entry lights read as one row along the hall.
+      const hallPair = id === 'EG-hall-west' || id === 'EG-hall-east'
+      const adjustedZ = nearestBoardZ(beams.EG,x,hallPair ? 1.255 : z,hallPair ? .1725 : halfWidth,hallPair ? .1725 : halfDepth)
+      spec = {...spec, position:[x,y,adjustedZ], target:[spec.target[0],spec.target[1],spec.target[2]+adjustedZ-z]}
     }
     const { type, position: [localX,y,localZ], width, depth, ceilingY, baseY } = spec
     if (floors && !floors.includes(spec.floor as FloorId)) continue
@@ -82,7 +110,7 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     const groupBeams = spec.floor === 'EG' || spec.floor === 'OG' ? beams[spec.floor] : []
     const riseAt = (px: number, pz: number, w: number, d: number) =>
       exposedMountRise(spec.floor as FloorId, groupBeams, px, pz, w, d)
-    const beamRise = ceilingMounted ? riseAt(localX, localZ, width / 2, depth / 2) : 0
+    const beamRise = boardMount && type !== 'flush' ? 0 : ceilingMounted ? riseAt(localX, localZ, width / 2, depth / 2) : 0
     const cableMounts: { wire: THREE.Mesh; canopy: THREE.Mesh; reach: number }[] = []
     const fixture = new THREE.Group()
     fixture.name = `${id}-physical`
@@ -121,7 +149,8 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
         shade.scale.set(width / 2, depth / 2, lensDepth)
         shade.position.y += lensDepth * .75
         stem(y + .022, Math.max(y + .026, localCeiling - .01), width * .495, brass)
-        stem(y + .029, ceilingY ?? y + rise, width * (openDg ? .12 : .33), trim)
+        const mount = stem(y + .029, ceilingY ?? y + rise, width * (openDg ? .12 : .33), trim)
+        if (mount) mount.name = id + '-ceiling-mount'
       }
       const housing = (w: number, h: number, thickness: number, behind: number, material = brass) => {
         const mesh = new THREE.Mesh(box, material)
@@ -135,15 +164,30 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
         // not individual emitters in the room ceiling.
         housing(width + .025, depth + .018, .043, .0245)
         if (type === 'linear' && ceilingY) {
-          // Use two clips directly under crossing joists rather than a bar
-          // floating below the recessed ceiling between them.
-          const crossings = groupBeams.map(beam => beam.z + beam.depth / 2)
-            .filter(bz => Math.abs(bz - localZ) < depth / 2 - .075 && Math.abs(riseAt(localX,bz,.033,.025) - beamRise) < 1e-8)
-          for (const clip of crossings.length ? crossings : [localZ - depth / 4, localZ + depth / 4]) {
-            const bracket = new THREE.Mesh(box, brass)
-            bracket.position.set(x, (y + .046 + ceilingY) / 2, clip + offsetZ)
-            bracket.scale.set(.068, Math.max(.003, ceilingY - y - .046), .05)
-            fixture.add(bracket)
+          if (boardMount) {
+            // The long worktop strip crosses several joists, so its body
+            // stays below them. Two short hangers extend to clear bays above.
+            const span = depth / 2 - .075
+            for (const side of [-1,1]) {
+              const point = nearestBoardZ(beams.EG,localX,localZ+side*depth/4,.024,.024,localZ-span,localZ+span)
+              const dz = point-localZ
+              const wire = stem(y+.046,ceilingY,.004,cable,0,dz)
+              const canopy = stem(ceilingY-.012,ceilingY,.024,brass,0,dz)
+              if (wire && canopy) {
+                canopy.name = id + '-ceiling-mount'
+                cableMounts.push({wire,canopy,reach:riseAt(localX,point,.024,.024)})
+              }
+            }
+          } else {
+            // Historical layout: use clips directly under crossing joists.
+            const crossings = groupBeams.map(beam => beam.z + beam.depth / 2)
+              .filter(bz => Math.abs(bz - localZ) < depth / 2 - .075 && Math.abs(riseAt(localX,bz,.033,.025) - beamRise) < 1e-8)
+            for (const clip of crossings.length ? crossings : [localZ - depth / 4, localZ + depth / 4]) {
+              const bracket = new THREE.Mesh(box, brass)
+              bracket.position.set(x, (y + .046 + ceilingY) / 2, clip + offsetZ)
+              bracket.scale.set(.068, Math.max(.003, ceilingY - y - .046), .05)
+              fixture.add(bracket)
+            }
           }
         }
       } else if (type === 'task') {
@@ -174,7 +218,8 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
         const slope = (roofInnerElevation(south + .01) - roofInnerElevation(south - .01)) / .02
         canopy.rotation.x = Math.atan(slope)
       }
-      canopy.position.set(x, ceilingY - .012, z)
+      canopy.name = id + '-ceiling-mount'
+      canopy.position.set(x, ceilingY - (boardMount ? .0125 : .012), z)
       fixture.add(canopy)
       if (wire && !openDg) cableMounts.push({ wire, canopy, reach: riseAt(localX,localZ,.048,.048) - beamRise })
     }
@@ -182,7 +227,10 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
       for (const dx of [-width * .34, width * .34]) {
         const wire = stem(y + .045, ceilingY, .0025, cable, dx)
         const canopy = stem(ceilingY - .02, ceilingY, .024, brass, dx)
-        if (wire && canopy) cableMounts.push({ wire, canopy, reach: riseAt(localX + dx,localZ,.024,.024) - beamRise })
+        if (wire && canopy) {
+          canopy.name = id + '-ceiling-mount'
+          cableMounts.push({ wire, canopy, reach: riseAt(localX + dx,localZ,.024,.024) - beamRise })
+        }
       }
     }
     if (baseY != null) {
