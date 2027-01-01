@@ -1,3 +1,4 @@
+import {oakFloorFinishes,oakFloorPreview} from './oakFloor'
 import {SunshadeControls} from './SunshadeControls'
 import {shadeTargets, type SunshadeTarget} from './sunshadeOverrides'
 import { solarCount, solarKwFor } from './solarRoof'
@@ -523,6 +524,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         model.setDrempel(value.dgDrempel)
         walker?.setDrempel(value.dgDrempel)
         model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG)
+        model.setOakFloor(value.oakFloor??'natural')
         model.setRaffstores(value.raffstoreExtension, value.raffstoreTilt, value.raffstoreOverrides)
         model.setGroundOpacity(value.transparentGround ? .2 : 1)
         const neighborhood = model.group.getObjectByName('neighborhood'), garden = model.group.getObjectByName('landscaping')
@@ -1221,7 +1223,16 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const solar = sunPosition(settings.hour, settings.season)
   const clock = `${String(Math.floor(settings.hour)).padStart(2, '0')}:${String(Math.round(settings.hour % 1 * 60)).padStart(2, '0')}`
   const interiorSettings = (
-      <SceneSettingsGroup id="interior" title="Innenraum" description="Decken, Türen, Personen" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      <SceneSettingsGroup id="interior" title="Innenraum" description="Boden, Decken, Türen, Personen" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      <fieldset className="finish-settings"><legend>Eichendielen · Haus Ost</legend>
+        <div className="oak-floor-options" role="group" aria-label="Eichendielen Oberfläche">
+          {oakFloorFinishes.map(finish=><button type="button" className="oak-floor-option" key={finish.id} aria-pressed={(settings.oakFloor??'natural')===finish.id} aria-label={finish.label} onClick={()=>update({oakFloor:finish.id})}>
+            <img src={oakFloorPreview(finish.id)} alt="" loading="lazy" decoding="async" />
+            <strong>{finish.label}</strong><small>{finish.note}</small>
+          </button>)}
+        </div>
+        <output>Nur Dielenboden; Treppe, Möbel und Fliesen bleiben unverändert.</output>
+      </fieldset>
       <fieldset className="finish-settings"><legend>Innendecken · Haus Ost</legend>
         <label htmlFor="interior-ceiling">Deckenoberfläche · EG</label>
         <select id="interior-ceiling" value={settings.interiorCeiling} onChange={event => update({ interiorCeiling: event.target.value as SceneSettings['interiorCeiling'], interiorCeilingOG: settings.interiorCeilingOG ?? settings.interiorCeiling })}>

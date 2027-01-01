@@ -1,3 +1,4 @@
+import {gradeOakFloor,type OakFloorFinish} from './oakFloor'
 import * as THREE from 'three'
 import { woodPhoto, woodPhotoTexture } from './woodPhotos'
 import { wallSolids } from './model'
@@ -343,8 +344,52 @@ export function interiorSurfaces(materials: THREE.Material[], textures: THREE.Te
     const material=new THREE.MeshStandardMaterial({name:'Eiche natur · fotografische Landhausdiele matt geölt',color:'#ffffff',roughness:1,metalness:0,map:woodPhotoTexture('oak-floor-color',textures),normalMap:woodPhotoTexture('oak-floor-normal',textures,false),roughnessMap:woodPhotoTexture('oak-floor-rough',textures,false)})
     material.normalScale.set(.85,.85); materials.push(material); return {material,span:oakSpan}
   })() : make('Eiche natur · Landhausdiele matt geölt', oakPixels ??= oakFinishPixels(), oakSpan)
+  // One shared floor material covers every oak slab in Haus Ost. Reuse its
+  // normal and roughness maps and the full-resolution photo's UV phase; only
+  // replace diffuse albedo. Keep a single reusable graded texture on the GPU.
+  const naturalMap=oak.material.map!
+  let active:OakFloorFinish='natural',graded:THREE.DataTexture|undefined
+  let basePixels:Uint8Array|Uint8ClampedArray|undefined
+  let width=0,height=0
+  function setOakFloor(finish:OakFloorFinish){
+    if(finish===active)return
+    if(finish==='natural'){
+      oak.material.map=naturalMap
+      delete oak.material.userData.giOakFloorAlbedo
+      active=finish;oak.material.needsUpdate=true
+      return
+    }
+    if(!basePixels){
+      if(naturalMap instanceof THREE.DataTexture){
+        const source=naturalMap.image
+        basePixels=source.data as Uint8Array;width=source.width;height=source.height
+      }else if(typeof document!=='undefined'){
+        const source=woodPhoto('oak-floor-color')
+        if(source){
+          const canvas=document.createElement('canvas');width=canvas.width=source.naturalWidth;height=canvas.height=source.naturalHeight
+          const ctx=canvas.getContext('2d',{willReadFrequently:true})
+          if(ctx){ctx.drawImage(source,0,0);basePixels=ctx.getImageData(0,0,width,height).data}
+        }
+      }
+    }
+    if(!basePixels)return
+    const {pixels,albedo}=gradeOakFloor(basePixels,finish)
+    if(!graded){
+      graded=new THREE.DataTexture(pixels,width,height,THREE.RGBAFormat)
+      graded.name='Oak floor · graded photographic albedo'
+      graded.colorSpace=naturalMap.colorSpace
+      graded.wrapS=naturalMap.wrapS;graded.wrapT=naturalMap.wrapT
+      graded.generateMipmaps=true;graded.minFilter=naturalMap.minFilter;graded.magFilter=naturalMap.magFilter
+      graded.anisotropy=naturalMap.anisotropy;graded.flipY=naturalMap.flipY
+      textures.push(graded)
+    }else graded.image.data=pixels
+    graded.needsUpdate=true
+    oak.material.userData.giOakFloorAlbedo=albedo
+    if(oak.material.map!==graded){oak.material.map=graded;oak.material.needsUpdate=true}
+    active=finish
+  }
   return {
-    oak,
+    oak,setOakFloor,
     tile: make('Kalksteinoptik · Feinsteinzeug 60 × 60', tilePixels ??= limestonePixels(), stoneSpan),
   }
 }

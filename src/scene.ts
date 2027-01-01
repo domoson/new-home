@@ -1,3 +1,4 @@
+import {oakFloorSkirting} from './oakFloor'
 import { shadeValues, type SunshadeOverrides } from './sunshadeOverrides'
 import { seatNicheStudy, seatNicheBenchId, framelessSeatNicheStudy } from './seatNicheStudy'
 import { subtract } from './suedostStudy'
@@ -59,7 +60,7 @@ import type { ParkingId } from './parkingPaths'
 
 export type ColliderShape = { position: THREE.Vector3; size: THREE.Vector3; rotation: THREE.Quaternion }
 export type DoorModel = { id: string; label: string; kind: 'door' | 'window'; pivot: THREE.Group; closedAngle: number; closedPitch?: number; direction?: number; amount: number; open: boolean; size: THREE.Vector3; center: THREE.Vector3; position: THREE.Vector3; object: THREE.Mesh; sliding: boolean }
-export type SceneModel = { setTerraceShade: (kind: TerraceShade) => boolean; terraceShadeColliders: () => ColliderShape[]; setPlasterProfile: (profile: PlasterProfile, house?: 'east' | 'west') => void; setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; activateVehicleId: (id: ParkingId) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; setPreviewFill: (strength:number)=>void; beginPhotoLamps: (lamps:readonly PhotoLamp[]) => ()=>void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number, overrides?: SunshadeOverrides) => void; setInteriorCeiling: (finish: CeilingFinish, upper?: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
+export type SceneModel = { setOakFloor:(finish:import('./oakFloor').OakFloorFinish)=>void; setTerraceShade: (kind: TerraceShade) => boolean; terraceShadeColliders: () => ColliderShape[]; setPlasterProfile: (profile: PlasterProfile, house?: 'east' | 'west') => void; setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; activateVehicleId: (id: ParkingId) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; setPreviewFill: (strength:number)=>void; beginPhotoLamps: (lamps:readonly PhotoLamp[]) => ()=>void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number, overrides?: SunshadeOverrides) => void; setInteriorCeiling: (finish: CeilingFinish, upper?: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
 
 function oakTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512
@@ -1420,7 +1421,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         material.needsUpdate = true
       }
     }
-  }, setInteriorCeiling(finish,upper) { setCeilingMeshes(finish,upper) }, setRaffstores(extension, tilt, overrides) {
+  }, setOakFloor(finish) {if(surfaces){surfaces.setOakFloor(finish);skirtingFinish.color.set(oakFloorSkirting[finish])}}, setInteriorCeiling(finish,upper) { setCeilingMeshes(finish,upper) }, setRaffstores(extension, tilt, overrides) {
     for (const blind of blinds) {
       const raw = blind.group.userData.raffstore as string
       const id = includeSite ? raw : `west-${raw}`

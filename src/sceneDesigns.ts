@@ -1,3 +1,4 @@
+import {isOakFloorFinish,oakFloorIds,type OakFloorFinish} from './oakFloor'
 import { readSunshadeOverrides } from './sunshadeOverrides'
 import { seatNicheStudy, seatNicheWindowDefaults, framelessSeatNicheStudy } from './seatNicheStudy'
 import { architectStudy, architectV2 } from './architectStair'
@@ -125,6 +126,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
     // A legacy single ceiling selection applied to both storeys. Missing meant plaster.
     interiorCeiling: settings.interiorCeiling === undefined ? 'plaster' : choice(settings.interiorCeiling, ceilingFinishes.map(finish => finish.id)),
     ...(settings.interiorCeilingOG === undefined ? {} : { interiorCeilingOG: choice(settings.interiorCeilingOG, ceilingFinishes.map(finish => finish.id)) }),
+    oakFloor: settings.oakFloor === undefined ? 'natural' : choice(settings.oakFloor,oakFloorIds),
     westHouseView: settings.westHouseView !== undefined ? choice(settings.westHouseView, ['shell', 'detailed', 'hidden'])
       : settings.showWestHouse === undefined ? initialSettings.westHouseView : boolean(settings.showWestHouse) ? 'detailed' : 'hidden',
     people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: boolean(settings.landscaping), transparentGround: boolean(settings.transparentGround),
@@ -219,4 +221,14 @@ export function readTerraceShadePreference(storage: Pick<Storage,'getItem'>, fal
 }
 export function writeTerraceShadePreference(storage: Pick<Storage,'setItem'>, value: TerraceShade) {
   try {storage.setItem(terraceShadePreferenceKey,value)} catch { /* browser storage unavailable */ }
+}
+
+// A local finish preview survives reloads, independent per active floor-plan
+// variant. Loading a named design still restores that design's exact finish.
+export const oakFloorPreferenceKey=sceneDesignStorageKey+'.oak-floor'
+export function readOakFloorPreference(storage:Pick<Storage,'getItem'>,fallback:OakFloorFinish='natural'){
+  try{const value=storage.getItem(oakFloorPreferenceKey);return isOakFloorFinish(value)?value:fallback}catch{return fallback}
+}
+export function writeOakFloorPreference(storage:Pick<Storage,'setItem'>,value:OakFloorFinish){
+  try{storage.setItem(oakFloorPreferenceKey,value)}catch{/* optional storage */}
 }

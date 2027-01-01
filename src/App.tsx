@@ -18,7 +18,7 @@ import { siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { applyFamilyStudy, danishStandard, deedParcelArea, siteArea, siteHalfArea } from './context'
 import type { SceneSettings } from './context'
-import { readStartupDesignStorage, startupScene, readTerraceShadePreference, writeTerraceShadePreference } from './sceneDesigns'
+import { readStartupDesignStorage, startupScene, readTerraceShadePreference, writeTerraceShadePreference,readOakFloorPreference,writeOakFloorPreference } from './sceneDesigns'
 import { applyFacadeStudy, facadeStudyById } from './facadeStudies'
 import type { FacadeStudyAppearance } from './facadeStudies'
 import { downloadBlob, planPng } from './exportImage'
@@ -62,10 +62,11 @@ export default function App() {
     const saved = startupScene(designStartup.library)
     const chosen = Object.hasOwn(familyStudies, study) ? applyFamilyStudy(saved,study) : saved
     const facade = applyFacadeStudy(chosen, requestedFacadeStudy?.id)
-    const value = {...facade, terraceShade:readTerraceShadePreference({getItem:key=>window.localStorage.getItem(key)}, facade.terraceShade??'none')}
+    const value = {...facade, oakFloor:readOakFloorPreference({getItem:key=>window.localStorage.getItem(key)},facade.oakFloor??'natural'), terraceShade:readTerraceShadePreference({getItem:key=>window.localStorage.getItem(key)}, facade.terraceShade??'none')}
     return new URLSearchParams(location.search).get('eingang') === 'ruecksprung' ? { ...value, entryRecess: true } : value
   })
   useEffect(()=>writeTerraceShadePreference({setItem:(key,value)=>window.localStorage.setItem(key,value)},settings.terraceShade??'none'),[settings.terraceShade])
+  useEffect(()=>writeOakFloorPreference({setItem:(key,value)=>window.localStorage.setItem(key,value)},settings.oakFloor??'natural'),[settings.oakFloor])
   const priorFacadeStudy = useRef<{ designId: string; appearance: FacadeStudyAppearance } | null>(null)
   const [mode, setMode] = useState<'plan' | 'orbit' | 'walk'>(() => {
     if(carryView)return carryView.mode

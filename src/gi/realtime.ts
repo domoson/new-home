@@ -30,7 +30,9 @@ const boxGeometry=new T.BoxGeometry(1,1,1)
 const materialAlbedo=(material:T.Material,role:string)=>{
   const m=material as T.MeshStandardMaterial
   const c=m.color?.clone()??new T.Color(.70,.67,.62)
-  if(/slab|stair|joist|ceiling|wood|oak|timber|floor/i.test(role+' '+(m.map?.name??''))&&m.map){
+  const oakFloorAlbedo=m.userData.giOakFloorAlbedo as XYZ|undefined
+  if(oakFloorAlbedo)c.multiply(new T.Color(...oakFloorAlbedo))
+  else if(/slab|stair|joist|ceiling|wood|oak|timber|floor/i.test(role+' '+(m.map?.name??''))&&m.map){
     c.multiply(new T.Color(.60,.46,.32))
   }else if(m.map)c.multiplyScalar(.80)
   return [T.MathUtils.clamp(c.r,.04,.90),T.MathUtils.clamp(c.g,.035,.90),T.MathUtils.clamp(c.b,.025,.90)] as XYZ

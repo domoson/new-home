@@ -342,3 +342,10 @@
   .scene-edit-popover,.scene-edit-hint{top:58px;left:8px}
   .scene-edit-popover button{min-height:44px}
 }
+
+.oak-floor-options { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:2px 0 7px; }
+.oak-floor-option { min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:4px 4px 7px;border:1px solid #dfe5dc;border-radius:8px;background:#fff;color:inherit;text-align:left;cursor:pointer; }
+.oak-floor-option[aria-pressed="true"] { border-color:#385843;box-shadow:inset 0 0 0 1px #385843;background:#edf2eb; }
+.oak-floor-option img { width:100%;height:46px;object-fit:cover;border-radius:4px;display:block; }
+.oak-floor-option strong { padding-inline:3px;font-size:12px;line-height:1.2; }
+.oak-floor-option small { padding-inline:3px;font-size:10px;line-height:1.15;opacity:.76; }
