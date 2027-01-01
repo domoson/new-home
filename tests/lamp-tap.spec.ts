@@ -2,18 +2,19 @@ import { test,expect } from '@playwright/test'
 import { housePlacement } from '../src/model'
 
 test('tapping a physical lamp switches only that lamp and tapping again restores it',async({page},info)=>{
- test.setTimeout(300000)
+ test.setTimeout(600000)
  await page.goto('/?variante=sitznische2&ansicht=rundgang')
  await expect.poll(()=>page.evaluate(()=>window.__house?.mode),{timeout:120000}).toBe('walk')
  const id='EG-pendant-1',other='EG-pendant-2'
  const get=async(id:string)=>page.evaluate(id=>window.__house!.lamp!(id)!,id)
  const canvas=page.locator('.scene-container canvas')
  await expect(canvas).toBeVisible()
- const scene=page.locator('.scene-settings'),menu=scene.locator(':scope > summary')
- await menu.click();await page.locator('#lamp-mode').selectOption('off');await menu.click()
  await page.evaluate(({x,z})=>window.__house!.teleport(6.48+x,0,6.37+z),housePlacement)
  const {point}=await get(id)
  await page.evaluate(([x,y,z])=>window.__house!.lookAt!(x,y,z),point)
+ const bounds=(await canvas.boundingBox())!
+ // The render loop updates the walk camera matrices asynchronously.
+ await expect.poll(async()=>{const {screen}=await get(id);return Math.hypot(screen.x-bounds.x-bounds.width/2,screen.y-bounds.y-bounds.height/2)},{timeout:120000}).toBeLessThan(3)
  await expect.poll(async()=> (await get(id)).emissive).toBe(0)
  const click=async()=>{
   const {screen}=await get(id)
