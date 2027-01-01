@@ -51,7 +51,7 @@ test('glsl declarations agree with the exact clipping uniforms and exterior mate
  expect(shader.fragmentShader).toContain('volumeMask * roomDaylightSources')
  expect(shader.uniforms).toHaveProperty('bounceRoof')
  expect(outside.customProgramCacheKey()).toBe(plain)
- expect(indoor.customProgramCacheKey()).toContain('daylight-v5')
+ expect(indoor.customProgramCacheKey()).toContain('daylight-v6')
  indoor.dispose();outside.dispose()
 })
 

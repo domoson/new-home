@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { area, elevations, house, makeFloor, roofHeight, roofInnerElevation, stair, rect, storeyRise } from './model'
-import type { FloorId, Rect, WindowEdits } from './model'
+import type { Floor, FloorId, Rect, WindowEdits } from './model'
 import { roomDaylight } from './roomDaylight'
 import { interiorLightingEnabled } from './lighting'
 import { timberCeilingLevels } from './interiorCeiling'
@@ -16,13 +16,69 @@ export function insideIndoorBounce(point:THREE.Vector3, volume:{floor:FloorId;mi
   return true
 }
 
+// The habitable floor-area polygons deliberately subtract the footprint of
+// every partition, even a half-height screen. Lighting, unlike floor area,
+// must include the uninterrupted air and ceiling above such a screen, as
+// well as its exposed top. Assign the small gaps to the adjoining room.
+// Coalesce the exact union to keep the mobile shader's uniform budget small.
+function lightingFootprints(floor:Floor):Map<string,Rect[]> {
+  const parts=new Map(floor.rooms.map(room=>[room.id,room.parts.map(p=>({...p}))]))
+  const eps=1e-6
+  const interval=(a:number,b:number,c:number,d:number)=>Math.max(0,Math.min(b,d)-Math.max(a,c))
+  function contact(a:Rect,b:Rect) {
+    const dx=interval(a.x,a.x+a.width,b.x,b.x+b.width),dz=interval(a.z,a.z+a.depth,b.z,b.z+b.depth)
+    const touchX=Math.abs(a.x+a.width-b.x)<eps||Math.abs(b.x+b.width-a.x)<eps
+    const touchZ=Math.abs(a.z+a.depth-b.z)<eps||Math.abs(b.z+b.depth-a.z)<eps
+    return (touchX?dz:0)+(touchZ?dx:0)+dx*dz
+  }
+  for(const w of floor.walls) {
+    if(w.height===undefined||w.height>=floor.height-eps||w.height<=eps)continue
+    const ranked=floor.rooms.map(room=>({id:room.id,score:room.parts.reduce((sum,p)=>sum+contact(w,p),0)})).sort((a,b)=>b.score-a.score)
+    // Wet-room service elements belong to their enclosing bath, not the
+    // stairs or a neighbour touching the external side of the partition.
+    const bathroom=w.id.startsWith('og_bath_')&&parts.has('bath')?'bath':undefined
+    const owner=bathroom??(ranked[0]?.score>eps?ranked[0].id:undefined)
+    if(owner)parts.get(owner)!.push(rect(w.x,w.z,w.width,w.depth))
+  }
+  function union(rects:Rect[]):Rect[] {
+    const snap=(n:number)=>Math.round(n*1e6)/1e6
+    const edges=(axis:'x'|'z',size:'width'|'depth')=>[...new Set(rects.flatMap(r=>[snap(r[axis]),snap(r[axis]+r[size])]))].sort((a,b)=>a-b)
+    const xs=edges('x','width'),zs=edges('z','depth'),out:Rect[]=[]
+    for(let j=1;j<zs.length;j++){
+      const z=zs[j-1],Z=zs[j],row:Rect[]=[]
+      for(let i=1;i<xs.length;i++){
+        const x=xs[i-1],X=xs[i],cx=(x+X)/2,cz=(z+Z)/2
+        if(!rects.some(r=>cx>r.x-eps&&cx<r.x+r.width+eps&&cz>r.z-eps&&cz<r.z+r.depth+eps))continue
+        const last=row.at(-1)
+        if(last&&Math.abs(last.x+last.width-x)<eps)last.width=X-last.x
+        else row.push(rect(x,z,X-x,Z-z))
+      }
+      for(const r of row){
+        const previous=out.find(p=>Math.abs(p.x-r.x)<eps&&Math.abs(p.width-r.width)<eps&&Math.abs(p.z+p.depth-r.z)<eps)
+        if(previous)previous.depth=r.z+r.depth-previous.z
+        else out.push(r)
+      }
+    }
+    return out
+  }
+  // Either sweep direction can give a more compact exact cover. Retain the
+  // input cover itself if it is already smaller (the shader combines via max,
+  // so even overlapping rectangles do not add light twice).
+  const transpose=(r:Rect)=>rect(r.z,r.x,r.depth,r.width)
+  return new Map([...parts].map(([id,rects])=>{
+    const candidates=[rects,union(rects),union(rects.map(transpose)).map(transpose)]
+    return [id,candidates.sort((a,b)=>a.length-b.length)[0]]
+  }))
+}
+
 export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan, exteriorMaterials:ReadonlySet<THREE.Material>=new Set(), insetMaterials:ReadonlySet<THREE.Material>=new Set()) {
   const recess = entryRecess && floors.includes('EG') ? makeFloor('EG',houseSide,windows,true,bathPlan,galleryPlan).entryRecess : undefined
   const volumes = floors.flatMap(floorId => {
     const floor = makeFloor(floorId, houseSide, windows, entryRecess, bathPlan, galleryPlan)
+    const lightingParts=lightingFootprints(floor)
     const daylight = roomDaylight(floorId, houseSide, windows, bathPlan, entryRecess, galleryPlan)
-    return [...floor.rooms.map(room => ({ id: `${floorId}-${room.id}`, parts: room.parts, strength: room.id === 'living' ? .65 : THREE.MathUtils.clamp(800 / area(room.parts) / 55, .4, .85) })), { id: `${floorId}-stairs`, parts: [rect(stair.x,stair.z,stair.width,stair.depth)], strength: .55 }].flatMap(room => room.parts.map(part => ({
-      id: room.id, floor: floorId, strength: room.strength, roomArea:area(room.parts),
+    return [...floor.rooms.map(room => ({ id: `${floorId}-${room.id}`, parts: lightingParts.get(room.id)!, actualArea:area(room.parts), strength: room.id === 'living' ? .65 : THREE.MathUtils.clamp(800 / area(room.parts) / 55, .4, .85) })), { id: `${floorId}-stairs`, parts: [rect(stair.x,stair.z,stair.width,stair.depth)],actualArea:stair.width*stair.depth, strength: .55 }].flatMap(room => room.parts.map(part => ({
+      id: room.id, floor: floorId, strength: room.strength, roomArea:room.actualArea,
       daylight: daylight.find(source => source.id === room.id)!,
       min: new THREE.Vector3(part.x - .025, elevations[floorId] - .025, part.z - .025),
       max: new THREE.Vector3(part.x + part.width + .025, Math.max(elevations[floorId] + (floorId === 'DG' ? roofHeight(5) : room.id.endsWith('-stairs') ? storeyRise(floorId) : floor.height), timberCeilingLevels(floorId)?.bay ?? 0) + .025, part.z + part.depth + .025),
@@ -100,7 +156,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.94, 0.97, 1.0) * daylightBounce * roomDaylightLevel * (0.8 + 0.2 * max(0.0, -bounceNormal.y));
       `)
     }
-    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v5${inset?'-inset':''}`
+    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v6${inset?'-inset':''}`
     material.needsUpdate = true
   }
   return { volumes, uniforms, contains: (volume:typeof volumes[number],point:THREE.Vector3)=>insideIndoorBounce(point,volume,recess), setDaylight(strength: number) { uniforms.roomDaylightLevel.value = strength },
