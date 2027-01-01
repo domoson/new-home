@@ -1,3 +1,4 @@
+import {materialReflectance} from './textureAlbedo'
 import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged } from '../lightCalibration'
 import * as T from 'three'
 import { sunPosition } from '../context'
@@ -20,7 +21,7 @@ import type { Grid, XYZ, Triangles, ApertureSample, LampSample, Shade, LightStat
 type Options={
   renderer:T.WebGLRenderer; scene:T.Scene; camera:T.PerspectiveCamera; model:SceneModel
   people?:{group:T.Group}; sun:T.DirectionalLight; sky:T.DirectionalLight; ambient:T.HemisphereLight
-  outdoorLighting?:unknown; settings:SceneSettings; floors:Floor[]; mobile:boolean; furnished:boolean
+  outdoorLighting?:unknown; settings:SceneSettings; floors:Floor[]; mobile:boolean; furnished:boolean; measuredTextureAlbedo?:boolean
 }
 
 type Domain={ side:'east'|'west'; group:T.Object3D; matrix:T.Matrix4; inverse:T.Matrix4; plans:Floor[]; regions:Map<string,number>; offsetZ:number }
@@ -32,20 +33,10 @@ type PackedGeometry={positions:number[];albedo:number[]}
 const v=(p:XYZ)=>new T.Vector3(...p)
 const asXYZ=(p:T.Vector3):XYZ=>[p.x,p.y,p.z]
 const boxGeometry=new T.BoxGeometry(1,1,1)
-const materialAlbedo=(material:T.Material,role:string)=>{
-  const m=material as T.MeshStandardMaterial
-  const c=m.color?.clone()??new T.Color(.70,.67,.62)
-  const oakFloorAlbedo=m.userData.giOakFloorAlbedo as XYZ|undefined
-  if(oakFloorAlbedo)c.multiply(new T.Color(...oakFloorAlbedo))
-  else if(/slab|stair|joist|ceiling|wood|oak|timber|floor/i.test(role+' '+(m.map?.name??''))&&m.map){
-    c.multiply(new T.Color(.60,.46,.32))
-  }else if(m.map)c.multiplyScalar(.80)
-  return [T.MathUtils.clamp(c.r,.04,.90),T.MathUtils.clamp(c.g,.035,.90),T.MathUtils.clamp(c.b,.025,.90)] as XYZ
-}
 const blocksLight=(m:T.Material)=>m.visible!==false&&m.colorWrite!==false&&!m.transparent&&m.opacity>.92
 const hasAncestor=(o:T.Object3D,p:(child:T.Object3D)=>boolean)=>{let n:T.Object3D|null=o;while(n){if(p(n))return true;n=n.parent}return false}
 
-function appendGeometry(out:PackedGeometry,geometry:T.BufferGeometry,matrix:T.Matrix4,material:T.Material|T.Material[],role:string) {
+function appendGeometry(out:PackedGeometry,geometry:T.BufferGeometry,matrix:T.Matrix4,material:T.Material|T.Material[],role:string,measured=true) {
   const pos=geometry.getAttribute('position'),index=geometry.index
   if(!pos||pos.itemSize<3)return
   const groups=Array.isArray(material)?geometry.groups:[{start:0,count:index?.count??pos.count,materialIndex:0}]
@@ -53,7 +44,7 @@ function appendGeometry(out:PackedGeometry,geometry:T.BufferGeometry,matrix:T.Ma
   for(const g of groups){
     const m=Array.isArray(material)?material[g.materialIndex??0]:material
     if(!m||!blocksLight(m))continue
-    const rgb=materialAlbedo(m,role),end=Math.min(g.start+g.count,index?.count??pos.count)
+    const rgb=materialReflectance(m,role,measured),end=Math.min(g.start+g.count,index?.count??pos.count)
     for(let i=g.start;i+2<end;i+=3){
       for(let j=i;j<i+3;j++){p.fromBufferAttribute(pos,index?index.getX(j):j).applyMatrix4(matrix);out.positions.push(p.x,p.y,p.z)}
       out.albedo.push(...rgb)
@@ -285,7 +276,7 @@ export function buildGiLayout(model:SceneModel,settings:SceneSettings,floors:Flo
 
 /** Export only relevant opaque geometry. Original meshes are untouched:
  * no UV/matrix mutation, no removal from scene, and no baked people. */
-export function collectOccluders(model:SceneModel,layout:Layout):Triangles{
+export function collectOccluders(model:SceneModel,layout:Layout,measured=true):Triangles{
   const out:PackedGeometry={positions:[],albedo:[]},moving=new Set(model.doors.map(d=>d.pivot))
   const bounds=new T.Box3().setFromPoints(layout.apertures.map(s=>v(s.outside))).expandByScalar(22)
   model.group.updateMatrixWorld(true)
@@ -324,7 +315,7 @@ export function collectOccluders(model:SceneModel,layout:Layout):Triangles{
     // approximate a sloped roof by its AABB (would block daylight at DFF).
     const triangles=(o.geometry.index?.count??o.geometry.attributes.position?.count??0)/3
     if(triangles>25000)return
-    appendGeometry(out,o.geometry,o.matrixWorld,o.material,name)
+    appendGeometry(out,o.geometry,o.matrixWorld,o.material,name,measured)
   })
   for(const d of layout.domains)for(const floor of d.plans){
     if(cut){
@@ -355,12 +346,12 @@ function vehiclePoseKey(model:SceneModel){
     return [...p.toArray().map(x=>Math.round(x*4)),...q.toArray().map(x=>Math.round(x*12))]
   }).join()
 }
-export function movingGeometry(model:SceneModel):Triangles{
+export function movingGeometry(model:SceneModel,measured=true):Triangles{
   const out:PackedGeometry={positions:[],albedo:[]}
   for(const door of model.doors){
     door.pivot.updateWorldMatrix(true,true)
     door.pivot.traverseVisible(o=>{
-      if(o instanceof T.Mesh&&!o.userData.glazing&&o.name!=='opening-target'&&!(o instanceof T.InstancedMesh))appendGeometry(out,o.geometry,o.matrixWorld,o.material,o.name)
+      if(o instanceof T.Mesh&&!o.userData.glazing&&o.name!=='opening-target'&&!(o instanceof T.InstancedMesh))appendGeometry(out,o.geometry,o.matrixWorld,o.material,o.name,measured)
     })
   }
   for(const name of vehicles){
@@ -826,6 +817,7 @@ export function stableLocalLampSelection(lamps:LampSample[],limit:number){
 export function createRealtimeGi(options:Options){
   const {renderer,model,sun,sky,ambient,people}=options
   let disposed=false,layout=buildGiLayout(model,options.settings,options.floors,options.mobile,options.furnished)
+  let measuredAlbedo=options.measuredTextureAlbedo??true
   let settings=options.settings,revision=0,stateRevision=0,worker:Worker|undefined,initialized=false,busy=false,dirty=true,requested=true
   let ready=false,pending=false,failed='',rays=0,probes=0,exteriorProbes=0,spillWindows=0,spillEnergy=0,lastSolveMs=0,lastKey='',geometryKey='',lastSent=-Infinity
   let lastRender=0,restoreLamps:(()=>void)|undefined,rebuildAt=0,lastScan=0,lastVehicleKey=vehiclePoseKey(model),lastVehicleCheck=0
@@ -1090,7 +1082,7 @@ export function createRealtimeGi(options:Options){
         if(data.stateRevision!==stateRevision){requested=true;dirty=true;return}
         acceptResult(data as ProbeResult,submitted.lamps,data.stateRevision)
       }
-      const geometry=collectOccluders(model,layout)
+      const geometry=collectOccluders(model,layout,measuredAlbedo)
       const grid={...layout.grid,labels:layout.grid.labels.slice()}
       surfaceDescriptor=undefined
       if(allowSurface&&surfaceMaterials.size)try{surfaceDescriptor=buildSurfacePatch(model,layout,options.mobile,options.furnished)}catch(error){console.warn('Optional surface patch:',error)}
@@ -1193,6 +1185,9 @@ export function createRealtimeGi(options:Options){
   geometryKey=geometrySignature(settings)
   startWorker();refreshState(true)
   return {
+    // Developer comparison only: identical geometry, materials and camera;
+    // compare first-sun-bounce transport using measured or legacy albedo.
+    debugMeasuredTextureAlbedo(enabled:boolean){if(measuredAlbedo!==enabled){measuredAlbedo=enabled;queueGeometry()}},
     update(s:SceneSettings,_activeFloor:FloorId){
       if(disposed)return
       if(exposureOnlyChanged(settings,s)){
@@ -1233,7 +1228,7 @@ export function createRealtimeGi(options:Options){
       if(rebuildAt&&performance.now()>=rebuildAt)rebuildGeometry()
       if(requested&&initialized&&!busy&&worker&&lightState&&now-lastSent>=85){
         requested=false;busy=true;lastSent=now
-        const dynamic=movingGeometry(model)
+        const dynamic=movingGeometry(model,measuredAlbedo)
         const state:LightState={...lightState,dynamic}
         inFlight={revision,stateRevision,lamps:lightState.lamps.slice()}
         try{worker.postMessage({type:'solve',revision,stateRevision,state},[dynamic.positions.buffer,dynamic.albedo.buffer])}catch(error){fail(error)}

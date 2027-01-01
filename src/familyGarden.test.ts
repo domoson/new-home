@@ -8,10 +8,13 @@ import {rectCorners} from './parking'
 test('family garden occupies current surveyed parcel without obstructing the entrance, parking, terrace, utility or main lawn',()=>{
  const plan=designFamilyGarden(),lawn=rectCorners(plan.lawn!)
  console.info(JSON.stringify({lawn:plan.lawn,lawnArea:plan.lawnArea,beds:plan.beds.map(b=>b.id),plants:plan.plants.map(p=>p.kind),elements:plan.elements}))
- expect(plan.lawnArea).toBeGreaterThan(40)
+ expect(plan.lawnArea).toBeCloseTo(45.9612657821666,5)
  expect(plan.beds.map(b=>b.kind)).toEqual(expect.arrayContaining(['south','north','herbs','berries','terrace']))
  expect(plan.elements.map(e=>e.kind)).toEqual(expect.arrayContaining(['sandbox','tree','bench','log']))
- expect(plan.plants.length).toBeGreaterThan(25)
+ expect(plan.plants.length).toBeGreaterThan(220)
+ expect(plan.beds.filter(b=>b.kind==='border').length).toBeGreaterThanOrEqual(3)
+ expect(plan.plants.filter(p=>p.kind==='groundcover').length).toBeGreaterThan(100)
+ expect(plan.plants.filter(p=>p.kind==='shrub'&&p.height>.85&&p.bed!=='south-perennials').length).toBeGreaterThanOrEqual(10)
  const obstacles=[...gardenObstacles,rectCorners(siteHouseEnvelope())]
  for(const poly of [lawn,...plan.beds.map(b=>b.points),...plan.elements.map(e=>rectCorners(e.rect)),...plan.plants.map(p=>rectCorners(plantFootprint(p)))]){
    expect(gardenFootprintInside(poly,siteParcels.east,.12)).toBe(true)
@@ -52,9 +55,13 @@ test('three garden modes preserve visible hardscape and previous planting; famil
      expect(object.geometry.attributes.position.count).toBeGreaterThan(0)
    }})
    console.info(JSON.stringify({familyGardenCalls:calls,familyGardenTriangles:triangles}))
-   expect(calls).toBeLessThan(42);expect(triangles).toBeLessThan(65_000)
+   expect(calls).toBeLessThan(60);expect(triangles).toBeLessThan(155_000)
    for(const name of ['family-garden-north-tree','family-garden-north-bench','family-garden-children-sandbox','family-garden-currants'])expect(designed.getObjectByName(name)).toBeDefined()
    expect(designed.getObjectByName('context-tree')).toBeUndefined()
+   const turf=designed.getObjectByName('family-garden-turf') as import('three').Mesh<import('three').BufferGeometry,import('three').MeshStandardMaterial>
+   expect(turf.material.bumpMap).not.toBeNull();expect(turf.material.vertexColors).toBe(true)
+   expect(turf.geometry.attributes.color.count).toBe(turf.geometry.attributes.position.count)
+   expect((turf.material.map?.image as {width:number})?.width).toBe(512)
    applyGardenStyle(garden,'simple')
    expect(designed.visible).toBe(false);expect(simple.every(c=>c.visible)).toBe(true)
    expect(hardscape.map(c=>({id:c.uuid,visible:c.visible,position:c.position.toArray(),quaternion:c.quaternion.toArray()}))).toEqual(original)
