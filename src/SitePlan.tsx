@@ -1,3 +1,5 @@
+import TerraceShadePlan from './TerraceShadePlan'
+import type { TerraceShade } from './terraceShade'
 import {doubleCarport,doubleBikes} from './doubleStudy'
 import { useEffect, useId, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
@@ -15,7 +17,7 @@ import type { SiteItem } from './sitePlanModel'
 import { neighborhoodParcels, neighborhoodRoads } from './neighborhoodLayout'
 import { siteEntrySteps, siteLightWells, splashStripParts } from './splashStrip'
 import { entryRecessStudy, entryStorageBench } from './entryRecess'
-import { house } from './model'
+import { house, housePlacement } from './model'
 
 type Point = [number, number]
 
@@ -45,7 +47,7 @@ function Dimension({ start, end, offset = 0, label, labelSize = .34 }: { start: 
   </g>
 }
 
-export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom, entryRecess = false }: { dimensions: boolean; zoom: number; selected: string; onSelect: (item: SiteItem) => void; onZoom: (zoom: number) => void; entryRecess?: boolean }) {
+export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom, entryRecess = false, terraceShade = 'none' }: { dimensions: boolean; zoom: number; selected: string; onSelect: (item: SiteItem) => void; onZoom: (zoom: number) => void; entryRecess?: boolean; terraceShade?: TerraceShade }) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [setbackLabelSize, setSetbackLabelSize] = useState(.34)
   const [pan, setPan] = useState({ x: 0, z: 0 })
@@ -124,6 +126,7 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom,
         {dimensions && item.id==='path-double-east' && <Dimension start={item.points[0]} end={item.points[1]} />}
         {dimensions && item.id.startsWith('path') && item.id!=='path-double-east' && <Dimension start={[(item.points[0][0] + item.points[3][0]) / 2, (item.points[0][1] + item.points[3][1]) / 2]} end={[(item.points[1][0] + item.points[2][0]) / 2, (item.points[1][1] + item.points[2][1]) / 2]} label="0,90 m" />}
       </g>)}
+      <g transform={`translate(${housePlacement.x} ${housePlacement.z})`}><TerraceShadePlan shade={terraceShade}/></g>
       {entryRecess && (() => {
         const niche = siteHouseRect({ x: house.width - entryRecessStudy.depth, z: entryRecessStudy.north, width: entryRecessStudy.depth, depth: entryRecessStudy.south - entryRecessStudy.north })
         const bench = siteHouseRect(entryStorageBench)

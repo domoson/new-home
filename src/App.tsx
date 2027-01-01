@@ -17,7 +17,8 @@ import ProviderDetails from './ProviderDetails'
 import { siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
 import { applyFamilyStudy, danishStandard, deedParcelArea, siteArea, siteHalfArea } from './context'
-import { readStartupDesignStorage, startupScene } from './sceneDesigns'
+import type { SceneSettings } from './context'
+import { readStartupDesignStorage, startupScene, readTerraceShadePreference, writeTerraceShadePreference } from './sceneDesigns'
 import { applyFacadeStudy, facadeStudyById } from './facadeStudies'
 import type { FacadeStudyAppearance } from './facadeStudies'
 import { downloadBlob, planPng } from './exportImage'
@@ -49,13 +50,15 @@ export default function App() {
   const [designId, setDesignId] = useState(danishStandard && Object.hasOwn(familyStudies,requestedStudy) ? '' : designStartup.library.lastSavedId ?? '')
   const [bathError,setBathError] = useState('')
   const requestedFacadeStudy = facadeStudyById(new URLSearchParams(location.search).get('fassade'))
-  const [settings, setSettings] = useState(() => {
+  const [settings, setSettings] = useState<SceneSettings>(() => {
     const study = requestedStudy
     const saved = startupScene(designStartup.library)
     const chosen = Object.hasOwn(familyStudies, study) ? applyFamilyStudy(saved,study) : saved
-    const value = applyFacadeStudy(chosen, requestedFacadeStudy?.id)
+    const facade = applyFacadeStudy(chosen, requestedFacadeStudy?.id)
+    const value = {...facade, terraceShade:readTerraceShadePreference({getItem:key=>window.localStorage.getItem(key)}, facade.terraceShade??'none')}
     return new URLSearchParams(location.search).get('eingang') === 'ruecksprung' ? { ...value, entryRecess: true } : value
   })
+  useEffect(()=>writeTerraceShadePreference({setItem:(key,value)=>window.localStorage.setItem(key,value)},settings.terraceShade??'none'),[settings.terraceShade])
   const priorFacadeStudy = useRef<{ designId: string; appearance: FacadeStudyAppearance } | null>(null)
   const [mode, setMode] = useState<'plan' | 'orbit' | 'walk'>(() => {
     const view = (architectStudy || seatNicheStudy) && new URLSearchParams(location.search).get('ansicht')
@@ -303,7 +306,7 @@ export default function App() {
       <main className="drawing-area">
         <div className="toolbar"><nav className="floor-tabs" aria-label="Geschoss">{floorIds.map(id => <button key={id} aria-pressed={!exterior && floorId === id} onClick={() => changeFloor(id)}>{id}</button>)}<button aria-label="Außenanlagen" title="Außenanlagen" aria-pressed={exterior} onClick={() => { setExterior(true); setMode('plan'); setSection(false); setZoom(1) }}><Trees size={18} /></button></nav><div className="mode-tabs" aria-label="Ansicht"><button aria-pressed={mode === 'plan'} onClick={() => setMode('plan')}><Layers2 size={16} />2D</button><button aria-pressed={mode === 'orbit'} onClick={() => { setMode('orbit'); if (exterior) { setRoof(true); setSettings(value => ({ ...value, transparentGround: false })) } }}><Box size={16} />3D</button><button aria-label="Rundgang" aria-pressed={mode === 'walk'} onClick={() => setMode('walk')}><Footprints size={16} /><span>Rundgang</span></button></div></div>
         <div className="canvas-area" ref={canvasArea}><div className="drawing-title"><span className="eyebrow">{mode === 'plan' ? exterior ? 'AUSSENANLAGEN' : section ? 'GEBÄUDESCHNITT' : 'GRUNDRISS' : mode === 'orbit' ? architectStudy ? '3D-MODELL' : '3D-MODELL · E3.1' : 'AUGENHÖHE · 1,65 M'}</span><span>{exterior ? 'Grundstück Ost + West' : mode === 'plan' && section ? 'Alle Geschosse' : roof && mode === 'orbit' ? architectStudy || seatNicheStudy ? designName : 'EG Holzhaus · Entwurf E3.1' : floor.name} <i>/</i> {roof && mode === 'orbit' ? 'Außenansicht' : designName}</span></div>
-          {mode === 'plan' ? exterior ? <SitePlan key={reset} entryRecess={hasEntryRecess} dimensions={dimensions} zoom={zoom} onZoom={setZoom} selected={siteItem.id} onSelect={item => { setSiteItem(item); setRoomsOpen(true) }} /> : section ? <SectionView key={reset} floorId={floorId} furnished={furnished} zoom={zoom} onZoom={setZoom} windows={settings.windows} bathPlan={settings.bathPlan} galleryPlan={settings.galleryPlan} entryRecess={settings.entryRecess} drempel={settings.dgDrempel} ceilingFinish={settings.interiorCeiling} ceilingFinishOG={settings.interiorCeilingOG} onCeilingFinish={(level,finish) => setSettings(previous => level==='EG' ? { ...previous, interiorCeiling:finish, interiorCeilingOG:previous.interiorCeilingOG ?? previous.interiorCeiling } : {...previous,interiorCeilingOG:finish})} /> : <FloorPlan key={`${floorId}-${reset}`} floor={floorId === 'DG' ? { ...floor, walls: floor.walls.filter(wall => showDrempelWall(wall.id, settings.dgDrempel)) } : floor} selected={activeRoom.id} onSelect={inspect} dimensions={dimensions} furnished={furnished} zoom={zoom} onZoom={setZoom} showCanopy={Boolean(settings.entryCanopy) && !floor.entryRecess} /> : <Suspense fallback={<div className="loading">Raummodell wird aufgebaut…</div>}><HouseScene key={`${floorId}-${mode}-${furnished}-${roof}-${cutWalls}-${activeRoom.id}-${reset}`} floorId={floorId} mode={mode} furnished={furnished} roof={roof} cutWalls={cutWalls} selected={activeRoom.id} reset={reset} settings={settings} onSettings={setSettings} priorFacadeStudy={priorFacadeStudy} captureImage={captureImage} designs={{ library: designLibrary, onLibrary: setDesignLibrary, selectedId: designId, onSelect: id => {
+          {mode === 'plan' ? exterior ? <SitePlan key={reset} entryRecess={hasEntryRecess} terraceShade={settings.terraceShade} dimensions={dimensions} zoom={zoom} onZoom={setZoom} selected={siteItem.id} onSelect={item => { setSiteItem(item); setRoomsOpen(true) }} /> : section ? <SectionView key={reset} floorId={floorId} furnished={furnished} zoom={zoom} onZoom={setZoom} windows={settings.windows} bathPlan={settings.bathPlan} galleryPlan={settings.galleryPlan} entryRecess={settings.entryRecess} drempel={settings.dgDrempel} ceilingFinish={settings.interiorCeiling} ceilingFinishOG={settings.interiorCeilingOG} onCeilingFinish={(level,finish) => setSettings(previous => level==='EG' ? { ...previous, interiorCeiling:finish, interiorCeilingOG:previous.interiorCeilingOG ?? previous.interiorCeiling } : {...previous,interiorCeilingOG:finish})} /> : <FloorPlan key={`${floorId}-${reset}`} floor={floorId === 'DG' ? { ...floor, walls: floor.walls.filter(wall => showDrempelWall(wall.id, settings.dgDrempel)) } : floor} selected={activeRoom.id} onSelect={inspect} dimensions={dimensions} furnished={furnished} zoom={zoom} onZoom={setZoom} showCanopy={Boolean(settings.entryCanopy) && !floor.entryRecess} terraceShade={settings.terraceShade} /> : <Suspense fallback={<div className="loading">Raummodell wird aufgebaut…</div>}><HouseScene key={`${floorId}-${mode}-${furnished}-${roof}-${cutWalls}-${activeRoom.id}-${reset}`} floorId={floorId} mode={mode} furnished={furnished} roof={roof} cutWalls={cutWalls} selected={activeRoom.id} reset={reset} settings={settings} onSettings={setSettings} priorFacadeStudy={priorFacadeStudy} captureImage={captureImage} designs={{ library: designLibrary, onLibrary: setDesignLibrary, selectedId: designId, onSelect: id => {
             setDesignId(id)
             setBathError('')
             const url = new URL(location.href)

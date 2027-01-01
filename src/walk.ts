@@ -1,6 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
-import type { SceneModel } from './scene'
+import type { SceneModel, ColliderShape } from './scene'
 import { siteBoundary } from './context'
 import { construction } from './model'
 import type { DrempelVisibility } from './model'
@@ -10,7 +10,14 @@ export const initializePhysics = () => ready ??= RAPIER.init()
 export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera, spawn: THREE.Vector3) {
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
   world.timestep = 1 / 60
-  for (const collider of model.colliders) world.createCollider(RAPIER.ColliderDesc.cuboid(collider.size.x / 2, collider.size.y / 2, collider.size.z / 2).setTranslation(collider.position.x, collider.position.y, collider.position.z).setRotation(collider.rotation))
+  const createStaticCollider=(collider:ColliderShape)=>world.createCollider(RAPIER.ColliderDesc.cuboid(collider.size.x / 2, collider.size.y / 2, collider.size.z / 2).setTranslation(collider.position.x, collider.position.y, collider.position.z).setRotation(collider.rotation))
+  for (const collider of model.colliders) createStaticCollider(collider)
+  let shadeColliders=model.terraceShadeColliders().map(createStaticCollider)
+  const setTerraceShade=()=>{
+    for(const collider of shadeColliders)world.removeCollider(collider,false)
+    shadeColliders=model.terraceShadeColliders().map(createStaticCollider)
+    world.step()
+  }
   const drempelColliders = model.triangles.flatMap(triangle => {
     const collider = world.createCollider(RAPIER.ColliderDesc.trimesh(triangle.vertices, triangle.indices))
     return triangle.drempel ? [{ side: triangle.drempel, collider }] : []
@@ -84,5 +91,5 @@ export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera,
     const { door } = nearest
     return setOpening(door.id, door.amount > 0 ? 0 : 1)
   }
-  return { keys, moveVector, tick, teleport, setDrempel, toggleDoor, setOpening, position: () => body.translation(), dispose() { stopped = true; keys.clear(); moveVector.x = 0; moveVector.y = 0; world.free() } }
+  return { keys, moveVector, tick, teleport, setDrempel, setTerraceShade, toggleDoor, setOpening, position: () => body.translation(), dispose() { stopped = true; keys.clear(); moveVector.x = 0; moveVector.y = 0; world.free() } }
 }

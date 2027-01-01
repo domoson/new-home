@@ -8,6 +8,8 @@ import type { WindowEdit, WindowEdits } from './model'
 import { southTerraceOpenings } from './egHolzhausE3'
 import { windowDraft } from './windowEdits'
 import { ceilingFinishes } from './interiorCeiling'
+import { isTerraceShade, terraceShadeIds } from './terraceShade'
+import type { TerraceShade } from './terraceShade'
 
 export const sceneDesignStorageKey = framelessSeatNicheStudy ? 'grundriss.eg-holzhaus-e3-sitznische2.scene-designs.v1' : seatNicheStudy ? 'grundriss.eg-holzhaus-e3-sitznische.scene-designs.v1' : architectV2 ? 'grundriss.architekt2.scene-designs.v1' : architectStudy ? 'grundriss.architekt.scene-designs.v1' : 'grundriss.eg-holzhaus-e3.scene-designs.v2'
 export type SceneDesign = { id: string; name: string; savedAt: string; settings: SceneSettings }
@@ -125,6 +127,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
     people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: boolean(settings.landscaping), transparentGround: boolean(settings.transparentGround),
     hour: number(settings.hour, 0, 23.75), season: choice(settings.season, ['summer', 'spring', 'winter']), lightingMode: choice(settings.lightingMode, ['room', 'global']),
     raffstoreExtension: number(settings.raffstoreExtension, 0, 1), raffstoreTilt: number(settings.raffstoreTilt, 0, 75),
+    terraceShade: settings.terraceShade === undefined ? 'none' : choice(settings.terraceShade, terraceShadeIds),
     lights: Object.fromEntries(Object.entries(lights).sort(([left], [right]) => left.localeCompare(right)).map(([key, enabled]) => [text(key), boolean(enabled)])),
   }
 }
@@ -198,4 +201,14 @@ export function mergeDesigns(library: SceneDesignLibrary, imported: SceneDesignL
     return { ...design, id }
   })
   return { ...library, designs: [...library.designs, ...additions], lastSavedId: library.lastSavedId ?? (imported.lastSavedId ? remapped.get(imported.lastSavedId) ?? null : null) }
+}
+// A shade is a reversible viewing option, like other display preferences.
+// Persist per house variant without changing saved design library identities.
+// Named designs still carry their own shade and overwrite this on selection.
+export const terraceShadePreferenceKey = sceneDesignStorageKey + '.terrace-shade'
+export function readTerraceShadePreference(storage: Pick<Storage,'getItem'>, fallback: TerraceShade = 'none') {
+  try {const value=storage.getItem(terraceShadePreferenceKey);return isTerraceShade(value) ? value : fallback } catch {return fallback}
+}
+export function writeTerraceShadePreference(storage: Pick<Storage,'setItem'>, value: TerraceShade) {
+  try {storage.setItem(terraceShadePreferenceKey,value)} catch { /* browser storage unavailable */ }
 }

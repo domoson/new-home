@@ -20,6 +20,8 @@ import { elevations, floorIds, houseEnvelope, housePlacement, makeFloor } from '
 import type { FloorId, WindowEdit } from './model'
 import type { PhotoBackend, PhotoOptions, PhotoStudio } from './photo'
 import { buildScene } from './scene'
+import { supportsTerraceShade, terraceShadeOptions } from './terraceShade'
+import type { TerraceShade } from './terraceShade'
 import { parkingVehicleNames } from './parkingPaths'
 import type { ParkingId } from './parkingPaths'
 import { isMobileMirrorDevice, readMirrorPreference, saveMirrorPreference } from './planarMirror'
@@ -477,6 +479,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         model.setPlasterProfile(value.west.plasterProfile ?? 'smooth', 'west')
         for (const side of ['east', 'west'] as const) model.setFinish('interiorDoor', value.interiorDoor, side)
         model.setSolarVisible(value.showSolar)
+        if(model.setTerraceShade(value.terraceShade??'none'))walker?.setTerraceShade()
         model.setDrempel(value.dgDrempel)
         walker?.setDrempel(value.dgDrempel)
         model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG)
@@ -1098,7 +1101,12 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </SceneSettingsGroup>
   )
   const groundsSettings = (
-      <SceneSettingsGroup id="grounds" title="Garten & Umgebung" description="Nachbarn, PV, Parken" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      <SceneSettingsGroup id="grounds" title="Garten & Umgebung" description="Terrasse, Nachbarn, PV, Parken" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      {supportsTerraceShade && <fieldset className="finish-settings"><legend>Terrassenbeschattung · Haus Ost</legend>
+        <label htmlFor="terrace-shade">Beschattung</label><select id="terrace-shade" value={settings.terraceShade??'none'} onChange={event=>update({terraceShade:event.target.value as TerraceShade})}>{terraceShadeOptions.map(option=><option key={option.id} value={option.id}>{option.name}</option>)}</select>
+        <output>{terraceShadeOptions.find(option=>option.id===(settings.terraceShade??'none'))?.description}</output>
+        <output>Optionale, maßstäbliche Studie. Im Rundgang und in der Außenansicht sichtbar. Keine zusätzliche Fläche in der Modell-GRZ berechnet; Befestigung, Statik und mögliche GRZ-Anrechnung vor Ausführung prüfen.</output>
+      </fieldset>}
       <label htmlFor="west-house-view">Nachbar-DHH West</label><select id="west-house-view" value={settings.westHouseView} onChange={event => update({ westHouseView: event.target.value as WestHouseView })}><option value="shell">Weiße Hülle</option><option value="detailed">E3 gespiegelt (Vergleich)</option><option value="hidden">Ausgeblendet</option></select>
       <label className="check-setting"><input type="checkbox" checked={settings.surroundings} onChange={event => update({ surroundings: event.target.checked })} />Nachbarschaft</label><label className="check-setting"><input type="checkbox" checked={settings.landscaping} onChange={event => update({ landscaping: event.target.checked })} />Garten, Hecke und Zaun</label>
       <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>{`${solarKwFor(settings.bathPlan).toLocaleString('de-DE')} kWp · ${solarCount('south',settings.bathPlan)} Module Süd, ${solarCount('north',settings.bathPlan)} Nord · ${architectStudy ? 'Aussparungen für vier Dachfenster' : settings.bathPlan ? 'Hochkantmodule mit Aussparungen für die Dachfenster' : 'Entwurf nach EG-Musterangebot'}.`}</output></fieldset>

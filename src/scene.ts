@@ -23,6 +23,8 @@ import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture
 import { sanitaryFurniture } from './sanitaryFurniture'
 import { createInteriorFinishes, fittedCabinet, studioChair, studioDesk, tailoredBed } from './interiorFurniture'
 import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture, westTerraceParts } from './terrace'
+import { createTerraceShade } from './terraceShadeMesh'
+import type { TerraceShade } from './terraceShade'
 import { createUtilityMesh } from './utilityMeshes'
 import { heatingServiceDetails, utilityAccessory } from './utilityAccessories'
 import { techStairEnclosure } from './techStairEnclosure'
@@ -55,7 +57,7 @@ import type { ParkingId } from './parkingPaths'
 
 export type ColliderShape = { position: THREE.Vector3; size: THREE.Vector3; rotation: THREE.Quaternion }
 export type DoorModel = { id: string; label: string; kind: 'door' | 'window'; pivot: THREE.Group; closedAngle: number; closedPitch?: number; direction?: number; amount: number; open: boolean; size: THREE.Vector3; center: THREE.Vector3; position: THREE.Vector3; object: THREE.Mesh; sliding: boolean }
-export type SceneModel = { setPlasterProfile: (profile: PlasterProfile, house?: 'east' | 'west') => void; setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; activateVehicleId: (id: ParkingId) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; setPreviewFill: (strength:number)=>void; beginPhotoLamps: (lamps:readonly PhotoLamp[]) => ()=>void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number) => void; setInteriorCeiling: (finish: CeilingFinish, upper?: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
+export type SceneModel = { setTerraceShade: (kind: TerraceShade) => boolean; terraceShadeColliders: () => ColliderShape[]; setPlasterProfile: (profile: PlasterProfile, house?: 'east' | 'west') => void; setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; activateVehicleId: (id: ParkingId) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; setPreviewFill: (strength:number)=>void; beginPhotoLamps: (lamps:readonly PhotoLamp[]) => ()=>void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number) => void; setInteriorCeiling: (finish: CeilingFinish, upper?: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
 
 function oakTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512
@@ -1329,7 +1331,23 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(surroundings.neighborhood, surroundings.garden)
     colliders.push(...surroundings.colliders)
   }
-  const model: SceneModel = { setSolarVisible(visible) { if (solarRoof) solarRoof.visible = visible }, setMirrorReflections(enabled) { mirrors.setEnabled(enabled); west?.setMirrorReflections(enabled) }, setDrempel(setting) {
+  let shadeKind: TerraceShade='none', shade: ReturnType<typeof createTerraceShade>=null
+  const model: SceneModel = { setTerraceShade(kind) {
+    // Don't obscure a cutaway floor plan. The preview is visible in the
+    // complete exterior and in the walk, only on the eastern terrace.
+    const next=includeSite && (walk || showRoof) ? kind : 'none'
+    if(next===shadeKind)return false
+    shade?.dispose();shade=null;shadeKind=next
+    const building=group.getObjectByName('house-east')
+    if(building && next!=='none'){
+      shade=createTerraceShade(next)
+      if(shade)building.add(shade.group)
+    }
+    group.updateMatrixWorld(true)
+    return true
+  }, terraceShadeColliders(){
+    return (shade?.colliders??[]).map(c=>({...c, position:c.position.clone().add(new THREE.Vector3(housePlacement.x,0,housePlacement.z))}))
+  }, setSolarVisible(visible) { if (solarRoof) solarRoof.visible = visible }, setMirrorReflections(enabled) { mirrors.setEnabled(enabled); west?.setMirrorReflections(enabled) }, setDrempel(setting) {
     for (const side of drempelSides) for (const mesh of drempelMeshes[side]) {
       mesh.visible = setting[side]
       // Raycasting does not check Object3D.visible.
@@ -1380,7 +1398,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
   }, setGroundOpacity(value) { groundMaterial.opacity = value; groundMaterial.transparent = value < 1; groundMaterial.depthWrite = value === 1 }, dispose() { if (surroundings) { group.remove(surroundings.neighborhood, surroundings.garden); surroundings.dispose() } if (west) { group.remove(west.group); west.dispose() } const geometries = new Set<THREE.BufferGeometry>(); group.traverse(object => { if (object instanceof THREE.Mesh) geometries.add(object.geometry); if (object instanceof THREE.SpotLight || object instanceof THREE.PointLight) object.dispose() }); for (const geometry of geometries) geometry.dispose(); for (const material of materials) material.dispose(); for (const texture of textures) texture.dispose() } }
   const dispose = model.dispose
-  model.dispose = () => { physicalLamps?.dispose(); mirrors.dispose(); for (const blind of blinds) blind.dispose(); cladding.dispose(); dispose() }
+  model.dispose = () => { shade?.dispose();shade=null;physicalLamps?.dispose(); mirrors.dispose(); for (const blind of blinds) blind.dispose(); cladding.dispose(); dispose() }
   model.setLighting({}, floorId)
   return model
 }
