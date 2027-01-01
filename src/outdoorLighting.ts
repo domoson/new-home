@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { construction, elevations, house, housePlacement } from './model'
-import { partner } from './context'
+import { partner, type SceneSettings } from './context'
+import { createExteriorFixtureLighting } from './exteriorFixtures'
 
 export function createOutdoorLighting(group: THREE.Object3D) {
   const strength = { value: 0 }
+  const fixtures=createExteriorFixtureLighting(group)
   // Nur das gespiegelte E3-Detailmodell hat Innenräume westlich der Kommunwand; die weiße Hülle ist massiv.
   const westInterior = !!group.getObjectByName('house-west')
   const materials = new Set<THREE.MeshStandardMaterial>()
@@ -43,5 +45,5 @@ export function createOutdoorLighting(group: THREE.Object3D) {
     material.customProgramCacheKey = () => `${key}-outdoor-sky-v2${westInterior ? '-west' : ''}`
     material.needsUpdate = true
   }
-  return { update(value: number) { strength.value = value } }
+  return { update(value: number,settings?:SceneSettings) { strength.value = value;if(settings)fixtures.update(settings) } }
 }

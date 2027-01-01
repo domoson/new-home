@@ -41,7 +41,7 @@ test('independent default, storage and historical window overrides; latest upsta
   const og=makeFloor('OG','east',s.windows,true,s.bathPlan,s.galleryPlan),dg=makeFloor('DG','east',s.windows,true,s.bathPlan)
   const gallery=og.walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='o03a-gallery-east')!
   const child=dg.walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='d02-child2-east')!
-  expect([gallery.width,gallery.sill,gallery.height,frenchBalconyTop(gallery)]).toEqual([.82,0,2.22,1.05])
+  expect([gallery.width,gallery.sill,gallery.height,frenchBalconyTop(gallery)]).toEqual([.82,0,2.22,0])
   expect(windowPanels(gallery).map(p=>p.fixed)).toEqual([true])
   expect([child.width,child.sill,child.height,frenchBalconyTop(child)]).toEqual([1.16,0,2.22,1.05])
   expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)

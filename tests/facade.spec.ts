@@ -55,6 +55,7 @@ test('Freie Holzflächen bearbeiten Seiten Geschosse und Ausschnitte ohne Kamera
   await page.getByLabel('Fassadenentwurf', { exact: true }).selectOption('upper')
   await page.getByLabel('Holzart / Farbton', { exact: true }).selectOption('0')
   await page.getByRole('button', { name: 'Fassadenansicht', exact: true }).click()
+  await page.getByRole('button', { name: 'Holzflächen bearbeiten', exact: true }).click()
   await page.getByRole('button', { name: 'Vorlage als Holzflächen', exact: true }).click()
   await expect(page.getByLabel('Fassadenentwurf', { exact: true })).toHaveValue('custom')
   await expect(page.getByRole('checkbox', { name: 'Holz Nord OG', exact: true })).toBeChecked()
@@ -126,6 +127,7 @@ test('Freie Holzflächen bearbeiten Seiten Geschosse und Ausschnitte ohne Kamera
   await page.getByRole('button', { name: '3D', exact: true }).click()
   await menu.click()
   await expect(page.getByLabel('Fassadenentwurf', { exact: true })).toHaveValue('custom')
+  await page.getByRole('button', { name: 'Holzflächen bearbeiten', exact: true }).click()
   await expect(page.locator('#timber-area option')).toHaveCount(draftCount)
   expect(errors).toEqual([])
 })
@@ -155,9 +157,14 @@ test('Fassade im 3D anklicken, Rahmen ziehen und Szene-Menue synchronisieren', a
     await page.mouse.move(from.x, from.y); await page.mouse.down()
     await page.mouse.move(to.x, to.y, { steps: 6 }); await page.mouse.up()
   }
+  const editFacade = async () => {
+    await page.getByRole('button', {name:'Bearbeitungsmodus',exact:true}).click()
+    await page.getByRole('button', {name:'Fassade bearbeiten',exact:true}).click()
+  }
   const gable = await point('east', 'east', 'DG', 50, 30)
   expect(gable.pick).toMatchObject({ house: 'east', face: 'east', floor: 'DG' })
   expect(await onCanvas(gable)).toBe(true)
+  await editFacade()
   await page.mouse.click(gable.x, gable.y)
   const overlay = page.getByRole('region', { name: 'Fassadenbereich', exact: true })
   await expect(overlay).toBeVisible()
@@ -190,6 +197,7 @@ test('Fassade im 3D anklicken, Rahmen ziehen und Szene-Menue synchronisieren', a
   let changed = 0
   for (let offset = 0; offset < before.data.length; offset += 4) if (Math.abs(before.data[offset] - after.data[offset]) + Math.abs(before.data[offset + 1] - after.data[offset + 1]) > 16) changed++
   expect(changed).toBeGreaterThan(400)
+  await editFacade()
   const plaster = await point('east', 'east', 'DG', 50, 30)
   await page.mouse.click(plaster.x, plaster.y)
   await expect(overlay).toBeVisible()
@@ -199,6 +207,7 @@ test('Fassade im 3D anklicken, Rahmen ziehen und Szene-Menue synchronisieren', a
   await overlay.getByRole('button', { name: 'Bereich löschen', exact: true }).click()
   await expect(overlay.locator('.facade-overlay-areas button')).toHaveCount(1)
   await overlay.getByRole('button', { name: 'Fassadenbereich schließen', exact: true }).click()
+  await editFacade()
   const candidates = await Promise.all([35, 50, 65].flatMap(along => [75, 30].map(height => point('west', 'south', 'OG', along, height))))
   let west: Awaited<ReturnType<typeof point>> | undefined
   for (const candidate of candidates) if (candidate?.pick && await onCanvas(candidate)) { west = candidate; break }

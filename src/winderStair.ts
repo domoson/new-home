@@ -63,7 +63,33 @@ export function stairPrism(footprint: StairPoint[], bottom: number, height: numb
 
 export function winderSteps(rise: number, floorId?: string): WinderStep[] {
   const isUpper = floorId === 'OG' || (floorId === undefined && Math.abs(rise - 3) < .015)
-  const rows = architectStudy ? longRows : isUpper ? ogToDgRows : egToOgRows
+  // The old rows used a 40-mm construction allowance on BOTH sides of
+  // a clear 1.00-m run. In a finished house this exposed a dark slot along
+  // the plaster walls and the stairwell. Keep the step heights and all
+  // riser-row x / z positions, but expand their boundary endpoints to the
+  // finished wall faces. This physical footprint is used by the 2D plan,
+  // oak prism, section and Rapier triangles alike.
+  const sourceRows = architectStudy ? longRows : isUpper ? ogToDgRows : egToOgRows
+  const westFace = isUpper ? winderCore.x : winderCore.x + .001
+  const southInner = isUpper ? 5.115 : 5.116
+  const northInner = 4.821
+  const outerFace = ([x,z]:StairPoint):StairPoint => [
+    x === .387 ? westFace : x,
+    z === 3.901 ? winderCore.z : z === 6.035 ? winderCore.end : z,
+  ]
+  const innerFace = ([x,z]:StairPoint):StairPoint => [
+    x === 1.307 ? 1.347 : x,
+    // Preserve monotone order down the middle wall's end face. Merely
+    // snapping its corner rows would invert the 5.09 / 4.846 risers.
+    x === 1.307 ? 4.861 + (z - northInner) / (southInner - northInner) * (5.076 - 4.861)
+      : Math.abs(z - southInner) < 1e-8 ? 5.076
+      : Math.abs(z - northInner) < 1e-8 ? 4.861 : z,
+  ]
+  const rows = architectStudy ? sourceRows : sourceRows.map(row=>({
+    outer:outerFace(row.outer), inner:innerFace(row.inner),
+    ...(row.extraOuter ? {extraOuter:outerFace(row.extraOuter)} : {}),
+    ...(row.extraInner ? {extraInner:innerFace(row.extraInner)} : {}),
+  }))
   const result: WinderStep[] = []
   for (let index = 0; index < rows.length - 1; index++) {
     const current = rows[index], next = rows[index + 1]

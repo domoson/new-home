@@ -15,7 +15,8 @@ test('E3.1: bodentiefe Südfront in Grundriss, 3D und Rundgang', async ({ page }
   expect(await door.evaluate(el => (el as SVGGElement).transform.baseVal.getItem(0).matrix.e)).toBeCloseTo(3.67, 5)
 
   await page.getByRole('button', { name: '3D', exact: true }).click()
-  await page.getByRole('button', { name: 'Fenstermodus' }).click({ timeout: 45000 })
+  await page.getByRole('button', { name: 'Bearbeitungsmodus' }).click({ timeout: 45000 })
+  await page.getByRole('button', { name: 'Fenster bearbeiten', exact: true }).click()
   const editor = page.getByRole('region', { name: 'Fenster bearbeiten', exact: true })
   const chooser = editor.getByRole('combobox', { name: /Fenster ausw/ })
   await chooser.selectOption('EG-e06w-living-south')

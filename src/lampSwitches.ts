@@ -19,7 +19,7 @@ export function setRoomCircuits(lights:SceneSettings['lights'],circuits:string[]
   return next
 }
 
-type FixtureSpec={id:string;floor:string;room:string;evening:number}
+type FixtureSpec={id:string;floor:string;room:string;evening:number;exterior?:boolean}
 function contains(p:Rect,x:number,z:number){
   if(x<p.x||x>p.x+p.width||z<p.z||z>p.z+p.depth)return false
   if(!p.footprint)return true
@@ -31,6 +31,7 @@ function contains(p:Rect,x:number,z:number){
   return inside
 }
 export function fixtureRoom(floor:Floor|undefined,spec:FixtureSpec,x:number,z:number){
+  if(spec.exterior)return spec.room
   return floor?.rooms.find(r=>r.parts.some(p=>contains(p,x,z)))?.id??spec.room
 }
 

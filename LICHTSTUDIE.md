@@ -1,6 +1,6 @@
 # Lichtstudie im Erdgeschoss
 
-Die feste Referenzstudie direkt über `licht.html` öffnen. Die Studie verwendet den festen Entwurf Sitznische 2 mit Sichtbalken. Die persönliche Konfiguration des Planers bleibt unberührt. WebGL 2 und ein Browser mit DecompressionStream sind erforderlich.
+Die feste Referenzstudie direkt über `licht.html` öffnen. Die Veröffentlichung leitet zum archivierten Modell aus Commit `6304138` mit dessen unveränderten Lichtkarten weiter. Dieses historische Modell dient nur dem Vergleich; die aktuelle Sitznische und E3.1 verwenden dynamisches Echtzeitlicht. Die persönliche Konfiguration des Planers bleibt unberührt. WebGL 2 und ein Browser mit DecompressionStream sind erforderlich.
 
 - Zum Umschauen ziehen. Die Tasten 1 bis 5 wählen die Standpunkte. Mit dem Mausrad oder zwei Fingern zoomen. Mit WASD in kleinen Schritten gehen. Die Kollision ist vereinfacht, die Treppe ist gesperrt.
 - Tag, Abend und Nacht mischen zwei lineare Lichtbeiträge bei festem Sonnenstand. Der Lampenregler dimmt die ganze Gruppe. Die Belichtung wird in Blendenstufen korrigiert.
@@ -9,7 +9,7 @@ Die feste Referenzstudie direkt über `licht.html` öffnen. Die Studie verwendet
 
 ## Lichtkarten aktualisieren
 
-Nach Änderungen an Geometrie, Materialien oder Leuchten die folgenden Befehle im Projektverzeichnis ausführen. Benötigt werden Node wie für die App, Playwright Chromium, Embree 4 mit Headern und ein C++17-Compiler mit OpenMP. Alternativ kann CHROMIUM auf eine installierte Chromium-Datei zeigen.
+Falls die historische Referenzstudie später gezielt neu erzeugt werden soll, die folgenden Befehle im zugehörigen Quellstand ausführen. Für die laufende App sind keine gebackenen Lichtkarten notwendig. Benötigt werden Node wie für die App, Playwright Chromium, Embree 4 mit Headern und ein C++17-Compiler mit OpenMP. Alternativ kann CHROMIUM auf eine installierte Chromium-Datei zeigen.
 
 ```sh
 npm ci

@@ -111,6 +111,8 @@ function readHouse(value: unknown, side: 'east' | 'west' = 'east'): HouseAppeara
 export function readSceneSettings(value: unknown): SceneSettings {
   const settings = record(value), lights = record(settings.lights)
   const dgDrempel = record(settings.dgDrempel ?? {})
+  const tvArt = settings.tvArt === undefined ? undefined : record(settings.tvArt)
+  if (tvArt && Object.keys(tvArt).length > 32) throw new Error('Zu viele Fernseher.')
   if (Object.keys(lights).length > 500) throw new Error('Zu viele Lichtkreise.')
   return {
     ...readHouse(settings),
@@ -133,6 +135,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
     raffstoreExtension: number(settings.raffstoreExtension, 0, 1), raffstoreTilt: number(settings.raffstoreTilt, 0, 75),
     ...(settings.raffstoreOverrides === undefined ? {} : {raffstoreOverrides: readSunshadeOverrides(settings.raffstoreOverrides)}),
     terraceShade: settings.terraceShade === undefined ? 'none' : choice(settings.terraceShade, terraceShadeIds),
+    ...(tvArt === undefined ? {} : { tvArt: Object.fromEntries(Object.entries(tvArt).sort(([a],[b]) => a.localeCompare(b)).map(([key, enabled]) => [text(key), boolean(enabled)])) }),
     lights: Object.fromEntries(Object.entries(lights).sort(([left], [right]) => left.localeCompare(right)).map(([key, enabled]) => [text(key), boolean(enabled)])),
   }
 }

@@ -342,7 +342,7 @@ test('revised A is an asymmetrical two-field study with unchanged terrace and fl
   }
   const north=opening(dg,'d01-child1-east'), gallery=opening(og,'o03a-gallery-east'), child=opening(dg,'d02-child2-east'), office=opening(og,'o03-study-east')
   expect([gallery.start,gallery.width,gallery.sill,gallery.height]).toEqual([north.start,north.width,north.sill,north.height])
-  expect(frenchBalconyTop(gallery)).toBe(1.05)
+  expect(frenchBalconyTop(gallery)).toBe(0)
   expect(windowPanels(gallery).map(p=>p.fixed)).toEqual([true])
   expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)
   expect(og.furniture.filter(f=>f.id.startsWith('gallery-')).map(f=>f.id)).toEqual(['gallery-cabinet-n','gallery-sideboard-s'])
@@ -376,7 +376,7 @@ test('revised A is an asymmetrical two-field study with unchanged terrace and fl
     expect(scene.doors.find(d=>d.id==='EG-e06-terrace')!.size.x).toBeGreaterThan(.95)
     expect(scene.doors.some(d=>d.id==='OG-o03a-gallery-east')).toBe(false)
     expect(scene.group.getObjectByName('OG-o03a-gallery-east-fixed-0')).toBeDefined()
-    expect(scene.group.getObjectByName('OG-o03a-gallery-east-french-balcony')).toBeDefined()
+    expect(scene.group.getObjectByName('OG-o03a-gallery-east-french-balcony')).toBeUndefined()
     // The north bathroom ribbon uses the same clear glazing as the hall,
     // including its operable narrow panel. No window dimensions change.
     const clear=(scene.group.getObjectByName('EG-e03-hall-fixed-fixed-0') as Mesh).material

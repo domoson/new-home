@@ -297,9 +297,9 @@ export function stairGuards(_rise: number): Solid[] {
 export const format = (value: number) => value.toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 export function stairHandrails(rise: number, floorId?: FloorId): { from: [number, number, number]; to: [number, number, number] }[] {
   const point = ([east, south]: StairPoint, height: number): [number, number, number] => [
-    east + (east < .42 ? .05 : 0),
+    east + (east < .42 ? architectStudy ? .05 : .437 - east : 0),
     height + .95,
-    south + (architectStudy ? (south === 2.8 ? .05 : south === 6.84 ? -.05 : 0) : south < 3.94 ? .05 : south > 5.98 ? -.05 : 0),
+    south + (architectStudy ? (south === 2.8 ? .05 : south === 6.84 ? -.05 : 0) : south < 3.94 ? .09 : south > 5.98 ? -.09 : 0),
   ]
   return winderSteps(rise, floorId).map(step => ({
     from: point(step.outer[0], step.height - rise / stair.risers),

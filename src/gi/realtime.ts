@@ -2,14 +2,14 @@ import * as T from 'three'
 import { sunPosition } from '../context'
 import { fixtureLightFactor, fixtureRoom } from '../lampSwitches'
 import type { SceneSettings } from '../context'
-import { house,elevations,makeFloor,roofWindowsFor,roofInnerElevation,roofOuterElevation,stairOpeningPartsFor,furnitureVolumes,wallSolids,floorSlabs } from '../model'
+import { house,elevations,makeFloor,roofWindowsFor,roofInnerElevation,roofOuterElevation,roofOuterElevationFor,roofVerticalThickness,construction,stairOpeningPartsFor,furnitureVolumes,wallSolids,floorSlabs } from '../model'
 import type { Floor,FloorId,Rect } from '../model'
 import type { SceneModel } from '../scene'
 import { windowPanels } from '../windowLayout'
 import fixtures from '../photoFixtures.json'
 import type { PhotoLamp } from '../indirectLighting'
 import { roomDaylight, stairLanding } from '../roomDaylight'
-import { GI_MAX_ENERGY, gridPoint, shadeTransmission } from './probes'
+import { GI_EXTERIOR, GI_MAX_ENERGY, gridPoint, shadeTransmission } from './probes'
 import type { Grid, XYZ, Triangles, ApertureSample, LampSample, Shade, LightState, ProbeResult } from './probes'
 
 type Options={
@@ -20,7 +20,8 @@ type Options={
 
 type Domain={ side:'east'|'west'; group:T.Object3D; matrix:T.Matrix4; inverse:T.Matrix4; plans:Floor[]; regions:Map<string,number>; offsetZ:number }
 type LabelGrid={origin:T.Vector2; step:number; dims:T.Vector2; bytes:Uint8Array}
-type Layout={domains:Domain[]; grid:Grid; labels:LabelGrid; apertures:ApertureSample[]}
+type ExteriorEnvelope={minX:number;maxX:number;minZ:number;maxZ:number}
+type Layout={domains:Domain[]; grid:Grid; labels:LabelGrid; apertures:ApertureSample[]; exterior:ExteriorEnvelope[]; recess?:ExteriorEnvelope}
 type PackedGeometry={positions:number[];albedo:number[]}
 
 const v=(p:XYZ)=>new T.Vector3(...p)
@@ -88,6 +89,15 @@ function domainFloorLabel(d:Domain,f:Floor,x:number,z:number){
   // Exposed half-height service blocks and linings have narrow gaps between
   // their floor-area polygons. Assign at most 12cm on room-facing surfaces.
   let nearest=.12,label=0
+  // The head of the 1m stair parapet lies between the stair-opening
+  // polygons, not on any floor-area polygon. Its visible cap, narrow wall
+  // returns and the open stairwell all belong to the same indoor air.
+  for(const p of stairOpeningPartsFor(f.id)){
+    const distance=planarDistance(p,x,z)
+    if(distance<nearest){
+      nearest=distance;label=d.regions.get(f.id+'-stairs')??0
+    }
+  }
   for(const r of f.rooms)for(const p of r.parts){
     const distance=planarDistance(p,x,z)
     if(distance<nearest){nearest=distance;label=d.regions.get(f.id+'-'+r.id)??0}
@@ -119,11 +129,16 @@ function domainsFor(model:SceneModel,floors:Floor[],settings:SceneSettings):Doma
     const regions=new Map<string,number>()
     for(const f of plans){
       for(const r of f.rooms)regions.set(f.id+'-'+r.id,next++)
-      regions.set(f.id+'-stairs',next++)
+      // A low balustrade is not a full-height room partition. In DG the
+      // stair opening, parapet and landing share one continuous attic air
+      // space. Separate interpolation IDs here create a hard dark seam on
+      // the exposed plaster ends, even when both sides see the same lamp.
+      const landing=f.id==='DG'?stairLanding(f):undefined
+      regions.set(f.id+'-stairs',landing?(regions.get(f.id+'-'+landing.id)??next++):next++)
     }
     result.push({side,group,matrix,inverse,plans,regions,offsetZ:new T.Vector3().setFromMatrixPosition(matrix).z})
   }
-  if(next>255)throw new Error('Zu viele Räume für Lichtmesspunkte')
+  if(next>GI_EXTERIOR)throw new Error('Zu viele Räume für Lichtmesspunkte')
   return result
 }
 function blockFurniture(d:Domain,world:T.Vector3){
@@ -199,6 +214,17 @@ function sourcesFor(d:Domain):ApertureSample[]{
   return samples
 }
 
+const boundsToEnvelope=(b:T.Box3):ExteriorEnvelope=>({minX:b.min.x,maxX:b.max.x,minZ:b.min.z,maxZ:b.max.z})
+const containsExteriorEnvelope=(b:ExteriorEnvelope,p:T.Vector3)=>p.x>=b.minX&&p.x<=b.maxX&&p.z>=b.minZ&&p.z<=b.maxZ
+function outsideEnvelope(envelopes:ExteriorEnvelope[],recess:ExteriorEnvelope|undefined,p:T.Vector3){
+  if(p.y<construction.terrain-.10)return false
+  if(recess&&p.y<2.6&&containsExteriorEnvelope(recess,p))return true
+  return !envelopes.some(b=>containsExteriorEnvelope(b,p)&&p.y<roofOuterElevationFor(b.maxZ-b.minZ,p.z-b.minZ)-.015)
+}
+function exteriorEnvelope(d:Domain){
+  return boundsToEnvelope(new T.Box3(new T.Vector3(),new T.Vector3(house.width,1,house.depth)).applyMatrix4(d.matrix))
+}
+
 export function buildGiLayout(model:SceneModel,settings:SceneSettings,floors:Floor[],mobile:boolean):Layout{
   const domains=domainsFor(model,floors,settings)
   if(!domains.length)throw Error('Kein Haus für Lichtmesspunkte')
@@ -208,15 +234,26 @@ export function buildGiLayout(model:SceneModel,settings:SceneSettings,floors:Flo
     bounds.expandByPoint(new T.Vector3(x,min,z).applyMatrix4(d.matrix))
     bounds.expandByPoint(new T.Vector3(x,max,z).applyMatrix4(d.matrix))
   }
-  // 0.70m on touch devices; desktop denser. Keep the entire small house
-  // resident, not camera streaming that produces lighting pops on movement.
-  const step=mobile?.70:.58,origin:XYZ=[Math.floor(bounds.min.x/step)*step-step*.5,Math.floor(bounds.min.y/step)*step+step*.5,Math.floor(bounds.min.z/step)*step-step*.5]
+  const habitable=domains.map(exteriorEnvelope), exterior=[...habitable]
+  const westShell=model.group.getObjectByName('house-west-shell')
+  if(westShell?.visible)exterior.push(boundsToEnvelope(new T.Box3().setFromObject(westShell)))
+  const east=domains.find(d=>d.side==='east'),entry=east?.plans.find(f=>f.id==='EG')?.entryRecess
+  const recess=east&&entry?boundsToEnvelope(new T.Box3(new T.Vector3(entry.x,0,entry.z),new T.Vector3(entry.x+entry.width,2.6,entry.z+entry.depth)).applyMatrix4(east.matrix)):undefined
+  // 0.70m on touch devices; desktop denser. Keep all rooms and a bounded
+  // near-building shell resident. Outdoor probes receive only real aperture
+  // spill; no GI rebuild, frustum streaming or local-light swap on walking.
+  const step=mobile?.70:.58,spillReach=3.5
+  const origin:XYZ=[Math.floor((bounds.min.x-spillReach)/step)*step-step*.5,Math.floor(Math.min(bounds.min.y,construction.terrain)/step)*step+step*.5,Math.floor((bounds.min.z-spillReach)/step)*step-step*.5]
   const dims=asXYZ(new T.Vector3(
-    Math.ceil((bounds.max.x-origin[0])/step)+2,Math.ceil((bounds.max.y-origin[1])/step)+2,Math.ceil((bounds.max.z-origin[2])/step)+2))
+    Math.ceil((bounds.max.x+spillReach-origin[0])/step)+2,Math.ceil((bounds.max.y+.6-origin[1])/step)+2,Math.ceil((bounds.max.z+spillReach-origin[2])/step)+2))
   const grid:Grid={origin,step,dims,labels:new Uint8Array(dims[0]*dims[1]*dims[2])}
   for(let i=0;i<grid.labels.length;i++){
     const point=v(gridPoint(grid,i)),label=roomLabelAt(domains,point)
-    if(label&&!domains.some(d=>blockFurniture(d,point)))grid.labels[i]=label
+    if(label){if(!domains.some(d=>blockFurniture(d,point)))grid.labels[i]=label;continue}
+    // Avoid wasting high-level probes far above the ground/roof or beyond
+    // the useful spill range. Preserve whole near-house walls and terrace.
+    const distance=Math.min(...habitable.map(b=>planarDistance({x:b.minX,z:b.minZ,width:b.maxX-b.minX,depth:b.maxZ-b.minZ},point.x,point.z)))
+    if(distance<=spillReach&&outsideEnvelope(exterior,recess,point))grid.labels[i]=GI_EXTERIOR
   }
   const labelStep=.10, labelOrigin=new T.Vector2(bounds.min.x-.15,bounds.min.z-.15)
   const labelDims=new T.Vector2(Math.ceil((bounds.max.x-labelOrigin.x+.15)/labelStep),Math.ceil((bounds.max.z-labelOrigin.y+.15)/labelStep))
@@ -235,7 +272,7 @@ export function buildGiLayout(model:SceneModel,settings:SceneSettings,floors:Flo
     const index=((f*labelDims.y+z)*labelDims.x+x)*4
     labelBytes[index]=label;labelBytes[index+3]=255
   }
-  return {domains,grid,labels:{origin:labelOrigin,step:labelStep,dims:labelDims,bytes:labelBytes},apertures:domains.flatMap(sourcesFor)}
+  return {domains,grid,labels:{origin:labelOrigin,step:labelStep,dims:labelDims,bytes:labelBytes},apertures:domains.flatMap(sourcesFor),exterior,recess}
 }
 
 /** Export only relevant opaque geometry. Original meshes are untouched:
@@ -304,7 +341,13 @@ export function collectOccluders(model:SceneModel,layout:Layout):Triangles{
   return finish(out)
 }
 const vehicles=['seat-leon-st-grey','seat-leon-st-red']
-function movingGeometry(model:SceneModel):Triangles{
+function vehiclePoseKey(model:SceneModel){
+  return vehicles.map(name=>model.group.getObjectByName(name)).filter(Boolean).map(car=>{
+    const p=car!.getWorldPosition(new T.Vector3()),q=car!.getWorldQuaternion(new T.Quaternion())
+    return [...p.toArray().map(x=>Math.round(x*4)),...q.toArray().map(x=>Math.round(x*12))]
+  }).join()
+}
+export function movingGeometry(model:SceneModel):Triangles{
   const out:PackedGeometry={positions:[],albedo:[]}
   for(const door of model.doors){
     door.pivot.updateWorldMatrix(true,true)
@@ -330,12 +373,12 @@ function actualFixtures(model:SceneModel):PhysicalFixture[]{
     if(!(o instanceof T.Mesh)||!o.name.endsWith('-diffuser')||!(o.material instanceof T.MeshStandardMaterial))return
     const fallback=fixtures.find(f=>f.id+'-diffuser'===o.name)
     const spec=o.userData.giFixture??fallback
-    if(!spec||!Number.isFinite(spec.lumens))return
+    if(!spec||spec.exterior||!Number.isFinite(spec.lumens))return
     result.push({mesh:o as T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>,spec,west:hasAncestor(o,n=>n.name==='house-west')})
   })
   return result
 }
-function fixtureState(model:SceneModel,settings:SceneSettings,altitude:number,domains:Domain[]) {
+export function fixtureState(model:SceneModel,settings:SceneSettings,altitude:number,domains:Domain[]) {
   const current=actualFixtures(model),lamps:LampSample[]=[],fallback:PhotoLamp[]=[]
   for(const item of current){
     const {mesh,spec,west}=item
@@ -366,6 +409,13 @@ function fixtureState(model:SceneModel,settings:SceneSettings,altitude:number,do
   return {lamps,fallback}
 }
 
+export function activeGiApertures(model:SceneModel,layout:Layout){
+  return layout.apertures.filter(a=>{
+    if(a.shade)return true
+    const door=model.doors.find(d=>d.id===a.id)
+    return !door||door.amount>.001
+  })
+}
 function shadeState(model:SceneModel):Record<string,Shade>{
   const result:Record<string,Shade>={}
   model.group.traverseVisible(o=>{
@@ -398,7 +448,8 @@ uniform float giLampAtlasWidth;
 uniform vec3 giOrigin,giDims;
 uniform vec4 giRoomGrid;
 uniform vec2 giHouseZ;
-uniform float giStep,giBlend;
+uniform vec4 giExteriorEnvelopes[2],giEntryRecess;
+uniform float giStep,giBlend,giSpillEnabled;
 varying vec3 giWorldPosition;
 float giRoom(vec3 p){
   int level=p.y>=6.03 ? 3 : p.y>=3.03 ? 2 : p.y>=0.0 ? 1 : 0;
@@ -411,13 +462,47 @@ float giRoom(vec3 p){
   if(ij.x<0. || ij.y<0. || ij.x>=giRoomGrid.z || ij.y>=giRoomGrid.w)return 0.;
   return round(texelFetch(giRooms,ivec2(int(ij.x),int(ij.y)+level*int(giRoomGrid.w)),0).r*255.);
 }
-bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float strength){
+bool giWithin(vec4 bounds,vec2 xz){return all(greaterThanEqual(xz,bounds.xy))&&all(lessThanEqual(xz,bounds.zw));}
+bool giOutside(vec3 p){
+  if(p.y<${construction.terrain-.10})return false;
+  if(p.y<2.6 && giWithin(giEntryRecess,p.xz))return true;
+  for(int i=0;i<2;i++){
+    vec4 envelope=giExteriorEnvelopes[i];
+    float roof=6.03+${house.knee}+${roofVerticalThickness}+min(p.z-envelope.y-${house.north},envelope.w-p.z-(${house.depth}-${house.south}))*${Math.tan(house.pitch*Math.PI/180)};
+    if(giWithin(envelope,p.xz)&&p.y<roof-.015)return false;
+  }
+  return true;
+}
+bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float strength,out bool exterior){
   vec3 p=P+N*.115;
   float region=giRoom(p);
   if(region<.5){p=P+N*.22;region=giRoom(p);}
   if(region<.5){p=P+N*.32;region=giRoom(p);}
-  if(region<.5)return false;
+  // White attic skylight lining/reveal sits above the inclined interior
+  // roof plane. Project its receiver just into actual attic air. The marker
+  // is per material, never on exterior roofing, metal or glazing.
+  #ifdef GI_ROOF_REVEAL
+    if(region<.5){
+      p=P+N*.115;
+      float z=p.z-(p.x<0. ? giHouseZ.y : giHouseZ.x);
+      float roofY=6.03+${house.knee}+min(z-${house.north},${house.south}-z)*${Math.tan(house.pitch*Math.PI/180)};
+      p.y=min(p.y,roofY-.12);
+      region=giRoom(p);
+      if(region<.5){p.xz=P.xz;region=giRoom(p);}
+    }
+  #endif
+  exterior=false;
+  if(region<.5){
+    #ifdef GI_ROOF_REVEAL
+      return false;
+    #else
+      p=P+N*.115;
+      if(giSpillEnabled<.5||!giOutside(p))return false;
+      exterior=true;region=${GI_EXTERIOR.toFixed(1)};
+    #endif
+  }
   vec3 grid=(p-giOrigin)/giStep;
+  if(exterior&&(any(lessThan(grid,vec3(-1.)))||any(greaterThan(grid,giDims))))return false;
   ivec3 cell=ivec3(floor(grid));
   vec3 f=fract(grid);
   irradiance=vec3(0.);flow=vec3(0.);strength=0.;
@@ -434,7 +519,7 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
     flow+=(dir.rgb*2.-1.)*w;
     strength+=w;
     for(int k=0;k<2;k++){
-      if(giLocalPos[k].w<0.)continue;
+      if(exterior||giLocalPos[k].w<0.)continue;
       int flatIndex=((q.z*int(giDims.y)+q.y)*int(giDims.x)+q.x)+int(giLocalPos[k].w)*int(giDims.x*giDims.y*giDims.z);
       int atlasWidth=int(giLampAtlasWidth);
       float e=texelFetch(giLampDirect,ivec2(flatIndex%atlasWidth,flatIndex/atlasWidth),0).r;
@@ -442,6 +527,7 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
     }
   }
   if(strength<.025){
+    if(exterior)return false; // no whole-exterior ambient/room mean
     // Narrow reveals/furniture can leave too few valid probe neighbours. Use
     // only this room's mean (never the adjacent one, even across a thin wall).
     vec4 mean=texelFetch(giRoomMean,ivec2(int(region),0),0);
@@ -451,6 +537,7 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
     return true;
   }
   irradiance/=strength;flow/=strength;direct/=strength;
+  if(exterior)return true;
   // Remove exactly the cached direct component replaced by a shadowed local
   // GPU spotlight. Indirect transport from that lamp stays in the atlas.
   vec3 luma=vec3(.2126,.7152,.0722);
@@ -473,50 +560,40 @@ const shaderOverride=`
     vec3 normalWorld=inverseTransformDirection(normal,viewMatrix);
     vec3 irradiance,flow;
     float weight;
-    if(giSample(giWorldPosition,normalWorld,irradiance,flow,weight)){
+    bool exterior;
+    if(giSample(giWorldPosition,normalWorld,irradiance,flow,weight,exterior)){
       float directional=clamp(1.+1.06*dot(normalWorld,flow),.21,2.06);
       float blend=giBlend*smoothstep(.025,.19,weight);
       // Replace (do NOT add) the legacy indoor diffuse/ambient contribution.
       // Direct sun and its shadow map still enter Three's direct response.
-      reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseColor*irradiance*directional,blend);
+      if(exterior){
+        // Exterior sky/sun and real outdoor Spots remain intact. Outgoing
+        // diffuse radiance from actual windows is added only where received,
+        // never as a façade/ground flood or camera-relative spotlight.
+        reflectedLight.indirectDiffuse+=material.diffuseColor*irradiance*max(0.,dot(normalWorld,flow))*blend;
+      }else reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseColor*irradiance*directional,blend);
       vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
       vec3 reflection=reflect(-eye,normalWorld);
       float gloss=pow(1.-material.roughness,2.);
       float fresnel=.04+.40*pow(1.-clamp(dot(normalWorld,eye),0.,1.),5.);
       vec3 reflected=irradiance*max(.20,1.+dot(reflection,flow))*mix(vec3(fresnel),diffuseColor.rgb,metalnessFactor)*gloss;
-      reflectedLight.indirectSpecular+=reflected*blend*.22;
+      if(!exterior)reflectedLight.indirectSpecular+=reflected*blend*.22;
     }
   }
   // REALTIME_GI_BAKED_BLEND
 `
 
-/** Prefer beams that illuminate the part of the actual room visible from
- * this camera. The room label avoids spending the scarce local shadow slots
- * on lamps just behind interior partition walls. The target is scored as
- * well as the emitter: a wall washer just outside the image may still
- * illuminate its upper wall in view. */
-export function localLampPriority(lamp:LampSample,camera:T.PerspectiveCamera,sameRoom:boolean,selected:boolean){
+ /** A bounded world-space priority for supplemental high-frequency shadow
+ * lamps. It deliberately contains no camera position, room, projection or
+ * visibility test. Every other lamp remains present in the world probe field. */
+export function localLampPriority(lamp:LampSample){
   if(lamp.factor<=.01||lamp.beam>200)return 0
-  const p=v(lamp.point),cameraPos=camera.getWorldPosition(new T.Vector3())
-  const distance=p.distanceTo(cameraPos)
-  if(distance>6)return 0
-  const forward=camera.getWorldDirection(new T.Vector3())
-  const aim=v(lamp.direction).normalize()
-  const coverage=(target:T.Vector3)=>{
-    const delta=target.clone().sub(cameraPos)
-    const facing=delta.normalize().dot(forward)
-    const projected=target.clone().project(camera)
-    if(facing<=0||projected.z>1)return 0
-    const radius=Math.max(Math.abs(projected.x),Math.abs(projected.y))
-    // Visible or just outside the frustum; gradually fade at its edge.
-    return T.MathUtils.clamp(1.35-radius*.52,0,1)*T.MathUtils.clamp((facing+.1)*1.25,0,1)
-  }
-  const fixture=coverage(p),target=Math.max(coverage(p.clone().addScaledVector(aim,.55)),coverage(p.clone().addScaledVector(aim,1.3)))
-  const imageWeight=Math.max(fixture,target)*.83+.17
-  const roomWeight=sameRoom?1.8:.35
   const role=lamp.kind==='uplight'?1.75:lamp.kind==='linear'||lamp.kind==='linear-pendant'?1.22:1
-  const power=Math.sqrt(Math.max(.02,lamp.factor*lamp.lumens/1000))
-  return roomWeight*imageWeight*role*power*(selected?1.25:1)/(1+.15*distance*distance)
+  return role*Math.sqrt(Math.max(.02,lamp.factor*lamp.lumens/1000))
+}
+export function stableLocalLampSelection(lamps:LampSample[],limit:number){
+  return lamps.map((lamp,index)=>({lamp,index,priority:localLampPriority(lamp)}))
+    .filter(x=>x.priority>.025).sort((a,b)=>b.priority-a.priority||a.lamp.id.localeCompare(b.lamp.id)||a.index-b.index).slice(0,limit)
 }
 
 /** One existing renderer, camera, loop and geometry. No mesh reassignment,
@@ -525,8 +602,8 @@ export function createRealtimeGi(options:Options){
   const {renderer,model,sun,sky,ambient,people}=options
   let disposed=false,layout=buildGiLayout(model,options.settings,options.floors,options.mobile)
   let settings=options.settings,revision=0,stateRevision=0,worker:Worker|undefined,initialized=false,busy=false,dirty=true,requested=true
-  let ready=false,pending=false,failed='',rays=0,probes=0,lastSolveMs=0,lastKey='',geometryKey='',lastSent=-Infinity
-  let blendStart=0,lastRender=0,restoreLamps:(()=>void)|undefined,rebuildAt=0,lastScan=0,lastVehicleKey='',lastVehicleCheck=0,lastLampCheck=0
+  let ready=false,pending=false,failed='',rays=0,probes=0,exteriorProbes=0,spillWindows=0,spillEnergy=0,lastSolveMs=0,lastKey='',geometryKey='',lastSent=-Infinity
+  let blendStart=0,lastRender=0,restoreLamps:(()=>void)|undefined,rebuildAt=0,lastScan=0,lastVehicleKey=vehiclePoseKey(model),lastVehicleCheck=0
   let texEnergy=texture3d(new Uint8Array(layout.grid.labels.length*4),layout.grid.dims)
   let texDirection=texture3d(new Uint8Array(layout.grid.labels.length*4),layout.grid.dims)
   let texRooms=labelTexture(layout)
@@ -539,6 +616,7 @@ export function createRealtimeGi(options:Options){
   const localGroup=new T.Group();localGroup.name='realtime-local-lamps'
   for(const l of localLights){l.visible=false;l.castShadow=true;l.shadow.mapSize.set(options.mobile?512:1024,options.mobile?512:1024);l.shadow.camera.near=.04;l.shadow.camera.far=9;l.shadow.normalBias=.006;l.shadow.bias=-.00006;l.shadow.radius=2;localGroup.add(l,l.target)}
   options.scene.add(localGroup)
+  const envelopeUniform=(b?:ExteriorEnvelope)=>b?new T.Vector4(b.minX,b.minZ,b.maxX,b.maxZ):new T.Vector4(1,1,-1,-1)
   const uniforms={
     giEnergy:{value:texEnergy},giDirection:{value:texDirection},giRooms:{value:texRooms},
     giRoomMean:{value:texRoomMean},giLampDirect:{value:texLampDirect},giLampAtlasWidth:{value:1},
@@ -548,7 +626,8 @@ export function createRealtimeGi(options:Options){
     giOrigin:{value:v(layout.grid.origin)},giDims:{value:v(layout.grid.dims)},giStep:{value:layout.grid.step},
     giRoomGrid:{value:new T.Vector4(...layout.labels.origin.toArray(),...layout.labels.dims.toArray())},
     giHouseZ:{value:new T.Vector2(layout.domains[0]?.offsetZ??0,layout.domains[1]?.offsetZ??layout.domains[0]?.offsetZ??0)},
-    giBlend:{value:0},
+    giExteriorEnvelopes:{value:[envelopeUniform(layout.exterior[0]),envelopeUniform(layout.exterior[1])]},giEntryRecess:{value:envelopeUniform(layout.recess)},
+    giBlend:{value:0},giSpillEnabled:{value:0},
   }
   const hooks=new Map<T.MeshStandardMaterial,{compile:T.MeshStandardMaterial['onBeforeCompile'];key:T.MeshStandardMaterial['customProgramCacheKey'];ourCompile:T.MeshStandardMaterial['onBeforeCompile']}>()
   function installMaterials(){
@@ -571,10 +650,10 @@ export function createRealtimeGi(options:Options){
                 giVertex=instanceMatrix*giVertex;
               #endif
               giWorldPosition=(modelMatrix*giVertex).xyz;`)
-            shader.fragmentShader=shaderCommon+shader.fragmentShader
+            shader.fragmentShader=(m.userData.giRoofReveal?'#define GI_ROOF_REVEAL\n':'')+shaderCommon+shader.fragmentShader
               .replace('#include <aomap_fragment>',shaderOverride+'\n#include <aomap_fragment>')
           }
-          m.onBeforeCompile=ourCompile;m.customProgramCacheKey=()=>cacheKey+'-realtime-gi-v1'
+          m.onBeforeCompile=ourCompile;m.customProgramCacheKey=()=>cacheKey+'-realtime-gi-v2'+(m.userData.giRoofReveal?'-roof-reveal':'')
           m.needsUpdate=true
           hooks.set(m,{compile,key,ourCompile})
         }
@@ -613,13 +692,11 @@ export function createRealtimeGi(options:Options){
     restoreLamps?.();restoreLamps=undefined
     model.setPreviewFill(0);model.setDaylight(day*1.14)
     const fixture=fixtureState(model,s,solar.altitude,layout.domains)
-    if(!ready||uniforms.giBlend.value<.99)restoreLamps=model.beginPhotoLamps(fixture.fallback)
+    // Keep a camera-independent, all-storey room fallback available on
+    // narrow invalid/unclassified receivers. Probe-covered surfaces replace it.
+    restoreLamps=model.beginPhotoLamps(fixture.fallback)
     const shades=shadeState(model)
-    const apertures=layout.apertures.filter(a=>{
-      if(a.shade)return true
-      const door=model.doors.find(d=>d.id===a.id)
-      return !door||door.amount>.001
-    })
+    const apertures=activeGiApertures(model,layout)
     // Same-air-space stair/landing transfer is constrained by actual lower
     // floor glazing and open connecting doors; no fictitious roof windows.
     // Wide rooms retain the spatial probe solution, rather than a blanket fill.
@@ -650,7 +727,7 @@ export function createRealtimeGi(options:Options){
         if(!source||source.strength<=0||transmission<=.001)continue
         const energy=Math.min(.57,source.strength*.64)*transmission
         if(stairsId)stairPrior[stairsId]=energy
-        if(landingId&&landingSource&&landingSource.glazing===0&&landing?.id!=='living')stairPrior[landingId]=energy*.88
+        if(landingId&&landingId!==stairsId&&landingSource&&landingSource.glazing===0&&landing?.id!=='living')stairPrior[landingId]=energy*.88
       }
     }
     lightState={daylight:day,sunDir:asXYZ(direction),sunStrength,apertures,lamps:fixture.lamps,shades,stairPrior}
@@ -665,6 +742,7 @@ export function createRealtimeGi(options:Options){
     uniforms.giOrigin.value.copy(v(layout.grid.origin));uniforms.giDims.value.copy(v(layout.grid.dims));uniforms.giStep.value=layout.grid.step
     uniforms.giRoomGrid.value.set(...layout.labels.origin.toArray(),...layout.labels.dims.toArray())
     uniforms.giHouseZ.value.set(layout.domains[0]?.offsetZ??0,layout.domains[1]?.offsetZ??layout.domains[0]?.offsetZ??0)
+    uniforms.giExteriorEnvelopes.value[0].copy(envelopeUniform(layout.exterior[0]));uniforms.giExteriorEnvelopes.value[1].copy(envelopeUniform(layout.exterior[1]));uniforms.giEntryRecess.value.copy(envelopeUniform(layout.recess))
   }
   function fail(error:unknown){
     if(disposed)return
@@ -702,7 +780,7 @@ export function createRealtimeGi(options:Options){
         uniforms.giLampDirect.value=texLampDirect;uniforms.giLampAtlasWidth.value=lampAtlasWidth
         localSelection.fill(-1)
         texEnergy.needsUpdate=true;texDirection.needsUpdate=true
-        ready=true;pending=false;probes=result.valid;rays=result.rays;lastSolveMs=result.milliseconds
+        ready=true;pending=false;probes=result.valid;exteriorProbes=result.exteriorProbes;spillWindows=result.spillWindows;spillEnergy=result.spillEnergy;uniforms.giSpillEnabled.value=Number(spillEnergy>.0001);rays=result.rays;lastSolveMs=result.milliseconds
         blendStart=performance.now();dirty=true
         ambient.intensity=.012+.88*(lightState?.daylight??0)
       }
@@ -712,7 +790,7 @@ export function createRealtimeGi(options:Options){
     }catch(error){fail(error)}
   }
   function geometrySignature(s:SceneSettings){
-    return JSON.stringify({...s,hour:undefined,season:undefined,lightingMode:undefined,lampMode:undefined,lights:undefined,people:undefined,peopleMoving:undefined,raffstoreExtension:undefined,raffstoreTilt:undefined})
+    return JSON.stringify({...s,hour:undefined,season:undefined,lightingMode:undefined,lampMode:undefined,lights:undefined,tvArt:undefined,people:undefined,peopleMoving:undefined,raffstoreExtension:undefined,raffstoreTilt:undefined,raffstoreOverrides:undefined})
   }
   function sourceSignature(){
     const s=lightState
@@ -746,17 +824,8 @@ export function createRealtimeGi(options:Options){
     }catch(error){fail(error)}
   }
 
-  function updateLocalLights(now:number){
-    if(ready&&now-lastLampCheck<65&&uniforms.giBlend.value>=1)return false
-    lastLampCheck=now
-    const cameraPos=options.camera.getWorldPosition(new T.Vector3())
-    const roomId=roomLabelAt(layout.domains,cameraPos)
-    options.camera.updateMatrixWorld()
-    const candidates=ready&&lightState?lightState.lamps.map((lamp,index)=>{
-      const lampId=roomLabelAt(layout.domains,v(lamp.point))
-      return {lamp,index,priority:localLampPriority(lamp,options.camera,roomId>0&&roomId===lampId,localSelection.includes(index))}
-    }).filter(x=>x.priority>.025).sort((a,b)=>b.priority-a.priority):[]
-    const chosen=candidates.slice(0,localLights.length)
+  function updateLocalLights(){
+    const chosen=ready&&lightState?stableLocalLampSelection(lightState.lamps,localLights.length):[]
     const assignments=localLights.map((_,i)=>chosen.find(c=>c.index===localSelection[i]))
     for(let i=0;i<assignments.length;i++)if(!assignments[i])assignments[i]=chosen.find(c=>!assignments.includes(c))
     let changed=false
@@ -780,7 +849,6 @@ export function createRealtimeGi(options:Options){
       uniforms.giLocalColor.value[i].set(...lamp.rgb,1)
       uniforms.giLocalAim.value[i].set(...lamp.direction,Math.cos(angle))
     }
-    void now
     return changed
   }
 
@@ -807,10 +875,7 @@ export function createRealtimeGi(options:Options){
         // re-solve when its quantized world pose changes, not every frame.
         if(now-lastVehicleCheck>250){
           lastVehicleCheck=now
-          const key=vehicles.map(name=>model.group.getObjectByName(name)).filter(Boolean).map(car=>{
-            const p=car!.getWorldPosition(new T.Vector3()),q=car!.getWorldQuaternion(new T.Quaternion())
-            return [...p.toArray().map(x=>Math.round(x*4)),...q.toArray().map(x=>Math.round(x*12))]
-          }).join()
+          const key=vehiclePoseKey(model)
           if(key!==lastVehicleKey){lastVehicleKey=key;refreshState(false)}
         }
         dirty=true;return
@@ -833,14 +898,15 @@ export function createRealtimeGi(options:Options){
       if(ready&&uniforms.giBlend.value<1){
         const blend=T.MathUtils.smoothstep(performance.now()-blendStart,0,240)
         if(blend!==uniforms.giBlend.value){uniforms.giBlend.value=blend;draw=true}
-        if(blend>=.999){restoreLamps?.();restoreLamps=undefined}
+        // The probe replaces the room fallback where valid, preserving the
+        // same real fixture list even for uncovered narrow surfaces.
       }
       // Stable scenes do not update a shadow or re-solve on camera movement.
-      draw=updateLocalLights(now)||draw
+      draw=updateLocalLights()||draw
       if(now<lastRender)lastSent=-Infinity;lastRender=now
       return draw
     },
-    diagnostics(){return {ready,revision,stateRevision,probes,rays,lastSolveMs,pending:pending||busy,mode:ready?'probes' as const:'fallback' as const,error:failed||undefined}},
+    diagnostics(){return {ready,revision,stateRevision,probes,exteriorProbes,spillWindows,spillEnergy,localLamps:localSelection.filter(i=>i>=0).map(i=>lightState?.lamps[i]?.id),rays,lastSolveMs,pending:pending||busy,mode:ready?'probes' as const:'fallback' as const,error:failed||undefined}},
     dispose(){
       if(disposed)return;disposed=true;worker?.terminate();restoreLamps?.()
       for(const [m,h] of hooks)if(m.onBeforeCompile===h.ourCompile){m.onBeforeCompile=h.compile;m.customProgramCacheKey=h.key;m.needsUpdate=true}

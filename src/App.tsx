@@ -1,4 +1,4 @@
-import { seatNicheStudy, seatNicheVariantId, framelessSeatNicheStudy } from './seatNicheStudy'
+import { seatNicheStudy } from './seatNicheStudy'
 import { familyStudies } from './familyWindows'
 import type { FamilyStudy } from './familyWindows'
 import { architectStudy, architectV2 } from './architectStair'
@@ -29,7 +29,7 @@ import './App.css'
 import { readVariantView, clearVariantView, storeVariantView, type RealtimeViewPose } from './variantView'
 const HouseScene = lazy(() => import('./HouseScene'))
 export default function App() {
-  const designName = framelessSeatNicheStudy ? 'E3.1 · Sitznische 2' : seatNicheStudy ? 'E3.1 · Sitznische' : architectV2 ? 'Architekt 2 · Offen' : architectStudy ? 'Architekt 1 · Original' : 'Entwurf E3.1'
+  const designName = seatNicheStudy ? 'E3.1 · Sitznische' : 'Entwurf E3.1'
   const carportHref=(parking:boolean|null)=>{
     const params=new URLSearchParams(location.search)
     params.set('ansicht','aussen')
@@ -38,14 +38,14 @@ export default function App() {
     return '?'+params.toString()
   }
   const cellar = basementEnvelope()
-  const currentVariant=seatNicheVariantId??(architectV2?'architekt2':architectStudy?'architekt':'latest')
+  const currentVariant=seatNicheStudy?'sitznische2':'latest'
   const [carryView]=useState(()=>{try{return readVariantView(window.sessionStorage,currentVariant)}catch{return null}})
   useEffect(()=>{try{clearVariantView(window.sessionStorage)}catch{/* optional restore */}},[])
   const carryViewRef = useRef(carryView)
   const captureView=useRef<(()=>RealtimeViewPose)|null>(null)
   const [floorId, setFloorId] = useState<FloorId>(() => {
     if(carryView&&floorIds.includes(carryView.floor))return carryView.floor
-    const requested = (architectStudy || seatNicheStudy) && new URLSearchParams(location.search).get('geschoss')
+    const requested = new URLSearchParams(location.search).get('geschoss')
     return requested === 'OG' || requested === 'DG' ? requested : 'EG'
   })
   const house = houseEnvelope(floorId)
@@ -69,7 +69,7 @@ export default function App() {
   const priorFacadeStudy = useRef<{ designId: string; appearance: FacadeStudyAppearance } | null>(null)
   const [mode, setMode] = useState<'plan' | 'orbit' | 'walk'>(() => {
     if(carryView)return carryView.mode
-    const view = (architectStudy || seatNicheStudy) && new URLSearchParams(location.search).get('ansicht')
+    const view = new URLSearchParams(location.search).get('ansicht')
     return requestedFacadeStudy || view === '3d' ? 'orbit' : view === 'rundgang' ? 'walk' : 'plan'
   })
   const [selected, setSelected] = useState(floorId === 'DG' ? 'child-north' : floorId === 'OG' ? 'bath' : 'living')
@@ -82,57 +82,26 @@ export default function App() {
   const [reset, setReset] = useState(0)
   const [info, setInfo] = useState(false)
   const [roomsOpen, setRoomsOpen] = useState(false)
-  const [versions, setVersions] = useState<Array<{ id: string; name: string }>>([])
-  const [currentVersion, setCurrentVersion] = useState('latest')
   const canvasArea = useRef<HTMLDivElement>(null)
   const captureImage = useRef<(() => Promise<Blob>) | null>(null)
   const [exporting, setExporting] = useState(false)
   const [exportError, setExportError] = useState('')
 
-  useEffect(() => {
-    // Detect current version from URL path
-    const pathParts = window.location.pathname.replace(/\/+$/, '').split('/')
-    const lastPart = pathParts[pathParts.length - 1]
-    
-    fetch('./versions.json')
-      .then(res => res.json())
-      .then((data: Array<{ id: string; name: string }>) => {
-        if (Array.isArray(data)) {
-          setVersions(data)
-          const matched = data.find(v => v.id === lastPart)
-          if (matched) {
-            setCurrentVersion(matched.id)
-          } else if (lastPart === 'latest' || lastPart === '') {
-            setCurrentVersion('latest')
-          }
-        }
-      })
-      .catch(() => {})
-  }, [])
-
-  const switchVersion = (targetVersionId: string) => {
-    const isVariant = targetVersionId==='latest'||['architekt','architekt2','sitznische','sitznische2'].includes(targetVersionId)
-    if(isVariant&&targetVersionId!==currentVariant&&mode!=='plan'){
+  const switchVersion = (target: string) => {
+    if ((target !== 'latest' && target !== 'sitznische2') || target === currentVariant) return
+    if(mode!=='plan'){
       const pose=captureView.current?.()
-      if(pose)try{storeVariantView(window.sessionStorage,targetVersionId,pose)}catch{/* variant still opens */}
+      if(pose)try{storeVariantView(window.sessionStorage,target,pose)}catch{/* variant still opens */}
     }
-    if (targetVersionId === 'architekt' || targetVersionId === 'architekt2' || targetVersionId === 'sitznische' || targetVersionId === 'sitznische2') {
-      window.location.search = '?variante='+targetVersionId
-      return
-    }
-    if ((architectStudy || seatNicheStudy) && targetVersionId === 'latest') {
-      window.location.search = ''
-      return
-    }
-    if (targetVersionId === currentVersion) return
-    const isRootOrLatest = currentVersion === 'latest' && !window.location.pathname.includes('/latest')
-    let targetPath = ''
-    if (isRootOrLatest) {
-      targetPath = targetVersionId === 'latest' ? './' : `./${targetVersionId}/`
-    } else {
-      targetPath = targetVersionId === 'latest' ? '../latest/' : `../${targetVersionId}/`
-    }
-    window.location.href = targetPath
+    const url=new URL(location.href)
+    if(target==='latest')url.searchParams.delete('variante')
+    else url.searchParams.set('variante',target)
+    url.searchParams.delete('entwurf')
+    url.searchParams.delete('fassade')
+    if(mode==='plan'&&exterior)url.searchParams.set('ansicht','aussen')
+    else if(mode==='plan'){url.searchParams.delete('ansicht');url.searchParams.set('geschoss',floorId)}
+    else {url.searchParams.set('ansicht',mode==='walk'?'rundgang':'3d');url.searchParams.set('geschoss',floorId)}
+    window.location.href=url.href
   }
 
   useEffect(() => {
@@ -187,52 +156,33 @@ export default function App() {
         <p>{architectStudy || seatNicheStudy ? designName.toUpperCase() : 'EG HOLZHAUS · ENTWURF E3.1'} · OHNE KELLER</p>
       </div>
       <div className="project-state">
-        {versions.length > 0 ? (
-          <div className="version-selector-wrap">
-            <span className="status-dot" />
-            <span className="version-label">Stand:</span>
-            <div className="version-select-box">
-              <select
-                className="version-select"
-                value={seatNicheVariantId ?? (architectV2 ? 'architekt2' : architectStudy ? 'architekt' : currentVersion)}
-                onChange={e => switchVersion(e.target.value)}
-                aria-label="Entwurfsstand auswählen"
-              >
-                <option value="sitznische">E3.1 · Sitznische</option>
-                <option value="sitznische2">E3.1 · Sitznische 2</option>
-                <option value="architekt">Architekt 1 · Original</option>
-                <option value="architekt2">Architekt 2 · Offen</option>
-                {versions.map(v => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={14} className="version-select-arrow" />
-            </div>
+        <div className="version-selector-wrap">
+          <span className="status-dot" />
+          <span className="version-label">Entwurf:</span>
+          <div className="version-select-box">
+            <select className="version-select" value={currentVariant} onChange={event=>switchVersion(event.target.value)} aria-label="Entwurfsstand auswählen">
+              <option value="latest">E3.1</option>
+              <option value="sitznische2">Sitznische</option>
+            </select>
+            <ChevronDown size={14} className="version-select-arrow" />
           </div>
-        ) : (
-          <><span className="status-dot" /> <span className="revision">{designName}</span></>
-        )}
+        </div>
       </div>
-      <select className="mobile-design-select" aria-label="Grundrissvariante auswählen" value={seatNicheVariantId ?? (architectV2?'architekt2':architectStudy?'architekt':'latest')} onChange={event=>switchVersion(event.target.value)}>
-        <option value="latest">E3.1</option><option value="sitznische">Sitznische</option><option value="sitznische2">Sitznische 2</option><option value="architekt">Architekt 1</option><option value="architekt2">Architekt 2</option>
+      <select className="mobile-design-select" aria-label="Grundrissvariante auswählen" value={currentVariant} onChange={event=>switchVersion(event.target.value)}>
+        <option value="latest">E3.1</option><option value="sitznische2">Sitznische</option>
       </select>
       <button className="icon-button" onClick={() => setInfo(true)} title="Planungsannahmen" aria-label="Planungsannahmen"><Info size={20} /></button>
     </header>
     <div className="workspace">
       <aside id="house-rooms" className={`sidebar ${roomsOpen ? 'is-open' : ''}`}>
         {exterior ? <><div className="sidebar-heading"><span className="eyebrow">GRUNDSTÜCK</span><span className="small-index">OST + WEST</span></div><div className="floor-heading"><h2>Außenanlagen</h2>{doubleCarport ? <a className="variant-label" href={carportHref(null)}>Einzelcarport vergleichen</a> : <a className="variant-label" href={carportHref(false)}>Doppelcarport ansehen</a>}</div><div className="level-metrics"><div><strong>{format(siteArea)}<small> m²</small></strong><span>Grundstück im Modell</span></div><div><strong>{siteHalfArea.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<small> m²</small></strong><span>Je Hälfte · exakt 50 %</span></div></div>{doubleCarport && <nav className="double-study-menu" aria-label="Carport-Belegung"><a href={carportHref(false)} aria-current={doubleBikes?'page':undefined}>Auto + Räder</a><a href={carportHref(true)} aria-current={!doubleBikes?'page':undefined}>2 Autos</a>{doubleStudy&&<a href="?ansicht=aussen">E3.1</a>}</nav>}<p className="variant-label" data-survey-note>Flurstück 74 · {deedParcelArea} m² laut Grundbuch. Kontur aus Flurkarte und BayernAtlas; Teilung noch nicht vermessen.</p><div className="room-list" aria-label="Außenobjekte">{siteItems.filter(item => !item.id.startsWith('approach') && !item.id.startsWith('access')).map(item => <button key={item.id} className={`room-row ${siteItem.id === item.id ? 'active' : ''}`} aria-pressed={siteItem.id === item.id} onClick={() => setSiteItem(item)}><span className="room-swatch" style={{ background: item.color }} /><span>{item.name}</span></button>)}</div><section className="room-detail" aria-live="polite"><div className="eyebrow">AUSSENMASSE</div><h3>{siteItem.name}</h3><p>{siteItem.details}</p>{doubleBalance && <p data-double-balance>Studie{hasEntryRecess ? ' · Eingangsrücksprung ohne separates Vordach' : ''} · GRZ I {doubleBalance.main.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² · GRZ II {doubleBalance.full.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})} m² / {doubleBalance.ratio.toLocaleString('de-DE',{minimumFractionDigits:3,maximumFractionDigits:3})}. Mit Trittplatten statt voller Wegfläche rechnerisch {doubleBalance.plateRatio.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:3})}; keine gesicherte GRZ-Erleichterung.</p>}{siteItem.id === 'carport-east' && !doubleCarport && <p>3,00 m Abstand zur Südgrenze im Modell. Pkw-Zufahrt von der Straße und Radzugang von der Hausseite getrennt. Zweiter Stellplatz bleibt unverändert. Entwurfsvariante: Baugrenzen, Abstände und GRZ mit EG prüfen.</p>}{siteItem.id === 'carport-east' && doubleCarport && <p>0,50 m Straßengrenze im Modell; vordere 2,50 m ohne Seitenwände. 5,20 × 5,50 m. Durchgang in der rechten Bucht integriert, rückseitig 1,30 m offen. Rechte Stellfläche vor Pkw-Nutzung freiräumen; bei zwei geparkten Pkw kein gesicherter breiter Fußweg. Stellflächen je 2,40 × 5,00 m, Mindestbreite und unabhängige Nutzung mit Bauamt klären. Ausnahmegenehmigung erforderlich.</p>}{siteItem.id === 'carport-west' && <p>3,00 m Abstand zur Südgrenze im Modell; der Westcarport bleibt unverändert.</p>}{siteItem.id === 'bins-east' && <p>Flaches Dach, belüftete Holzfronten, separates Fach darüber. Zum vollständigen Öffnen kann die große Tonne vorgezogen werden.</p>}{siteItem.id === 'bins-west' && <p>Kompost, Restmüll, Papier: je eine schematische 240-l-Tonne, 60 × 75 cm. Bedienfläche davor 0,90 m tief.</p>}{siteItem.id === 'open-east' && <p>In 3D das rote oder blaue Auto antippen. Beide Stellplätze bleiben im Modell unabhängig nutzbar.</p>}{siteItem.id === 'open-west' && <p>5,00 m Stellplatzlänge.</p>}</section></> : <>
-        <div className="sidebar-heading"><span className="eyebrow">ENTWURF</span><span className="small-index">{architectStudy ? 'ARCHITEKT / OST' : framelessSeatNicheStudy ? 'SITZNISCHE 2 / OST' : seatNicheStudy ? 'SITZNISCHE / OST' : 'E3.1 / OST'}</span></div>
+        <div className="sidebar-heading"><span className="eyebrow">ENTWURF</span><span className="small-index">{seatNicheStudy ? 'SITZNISCHE / OST' : 'E3.1 / OST'}</span></div>
         {!doubleStudy && <nav className="design-variants" aria-label="Grundrissvariante">
-          <a href="?" onClick={event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();switchVersion('latest')}}} aria-current={!architectStudy&&!seatNicheStudy?'page':undefined}>E3.1</a>
-          <a href="?variante=sitznische" onClick={event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();switchVersion('sitznische')}}} aria-current={seatNicheVariantId==='sitznische'?'page':undefined}>Sitznische</a>
-          <a href="?variante=sitznische2" onClick={event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();switchVersion('sitznische2')}}} aria-current={framelessSeatNicheStudy?'page':undefined}>Sitznische 2</a>
-          <a href="?variante=architekt" onClick={event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();switchVersion('architekt')}}} aria-current={architectStudy&&!architectV2?'page':undefined}>Architekt 1</a>
-          <a href="?variante=architekt2" onClick={event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();switchVersion('architekt2')}}} aria-current={architectV2?'page':undefined}>Architekt 2</a>
+          <a href="?" onClick={event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();switchVersion('latest')}}} aria-current={currentVariant==='latest'?'page':undefined}>E3.1</a>
+          <a href="?variante=sitznische2" onClick={event=>{if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();switchVersion('sitznische2')}}} aria-current={currentVariant==='sitznische2'?'page':undefined}>Sitznische</a>
         </nav>}
         {danishStandard && <div className="family-study">
-          <label>Hausentwurf
+          <label>Fenster- und Stilkonzept
             <select value={settings.familyStudy ?? ''} onChange={event => {
               const study = event.target.value as FamilyStudy
               setSettings(previous => applyFamilyStudy(previous,study))
@@ -263,7 +213,7 @@ export default function App() {
             </select>
           </label>}
           {bathError && <small role="alert">{bathError}</small>}
-          <small>Der Hausentwurf setzt Fenster, Bad und Außenfarben neu. Eigene Änderungen vorher in 3D speichern.</small>
+          <small>Das Stilkonzept setzt Fenster, Bad und Außenfarben neu. Eigene Änderungen vorher in 3D speichern.</small>
         </div>}
         <div className="variant-label">{(floorId === 'KG' ? cellar : house).width.toLocaleString('de-DE', { minimumFractionDigits: 2 })} × {(floorId === 'KG' ? cellar : house).depth.toLocaleString('de-DE', { minimumFractionDigits: 2 })} m · Osthälfte · Ohne Keller</div>
         <div className="floor-heading"><h2>{floor.name}</h2><span>{floorId}</span></div>

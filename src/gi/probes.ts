@@ -14,8 +14,12 @@ export type ApertureSample = {
 export type LampSample = {id:string; point:XYZ; direction:XYZ; rgb:XYZ; lumens:number; beam:number; radius:number; factor:number; kind?:string}
 export type Shade = {extension:number;tilt:number}
 export type LightState = { daylight:number; sunDir:XYZ; sunStrength:number; apertures:ApertureSample[]; lamps:LampSample[]; shades:Record<string,Shade>; dynamic:Triangles; stairPrior?:Record<number,number> }
-export type ProbeResult = { energy:Uint8Array; direction:Uint8Array; roomMean:Uint8Array; lampDirect:Uint8Array; lampCount:number; valid:number; milliseconds:number; rays:number }
+export type ProbeResult = { energy:Uint8Array; direction:Uint8Array; roomMean:Uint8Array; lampDirect:Uint8Array; lampCount:number; valid:number; exteriorProbes:number; spillWindows:number; spillEnergy:number; milliseconds:number; rays:number }
 export const GI_MAX_ENERGY = 4
+// Reserve a distinct label for the *outside* of the building envelope. It
+// never participates in interior diffuse transport or room mean fallback.
+export const GI_EXTERIOR = 255
+const SPILL_RANGE = 4.0
 export const emptyTriangles = ():Triangles=>({positions:new Float32Array(0), albedo:new Float32Array(0)})
 const V = (p:XYZ)=>new Vector3(...p)
 const clamp=(x:number,a=0,b=1)=>Math.min(b,Math.max(a,x))
@@ -137,8 +141,10 @@ function sources(state:LightState,world:Visibility):Emission[]{
 export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
   const staticBvh=makeBvh(staticGeometry)
   const [nx,ny,nz]=grid.dims,n=nx*ny*nz
-  const points=Array.from({length:n},(_,i)=>grid.labels[i]?V(gridPoint(grid,i)):null)
+  const points=Array.from({length:n},(_,i)=>grid.labels[i]&&grid.labels[i]!==GI_EXTERIOR?V(gridPoint(grid,i)):null)
   const validIds=points.flatMap((p,i)=>p?[i]:[])
+  const exteriorIds=Array.from({length:n},(_,i)=>i).filter(i=>grid.labels[i]===GI_EXTERIOR)
+  const exteriorPoints=exteriorIds.map(i=>V(gridPoint(grid,i)))
   // Six neighbour graph. Build and verify static sight once, then test moving
   // doors for each solve. No crossing walls, even where room IDs differ.
   const offsets=[[-1,0,0],[1,0,0],[0,-1,0],[0,1,0],[0,0,-1],[0,0,1]]
@@ -157,6 +163,85 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
   staticVisibility.dispose()
   const delta=new Vector3(),view=new Vector3()
   const staticSourceVisibility=new Map<string,Uint8Array>()
+  const staticSpillVisibility=new Map<string,Uint8Array>()
+
+  // Only actual apertures reradiate the warm interior/lamps outside. This
+  // extra cache stores outdoor samples in world space, independently of
+  // camera, and never gives an opaque wall the ability to emit light.
+  function windowSpill(state:LightState,world:Visibility,artificial:Float32Array,energy:Uint8Array,direction:Uint8Array) {
+    const field=new Float32Array(exteriorIds.length*6)
+    const windows=new Set<string>()
+    const normal=new Vector3(),inside=new Vector3(),outside=new Vector3(),ray=new Vector3()
+    for(const sample of state.apertures){
+      normal.fromArray(sample.normal).normalize()
+      outside.fromArray(sample.outside)
+      inside.fromArray(sample.point).addScaledVector(normal,-outside.distanceTo(V(sample.point))-.055)
+      // A closed opaque door, actual window mullion or other blocked opening
+      // does not radiate through its casing or outside the physical shaft.
+      if(!world.visible(inside,outside,.018))continue
+      const center=inside.clone().sub(V(grid.origin)).divideScalar(grid.step)
+      const nReach=Math.ceil(1.35/grid.step)
+      const nearest:{i:number,d:number}[]=[]
+      for(let z=Math.floor(center.z)-nReach;z<=Math.ceil(center.z)+nReach;z++)
+        for(let y=Math.floor(center.y)-nReach;y<=Math.ceil(center.y)+nReach;y++)
+          for(let x=Math.floor(center.x)-nReach;x<=Math.ceil(center.x)+nReach;x++){
+            if(x<0||y<0||z<0||x>=nx||y>=ny||z>=nz)continue
+            const i=gridIndex(grid,x,y,z),p=points[i]
+            if(!p||ray.subVectors(p,inside).dot(normal)>.18)continue
+            const d=ray.lengthSq()
+            if(d<=1.35**2)nearest.push({i,d})
+          }
+      nearest.sort((a,b)=>a.d-b.d)
+      const rgb:XYZ=[0,0,0]
+      let weight=0,count=0
+      for(const {i,d} of nearest){
+        if(!world.visible(points[i]!,inside,.018))continue
+        const w=1/(.12+d)
+        weight+=w
+        for(let c=0;c<3;c++)rgb[c]+=artificial[i*3+c]*w
+        if(++count>=6)break
+      }
+      if(weight<=0)continue
+      for(let c=0;c<3;c++)rgb[c]/=weight
+      if(luma(...rgb)<.002)continue
+      windows.add(sample.id)
+      const key=sample.id+':'+sample.outside.map(p=>p.toFixed(5)).join(',')
+      let cache=staticSpillVisibility.get(key)
+      if(!cache){cache=new Uint8Array(exteriorIds.length);staticSpillVisibility.set(key,cache)}
+      for(let j=0;j<exteriorIds.length;j++){
+        ray.subVectors(exteriorPoints[j],outside)
+        const d2=ray.lengthSq()
+        if(d2<.0004||d2>SPILL_RANGE**2)continue
+        ray.multiplyScalar(1/Math.sqrt(d2))
+        const facing=ray.dot(normal)
+        if(facing<=.03)continue
+        const transmission=shadeTransmission(sample,state.shades[sample.id],ray)
+        const fade=1-clamp((Math.sqrt(d2)-SPILL_RANGE*.68)/(SPILL_RANGE*.32))
+        // Warm diffuse radiance from the actual window area, attenuated by
+        // pane transmission, the opening normal and inverse square distance.
+        const flux=.94*sample.area*facing*transmission*fade*fade/(d2+.25)
+        if(flux*luma(...rgb)<.00015)continue
+        if(!cache[j])cache[j]=world.visible(outside,exteriorPoints[j],.018,1)?1:2
+        if(cache[j]===2||(state.dynamic.positions.length&&!world.visible(outside,exteriorPoints[j],.018,2)))continue
+        const ix=j*6
+        const r=rgb[0]*flux,g=rgb[1]*flux,b=rgb[2]*flux,lum=luma(r,g,b)
+        field[ix]+=r;field[ix+1]+=g;field[ix+2]+=b
+        field[ix+3]-=lum*ray.x;field[ix+4]-=lum*ray.y;field[ix+5]-=lum*ray.z
+      }
+    }
+    let spillEnergy=0
+    for(let j=0;j<exteriorIds.length;j++){
+      const i=exteriorIds[j],out=i*4,ix=j*6
+      const lum=Math.max(.00001,luma(field[ix],field[ix+1],field[ix+2]))
+      spillEnergy+=luma(field[ix],field[ix+1],field[ix+2])
+      for(let c=0;c<3;c++){
+        energy[out+c]=Math.round(255*Math.sqrt(clamp(field[ix+c]/GI_MAX_ENERGY)))
+        direction[out+c]=Math.round(127.5*(1+clamp(field[ix+3+c]/lum,-1,1)))
+      }
+      energy[out+3]=255;direction[out+3]=GI_EXTERIOR
+    }
+    return {spillWindows:windows.size,spillEnergy}
+  }
   function solve(state:LightState):ProbeResult{
     const started=performance.now(), world=new Visibility(staticBvh,state.dynamic)
     try{
@@ -169,6 +254,10 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
         return cached
       })
       const direct=new Float32Array(n*6),links=new Int32Array(edges)
+      // Keep artificial light separate from daytime sky/sun transport. Only
+      // this component may become outgoing window radiance.
+      const spillActive=exteriorIds.length>0&&state.lamps.some(l=>l.factor>.001&&l.lumens>0)
+      const lampIncident=spillActive?new Float32Array(n*3):undefined
       const lampCount=state.lamps.length, lampDirect=new Uint8Array(n*lampCount)
       for(const i of validIds){
         const p=points[i]!,ix=i*6
@@ -209,6 +298,7 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
           if(e.lampIndex!==undefined)lampDirect[e.lampIndex*n+i]=Math.round(255*Math.sqrt(clamp(energy/GI_MAX_ENERGY)))
           const r=e.rgb[0]*energy,g=e.rgb[1]*energy,b=e.rgb[2]*energy,lum=luma(r,g,b)
           direct[ix]+=r;direct[ix+1]+=g;direct[ix+2]+=b
+          if(lampIncident&&e.kind==='lamp'){lampIncident[i*3]+=r;lampIncident[i*3+1]+=g;lampIncident[i*3+2]+=b}
           direct[ix+3]+=lum*delta.x;direct[ix+4]+=lum*delta.y;direct[ix+5]+=lum*delta.z
         }
         // Dynamic leaf visibility is re-tested on every solve (closed/open
@@ -223,9 +313,11 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
       // light can travel around a corner / through stair openings, but not
       // through a solid wall. Reflections progressively take a subtle warm tint.
       let prev=new Float32Array(direct), next=new Float32Array(n*6)
+      let lampPrev=lampIncident?.slice(),lampNext=lampIncident?.slice()
       const iterations=7
       for(let iteration=0;iteration<iterations;iteration++){
         next.set(direct)
+        if(lampNext&&lampIncident)lampNext.set(lampIncident)
         for(const i of validIds){
           const ix=i*6,p=points[i]!
           let degree=0
@@ -239,12 +331,14 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
             const jx=j*6
             const r=prev[jx]*scale*.92,g=prev[jx+1]*scale*.88,b=prev[jx+2]*scale*.80
             next[ix]+=r;next[ix+1]+=g;next[ix+2]+=b
+            if(lampPrev&&lampNext){lampNext[i*3]+=lampPrev[j*3]*scale*.92;lampNext[i*3+1]+=lampPrev[j*3+1]*scale*.88;lampNext[i*3+2]+=lampPrev[j*3+2]*scale*.80}
             delta.subVectors(points[j]!,p).normalize()
             const lum=luma(r,g,b)*.30
             next[ix+3]+=lum*delta.x;next[ix+4]+=lum*delta.y;next[ix+5]+=lum*delta.z
           }
         }
         const tmp=prev;prev=next;next=tmp
+        const lampTmp=lampPrev;lampPrev=lampNext;lampNext=lampTmp
       }
       const energy=new Uint8Array(n*4), direction=new Uint8Array(n*4), roomMean=new Uint8Array(256*4)
       const roomTotals=new Float32Array(256*4)
@@ -274,7 +368,11 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
         for(let c=0;c<3;c++)roomMean[i+c]=Math.round(255*Math.sqrt(clamp(roomTotals[i+c]/count/GI_MAX_ENERGY)))
         roomMean[i+3]=255
       }
-      return {energy,direction,roomMean,lampDirect,lampCount,valid:validIds.length,milliseconds:performance.now()-started,rays:world.rays+staticRays}
+      const spill=lampPrev?windowSpill(state,world,lampPrev,energy,direction):{spillWindows:0,spillEnergy:0}
+      // A switched-off exterior field is explicitly black, with valid labels
+      // for interpolation. No persistent light survives a lamp toggle.
+      if(!lampPrev)for(const i of exteriorIds){energy[i*4+3]=255;direction[i*4]=direction[i*4+1]=direction[i*4+2]=128;direction[i*4+3]=GI_EXTERIOR}
+      return {energy,direction,roomMean,lampDirect,lampCount,valid:validIds.length,exteriorProbes:exteriorIds.length,...spill,milliseconds:performance.now()-started,rays:world.rays+staticRays}
     }finally{world.dispose()}
   }
   return { solve, dispose(){staticBvh?.geometry.dispose()} }

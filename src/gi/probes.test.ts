@@ -78,3 +78,55 @@ describe('directional visibility-aware diffuse cache',()=>{
     }finally{solver.dispose()}
   })
 })
+
+describe('world-space window light spill',()=>{
+  const lamp={id:'living-pendant',point:[1.15,1.4,1.3] as XYZ,direction:[0,-1,0] as XYZ,rgb:[1,.8,.5] as XYZ,lumens:1000,beam:280,radius:.1,factor:1}
+  // Interior to the right of an actual wall; a 1.1x1.2m opening is the only
+  // hole in that wall. Exterior labels have no transport edge into the rooms.
+  function wallWithOpening(){
+    const positions:number[]=[],albedo:number[]=[]
+    function section(y0:number,y1:number,z0:number,z1:number){
+      positions.push(0,y0,z0,0,y1,z0,0,y1,z1,0,y0,z0,0,y1,z1,0,y0,z1)
+      albedo.push(.8,.8,.8,.8,.8,.8)
+    }
+    section(-1,.65,-1,4);section(2,4,-1,4);section(.65,2,-1,.75);section(.65,2,1.85,4)
+    return {positions:new Float32Array(positions),albedo:new Float32Array(albedo)}
+  }
+  const g:Grid={origin:[-3.5,.1,.25],step:.5,dims:[13,6,6],labels:new Uint8Array(13*6*6)}
+  for(let z=0;z<6;z++)for(let y=0;y<6;y++)for(let x=0;x<13;x++){
+    const i=gridIndex(g,x,y,z),p=g.origin[0]+x*g.step
+    g.labels[i]=p<0?255:p>0?1:0
+  }
+  it('casts visible, finite warm radiance through the window; removes it when switched off or shaded',()=>{
+    const solver=createProbeSolver(g,wallWithOpening())
+    const near:XYZ=[-1.0,1.1,1.25],far:XYZ=[-3.0,1.1,1.25]
+    const night=state({daylight:0,lamps:[lamp]})
+    try{
+      const on=solver.solve(night)
+      const off=solver.solve({...night,lamps:[{...lamp,factor:0}]})
+      const roller=solver.solve({...night,shades:{window:{extension:1,tilt:0}}})
+      expect(on.spillWindows).toBe(1)
+      expect(mean(sampleProbeField(g,on,near,255))).toBeGreaterThan(.015)
+      expect(mean(sampleProbeField(g,on,far,255))).toBeLessThan(.35*mean(sampleProbeField(g,on,near,255)))
+      expect(mean(sampleProbeField(g,roller,near,255))).toBeLessThan(.10*mean(sampleProbeField(g,on,near,255)))
+      expect(off.spillEnergy).toBe(0)
+      expect(mean(sampleProbeField(g,off,near,255))).toBe(0)
+      expect(on.roomMean[255*4+3]).toBe(0) // no ambient whole-exterior mean
+      expect(solver.solve(night).energy).toEqual(on.energy)
+    }finally{solver.dispose()}
+  })
+  it('never creates spill through opaque walls, nor behind an exterior occluder',()=>{
+    const closed=wall(0),barrier=wall(-1.6),withBarrier=wallWithOpening()
+    const merged={positions:new Float32Array([...withBarrier.positions,...barrier.positions]),albedo:new Float32Array([...withBarrier.albedo,...barrier.albedo])}
+    const noWindow=createProbeSolver(g,closed),open=createProbeSolver(g,merged)
+    const night=state({daylight:0,lamps:[lamp]})
+    try{
+      expect(noWindow.solve(night).spillEnergy).toBe(0)
+      const result=open.solve(night)
+      expect(mean(sampleProbeField(g,result,[-.8,1.1,1.25],255))).toBeGreaterThan(.015)
+      expect(mean(sampleProbeField(g,result,[-2.2,1.1,1.25],255))).toBeLessThan(.001)
+      const unlitDay=open.solve(state({daylight:1,lamps:[]}))
+      expect(unlitDay.spillEnergy).toBe(0)
+    }finally{noWindow.dispose();open.dispose()}
+  })
+})

@@ -13,6 +13,7 @@ import { createCarParking } from './carParking'
 import { parkingVehicleNames } from './parkingPaths'
 import type { ParkingId } from './parkingPaths'
 import { addEastBicycles, addEastBinCabinet } from './carportAccessories'
+import { createCarportFixture } from './exteriorFixtures'
 import { createContextTree } from './contextTree'
 import { createHedge, createShrub } from './outdoorFoliage'
 import { improveNeighborhoodSurfaces, createHedgeTexture, metricUV } from './outdoorSurfaces'
@@ -358,6 +359,7 @@ export function createSurroundings() {
       for (const x of [x0,x1]) solid(x,g+headroom,north+x0,post,beamH,canopy.depth-2*x0,eastBeam,'carport-timber-side-beam')
       for (const z of [north+.095,south-.215]) solid(x0+post,g+headroom,z,x1-x0-post,beamH,doubleCarport?.16:.12,eastBeam,'carport-timber-header')
       for(let z=north+.40;z<south-.25;z+=.42) box(structure,x0+post,g+headroom+.102,z,x1-x0-post,.085,doubleCarport?.064:.043,eastBeam).name='carport-exposed-joist'
+      structure.add(createCarportFixture(canopy,carport,g,headroom,materials))
       solid(.031,g+roofTop-.101,north+.031,canopy.width-.062,.062,canopy.depth-.062,eastBeam,'carport-timber-deck')
       box(structure,.012,g+roofTop-.036,north+.012,canopy.width-.024,.024,canopy.depth-.024,eastCarportMembrane).name='carport-membrane'
       for (const x of [0,canopy.width-.028]) box(structure,x,g+roofTop-fascia,north,.028,fascia,canopy.depth,eastCarportMetal).name='carport-metal-edge'
@@ -504,5 +506,5 @@ export function createSurroundings() {
   }
   const posts = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fence, fenceMatrices.length)
   fenceMatrices.forEach((matrix, index) => posts.setMatrixAt(index, matrix)); posts.castShadow = true; posts.receiveShadow = true; posts.name = 'boundary-fence'; garden.add(posts)
-  return { neighborhood, garden, colliders, activateVehicle(object: THREE.Object3D) { return carParking?.activate(object) ?? false }, activateVehicleId(id:ParkingId) { return carParking?.activateId(id) ?? false }, updateVehicle(delta: number, reducedMotion: boolean) { return carParking?.update(delta, reducedMotion) ?? false }, setWoodTone(side: 'east' | 'west', tone: number) { const color = (woodTones[tone] ?? woodTones[0]).color; carportWood[side].color.set(color); if (side === 'east') eastBeam.color.set(color) }, dispose() { for (const group of [neighborhood, garden]) group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); if (object instanceof THREE.InstancedMesh) object.dispose() } }); materials.forEach(material => material.dispose()); textures.forEach(texture => texture.dispose()) } }
+  return { neighborhood, garden, colliders, activateVehicle(object: THREE.Object3D) { return carParking?.activate(object) ?? false }, activateVehicleId(id:ParkingId) { return carParking?.activateId(id) ?? false }, updateVehicle(delta: number, reducedMotion: boolean) { return carParking?.update(delta, reducedMotion) ?? false }, setWoodTone(side: 'east' | 'west', tone: number) { const color = (woodTones[tone] ?? woodTones[0]).color; carportWood[side].color.set(color); if (side === 'east') eastBeam.color.set(color) }, dispose() { for (const group of [neighborhood, garden]) group.traverse(object => { if (object instanceof THREE.Mesh) { object.geometry.dispose(); if (object instanceof THREE.InstancedMesh) object.dispose() } else if(object instanceof THREE.SpotLight)object.dispose() }); materials.forEach(material => material.dispose()); textures.forEach(texture => texture.dispose()) } }
 }

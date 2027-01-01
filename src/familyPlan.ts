@@ -1,7 +1,7 @@
 import type { Floor, Furniture, Rect, Wall } from './model'
 import type { BathPlan } from './familyWindows'
 import { subtract } from './suedostStudy'
-import { windowPanels } from './windowLayout'
+import { frenchBalconyTop, windowPanels } from './windowLayout'
 import { crossShower as q } from './crossShower'
 
 const fixture = (id: string, kind: Furniture['kind'], x: number, z: number, width: number, depth: number, height: number, angle = 0): Furniture =>
@@ -136,7 +136,7 @@ export function describeFamilyRooms(floor: Floor, modern: boolean) {
   const info = (id:string) => {
     const o = byId(id), layout = o.windowLayout, n = windowPanels(o).filter(p=>!p.fixed).length
     return cm(o.width)+' × '+cm(o.height)+' cm, BRH '+cm(o.sill)+' cm'+(n ? ', '+n+' Drehflügel' : ', fest')+
-      (layout?.lowerFixed ? ', festes Unterlicht' : '')+(layout?.frenchBalcony ? ', Glasbrüstung OK '+cm(layout.frenchBalcony)+' cm' : '')
+      (layout?.lowerFixed ? ', festes Unterlicht' : '')+(frenchBalconyTop(o) ? ', Glasbrüstung OK '+cm(frenchBalconyTop(o))+' cm' : '')
   }
   for(const room of floor.rooms) {
     switch(room.id) {

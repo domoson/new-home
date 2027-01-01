@@ -14,7 +14,7 @@ import * as Slider from '@radix-ui/react-slider'
 import { canvasPng } from './exportImage'
 import { anchorWalkZoom, createWalkGesture, walkDefaultFov, zoomFov } from './walkGestures'
 import type { WalkView } from './walkGestures'
-import { ChevronDown, Columns3, Copy, DoorOpen, House, Lightbulb, LightbulbOff, MousePointer2, PanelsTopLeft, Plus, RotateCcw, Settings2, Sun, Trash2, X } from 'lucide-react'
+import { BrickWall, ChevronDown, Columns3, Copy, DoorOpen, House, Lightbulb, LightbulbOff, MousePointer2, PanelsTopLeft, Plus, RotateCcw, Settings2, Sun, Trash2, X } from 'lucide-react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
@@ -28,6 +28,7 @@ import type { ParkingId } from './parkingPaths'
 import { isMobileMirrorDevice, readMirrorPreference, saveMirrorPreference } from './planarMirror'
 import { automaticRoomLamp, changedCamera, createRealtimeFallback, realtimePixelRatio } from './realtimeView'
 import { fixtureLightFactor, fixtureRoom, fixtureSwitchKey, setRoomCircuits, visibleLamp } from './lampSwitches'
+import { applyFrameArt, frameArtEnabled, visibleFrameTV } from './frameArt'
 import type { createRealtimeGi } from './gi/realtime'
 import type { createContactAtlas } from './gi/referenceAtlas'
 import type { createStaticBatches } from './gi/staticBatch'
@@ -59,7 +60,7 @@ type FacadeHandle = 'from' | 'to' | 'bottom' | 'top' | 'move'
 type FacadePick = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; along: number; height: number }
 type FacadeTarget = FacadePick & { overlay: boolean }
 type FacadeFrame = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; profile: WoodProfile; area?: TimberArea; window?: WindowTarget }
-type SceneDebug = { lamp?: (id:string) => {point:number[];screen:{x:number;y:number};emissive:number}|null; drempel?: () => Record<'north' | 'south', boolean>; people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: (id?: ParkingId) => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; cameraView?: () => WalkView; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; lookAt?: (x:number,y:number,z:number)=>void; setOpening?: (id:string,amount:number)=>number|false; lightStats?: ()=>Record<string,unknown>; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; amount: number; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
+type SceneDebug = { frameTV?: () => {point:number[];front:number[];screen:{x:number;y:number};emissive:number}|null; lamp?: (id:string) => {point:number[];screen:{x:number;y:number};emissive:number}|null; drempel?: () => Record<'north' | 'south', boolean>; people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: (id?: ParkingId) => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; cameraView?: () => WalkView; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; lookAt?: (x:number,y:number,z:number)=>void; setOpening?: (id:string,amount:number)=>number|false; lightStats?: ()=>Record<string,unknown>; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; amount: number; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
 declare global { interface Window { __house?: SceneDebug } }
 
 const fullWood = (area: TimberArea) => area.enabled !== false && area.material === 'wood' && area.from === 0 && area.to === 100 && area.bottom === 0 && area.top === 100
@@ -297,6 +298,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     commands.current?.reflections(enabled)
   }
   const settingsMenu = useRef<HTMLDetailsElement>(null)
+  const editMenuRef = useRef<HTMLDivElement>(null)
   const [activeSettingsSection, setActiveSettingsSection] = useState<string | null>(null)
   const closeSettingsMenu = (restoreFocus = false) => {
     const menu = settingsMenu.current
@@ -307,7 +309,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
       const menu = settingsMenu.current
-      const editingFacadeOnCanvas = event.target instanceof Element && !!event.target.closest('.scene-container') && !!menu?.querySelector('[data-scene-section=technical] [aria-expanded=true]')
+      const editingFacadeOnCanvas = event.target instanceof Element && !!event.target.closest('.scene-container') && editMenuRef.current?.dataset.editMode === 'facade' && !!menu?.querySelector('[data-scene-section=technical] [aria-expanded=true]')
       if (menu?.open && !menu.contains(event.target as Node) && !editingFacadeOnCanvas) menu.open = false
     }
     const escape = (event: KeyboardEvent) => {
@@ -326,11 +328,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const comparisonRef = useRef<SiteComparison | null>(null)
   const compareCommands = useRef<{ apply: (next: SiteComparison | null) => void; view: (view: ComparisonView) => void } | null>(null)
   useEffect(() => { comparisonRef.current = comparison; compareCommands.current?.apply(comparison) },[comparison])
-  const facadeEditing = useRef<{ pick: (pick: FacadePick) => void; drag: (house: House, id: string, patch: Partial<TimberArea>) => void } | null>(null)
+  const facadeEditing = useRef<{ active: boolean; pick: (pick: FacadePick) => void; drag: (house: House, id: string, patch: Partial<TimberArea>) => void } | null>(null)
   const windowEditing = useRef<{ active: boolean; pick: (target: WindowTarget) => void; drag: (target: WindowTarget, area: TimberArea, kind: FacadeHandle) => void } | null>(null)
   const savedView = useRef<{ identity: string; position: THREE.Vector3; target: THREE.Vector3; walkView?: WalkView; feet?: THREE.Vector3; windows: string; openings: { id: string; amount: number }[] } | null>(null)
   const focusWindow = useRef<((target: WindowTarget) => void) | null>(null)
-  const [editingWindows, setEditingWindows] = useState(false), [windowTarget, setWindowTarget] = useState<WindowTarget | null>(null), [windowError, setWindowError] = useState('')
+  const [editMode, setEditMode] = useState<'none' | 'windows' | 'facade'>('none')
+  const [editMenuOpen, setEditMenuOpen] = useState(false)
+  const editingWindows = editMode === 'windows', editingFacade = editMode === 'facade'
+  const [windowTarget, setWindowTarget] = useState<WindowTarget | null>(null), [windowError, setWindowError] = useState('')
   const viewIdentity = JSON.stringify([floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.westHouseView])
   const windowSignature = JSON.stringify([settings.windows, settings.west.windows])
   const frameRef = useRef<FacadeFrame | null>(null), insetRef = useRef(0), overlayRef = useRef<HTMLElement>(null)
@@ -345,6 +350,27 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const [materialHouse, setMaterialHouse] = useState<'east' | 'west'>('east')
   const [facadeTarget, setFacadeTarget] = useState<FacadeTarget | null>(null)
   const [selectedAreas, setSelectedAreas] = useState<Record<House, string>>({ east: '', west: '' })
+  const chooseEditMode = (next: typeof editMode, closeSceneMenu = true) => {
+    setEditMode(next)
+    setEditMenuOpen(false)
+    setWindowTarget(null)
+    setWindowError('')
+    setFacadeTarget(null)
+    if (closeSceneMenu) closeSettingsMenu()
+  }
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      if (!editMenuRef.current?.contains(event.target as Node)) setEditMenuOpen(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      setEditMenuOpen(false)
+      setEditMode('none'); setFacadeTarget(null); setWindowTarget(null); setWindowError('')
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', dismiss, true); document.removeEventListener('keydown', escape) }
+  }, [])
   const [lightFloor, setLightFloor] = useState<FloorId>(floorId)
   const [error, setError] = useState(''), [loading, setLoading] = useState(true), [currentFloor, setCurrentFloor] = useState<string>(floorId)
   useEffect(() => { latestSettings.current = settings; commands.current?.settings(settings) }, [settings])
@@ -469,14 +495,15 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         renderRequested = true
         // Actual geometry/material options invalidate cached visibility; lamp/time
         // changes and blinds use the cheaper dynamic update.
-        const key = JSON.stringify({...value,hour:undefined,season:undefined,lightingMode:undefined,lampMode:undefined,lights:undefined,people:undefined,peopleMoving:undefined,raffstoreExtension:undefined,raffstoreTilt:undefined,raffstoreOverrides:undefined})
+        const key = JSON.stringify({...value,hour:undefined,season:undefined,lightingMode:undefined,lampMode:undefined,lights:undefined,tvArt:undefined,people:undefined,peopleMoving:undefined,raffstoreExtension:undefined,raffstoreTilt:undefined,raffstoreOverrides:undefined})
         const changedGeometry = geometryKey !== key
         geometryKey = key
         people.set(value.people, value.peopleMoving && !reducedMotion)
         renderer.shadowMap.needsUpdate = true
         const solar = sunPosition(value.hour, value.season)
         const levels = daylightLevels(solar.altitude, 'room')
-        outdoorLighting.update(levels.exterior)
+        applyFrameArt(model.group, value, levels.interior)
+        outdoorLighting.update(levels.exterior,value)
         model.setDaylight(levels.interior)
         renderer.toneMappingExposure=mode==='walk'?1.3:1.15
         globalFill.visible=false; model.setPreviewFill(0)
@@ -519,13 +546,16 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       updateOpenings()
       const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enabled = mode === 'orbit'; controls.maxPolarAngle = Math.PI * .48; controls.minDistance = 3; controls.maxDistance = 100
       const neighborhoodGroup = model.group.getObjectByName('neighborhood')
-      controls.addEventListener('start', () => {
+      // The east preset deliberately hides neighbouring buildings. OrbitControls
+      // emits "start" for an unmoved tap too, so restoring them there used to
+      // put an occluder in front of the precise facade target before pointerup.
+      const restoreNeighborhoodForMove = () => {
         if (neighborhoodGroup && neighborhoodGroup.visible !== latestSettings.current.surroundings) {
-          gi?.invalidate('geometry')
           neighborhoodGroup.visible = latestSettings.current.surroundings
+          gi?.invalidate('geometry')
           renderRequested = true
         }
-      })
+      }
       const pointer = new PointerLockControls(camera, renderer.domElement); pointer.pointerSpeed = .65
       const current = latestSettings.current
       const room = makeFloor(floorId, 'east', current.windows, current.entryRecess, current.bathPlan, current.galleryPlan).rooms.find(room => room.id === selected)
@@ -682,6 +712,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const floor = makeFloor(level, house, (house === 'east' ? latestSettings.current : latestSettings.current.west).windows)
         return floor.walls.some(wall => wall.openings.some(opening => `${level}-${opening.id}` === id && editableWindow(floor, wall, opening))) ? { house, floor: level, id } : null
       }
+      // Three's raycaster can hit children of hidden groups (for example
+      // neighbours temporarily hidden by the east-view preset). Only allow
+      // visible scene targets; transparent opening hitboxes remain intentional.
+      const visibleSceneHit = ({ object }: THREE.Intersection) => {
+        for (let node: THREE.Object3D | null = object; node; node = node.parent) if (!node.visible) return false
+        return true
+      }
       const facadePick = (hit: THREE.Intersection): FacadePick | null => {
         if (/^(main-|roof-|attic-)/.test(hit.object.name) || doorOf(hit)) return null
         let object: THREE.Object3D | null = hit.object, house: House | undefined
@@ -757,7 +794,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         return { along: (along - extent.left) / (extent.right - extent.left) * 100, height: (hit.y - extent.bottom) / (extent.top - extent.bottom) * 100 }
       }
       const handleAt = (x: number, y: number) => {
-        if (mode !== 'orbit' || !editor.visible || !frame?.area) return undefined
+        if (mode !== 'orbit' || !editor.visible || !frame?.area || !(frame.window ? windowEditing.current?.active : facadeEditing.current?.active)) return undefined
         editor.updateMatrixWorld(true)
         return rayAt(x, y).intersectObjects(handleTargets, false).find(hit => hit.object.parent?.visible)?.object.userData.kind as FacadeHandle | undefined
       }
@@ -767,6 +804,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const commitDrag = () => {
         commitTimer = 0
         if (!pendingDrag || !frame?.area) return
+        if (!(frame.window ? windowEditing.current?.active : facadeEditing.current?.active)) { pendingDrag = null; return }
         lastCommit = performance.now()
         if (frame.window) windowEditing.current?.drag(frame.window, { ...frame.area, ...pendingDrag }, pendingKind)
         else facadeEditing.current?.drag(frame.house, frame.area.id, pendingDrag)
@@ -807,6 +845,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       renderer.domElement.addEventListener('pointerup', dragUp, { capture: true }); renderer.domElement.addEventListener('pointercancel', dragUp, { capture: true })
       let press: { x: number; y: number } | null = null
       let orbitPointer: number | null = null
+      let orbitMoved = false
       const down = (event: PointerEvent) => {
         if (event.pointerType === 'mouse' && event.button !== 0) return
         if (mode === 'walk') {
@@ -814,19 +853,23 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           walkGesture.start(event.pointerId, { x: event.clientX, y: event.clientY })
           if (!pointer.isLocked) renderer.domElement.setPointerCapture(event.pointerId)
         } else if (orbitPointer === null) {
-          orbitPointer = event.pointerId; press = { x: event.clientX, y: event.clientY }
+          orbitPointer = event.pointerId; press = { x: event.clientX, y: event.clientY }; orbitMoved = false
         } else press = null
       }
       const move = (event: PointerEvent) => {
-        if (mode !== 'walk' || pointer.isLocked) return
+        if (mode === 'orbit') {
+          if (event.pointerId === orbitPointer && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) >= 5) { orbitMoved = true; restoreNeighborhoodForMove() }
+          return
+        }
+        if (pointer.isLocked) return
         const view = walkGesture.move(event.pointerId, { x: event.clientX, y: event.clientY }, cameraView(), renderer.domElement.getBoundingClientRect())
         if (view) applyWalkView(view)
       }
       const up = (event: PointerEvent) => {
         const cancelled = event.type === 'pointercancel' || event.type === 'lostpointercapture'
         const tap = mode === 'walk' ? walkGesture.end(event.pointerId, { x: event.clientX, y: event.clientY }, cancelled)
-          : !cancelled && event.pointerId === orbitPointer && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5
-        if (event.pointerId === orbitPointer) { press = null; orbitPointer = null }
+          : !cancelled && !orbitMoved && event.pointerId === orbitPointer && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5
+        if (event.pointerId === orbitPointer) { press = null; orbitPointer = null; orbitMoved = false }
         if (tap) {
           camera.updateMatrixWorld()
           const bounds = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster()
@@ -836,8 +879,18 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
             setComparison(previous => previous && { ...previous, selected: id ?? '' })
             return
           }
-          const hits = ray.intersectObjects(model.group.children, true)
-          if (mode === 'walk' || !windowEditing.current?.active) {
+          const hits = ray.intersectObjects(model.group.children, true).filter(visibleSceneHit)
+          if (mode === 'walk' || (!windowEditing.current?.active && !facadeEditing.current?.active)) {
+            const tvKey=visibleFrameTV(hits)
+            if(tvKey){
+              const value=latestSettings.current
+              const next={...value,tvArt:{...value.tvArt,[tvKey]:!frameArtEnabled(value,tvKey)}}
+              latestSettings.current=next
+              applyFrameArt(model.group,next,daylightLevels(sunPosition(next.hour,next.season).altitude,'room').interior)
+              renderRequested=true
+              onSettings(next)
+              return
+            }
             const lamp=visibleLamp(hits)
             if(lamp){
               const value=latestSettings.current
@@ -854,22 +907,26 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
             }
           }
           const hit = hits[0]
+          if (mode === 'orbit' && windowEditing.current?.active) {
+            const window = hit && windowPick(hit)
+            if (window) windowEditing.current.pick(window)
+            return
+          }
+          if (mode === 'orbit' && facadeEditing.current?.active) {
+            const pick = hit && facadePick(hit)
+            if (pick) facadeEditing.current.pick(pick)
+            return
+          }
           if (hit && model.activateVehicle(hit.object)) renderRequested = true
           else if (hit) {
             const door = doorOf(hit)
-            const pick = mode === 'orbit' ? facadePick(hit) : null
-            const window = mode === 'orbit' && windowEditing.current?.active ? windowPick(hit) : null
-            if (window) windowEditing.current?.pick(window)
-            else if (!windowEditing.current?.active || mode !== 'orbit') {
-              if (door) toggleOpening(door.id)
-              else if (pick) facadeEditing.current?.pick(pick)
-            }
+            if (door) toggleOpening(door.id)
           }
         }
       }
-      const clear = () => { if (walker) { walker.keys.clear(); walker.moveVector.x = 0; walker.moveVector.y = 0 }; walkGesture.clear(); press = null; orbitPointer = null }
+      const clear = () => { if (walker) { walker.keys.clear(); walker.moveVector.x = 0; walker.moveVector.y = 0 }; walkGesture.clear(); press = null; orbitPointer = null; orbitMoved = false }
       const wheel = (event: WheelEvent) => {
-        if (!walker) return
+        if (!walker) { if (mode === 'orbit') restoreNeighborhoodForMove(); return }
         event.preventDefault()
         // Trackpads deliver pinch as a Ctrl+wheel event; plain wheel keeps the
         // previous door/window operation, never changes the collision capsule.
@@ -1013,6 +1070,15 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         door: toggleOpening, mode, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, amount:door.amount, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
       setLoading(false)
       if (import.meta.env.DEV && window.__house) {
+        window.__house.frameTV = () => {
+          const panel=model.group.getObjectByName('The Frame Bildschirm')
+          if(!(panel instanceof THREE.Mesh)||!Array.isArray(panel.material))return null
+          const art=panel.material[5]
+          if(!(art instanceof THREE.MeshStandardMaterial))return null
+          const point=panel.getWorldPosition(new THREE.Vector3())
+          const front=new THREE.Vector3(0,0,-1).transformDirection(panel.matrixWorld)
+          return {point:point.toArray(),front:front.toArray(),screen:screenOf(point),emissive:art.emissiveIntensity}
+        }
         window.__house.lamp = id => {
           const shade=model.group.getObjectByName(id+'-diffuser')
           if(!(shade instanceof THREE.Mesh) || !(shade.material instanceof THREE.MeshStandardMaterial))return null
@@ -1028,7 +1094,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           if (!target) return null
           const extent = timberAreaExtent(face, floor, houseProfile(house))
           const screen = screenOf(target.localToWorld(facadeLocal(face, extent.left + (extent.right - extent.left) * along / 100, extent.bottom + (extent.top - extent.bottom) * height / 100, offset)))
-          const hit = rayAt(screen.x, screen.y).intersectObjects(model.group.children, true)[0]
+          const hit = rayAt(screen.x, screen.y).intersectObjects(model.group.children, true).find(visibleSceneHit)
           return { ...screen, pick: hit ? facadePick(hit) : null }
         }
         window.__house.facadeHandles = () => editor.visible ? handles.filter(handle => handle.visible).map(handle => ({ kind: handle.userData.kind as FacadeHandle, ...screenOf(handle.getWorldPosition(new THREE.Vector3())) })) : []
@@ -1067,7 +1133,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     update(previous?.designId === designs.selectedId ? previous.appearance : facadeStudyAppearance(original))
     priorFacadeStudy.current = null
   }
-  const roomCircuits=[...makeFloor(lightFloor,'east',settings.windows,settings.entryRecess,settings.bathPlan,settings.galleryPlan).rooms.map(room=>({id:`${lightFloor}-${room.id}`,label:room.name})),{id:`${lightFloor}-stairs`,label:'Treppe'}]
+  const roomCircuits=[...makeFloor(lightFloor,'east',settings.windows,settings.entryRecess,settings.bathPlan,settings.galleryPlan).rooms.map(room=>({id:`${lightFloor}-${room.id}`,label:room.name})),{id:`${lightFloor}-stairs`,label:'Treppe'},...(lightFloor==='EG'?[{id:'EG-exterior',label:'Außen · Eingang, Terrasse, Carport'}]:[])]
   const setFloorLights=(on:boolean)=>update({lights:setRoomCircuits(settings.lights,roomCircuits.map(circuit=>circuit.id),on)})
   const appearance = materialHouse === 'east' ? settings : settings.west
   const updateAppearance = (patch: Partial<HouseAppearance>) => update(materialHouse === 'east' ? patch : { west: { ...settings.west, ...patch } })
@@ -1113,6 +1179,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   }
   useEffect(() => {
     facadeEditing.current = {
+      active: editingFacade,
       pick(pick) {
         const hit = editableAreas(pick.house).filter(area => area.face === pick.face && area.floor === pick.floor && area.enabled !== false && pick.along >= area.from && pick.along <= area.to && pick.height >= area.bottom && pick.height <= area.top).sort((left, right) => (left.to - left.from) * (left.top - left.bottom) - (right.to - right.from) * (right.top - right.bottom))[0]
         setMaterialHouse(pick.house)
@@ -1122,7 +1189,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       drag(house, id, patch) { setHouseAreas(house, editableAreas(house).map(area => area.id === id ? { ...area, ...patch } : area)) },
     }
   })
-  const frameTarget = !editingWindows && facadeTarget && mode === 'orbit' ? facadeTarget : null
+  const frameTarget = editingFacade && facadeTarget && mode === 'orbit' ? facadeTarget : null
   let frameKey = frameTarget ? JSON.stringify({ house: frameTarget.house, face: frameTarget.face, floor: frameTarget.floor, profile: houseSettings(frameTarget.house).woodProfile, area: editableAreas(frameTarget.house).find(area => area.id === selectedAreas[frameTarget.house] && area.face === frameTarget.face && area.floor === frameTarget.floor) }) : ''
   if (editingWindows && windowTarget?.id && mode === 'orbit' && (roof || floorId === windowTarget.floor)) {
     const appearance = houseSettings(windowTarget.house), floor = makeFloor(windowTarget.floor, windowTarget.house, appearance.windows)
@@ -1139,7 +1206,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     const value = frameKey ? JSON.parse(frameKey) as FacadeFrame : null
     frameRef.current = value; commands.current?.facadeFrame(value)
   }, [frameKey])
-  const overlayKey = editingWindows && mode === 'orbit' ? `window-${windowTarget?.house}-${windowTarget?.id}` : facadeTarget?.overlay && mode === 'orbit' ? `${facadeTarget.house}-${facadeTarget.face}-${facadeTarget.floor}` : ''
+  const overlayKey = editingWindows && mode === 'orbit' ? `window-${windowTarget?.house}-${windowTarget?.id}` : editingFacade && facadeTarget?.overlay && mode === 'orbit' ? `${facadeTarget.house}-${facadeTarget.face}-${facadeTarget.floor}` : ''
   useEffect(() => {
     const measure = () => {
       const overlay = overlayRef.current, host = container.current
@@ -1219,13 +1286,23 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </SceneSettingsGroup>
   )
   return <><div ref={container} className="scene-container" />
-    {mode === 'orbit' && roof && !loading && !error && !editingWindows && !facadeTarget?.overlay &&
+    {mode === 'orbit' && roof && !loading && !error && editMode === 'none' &&
       <SiteComparisonPanel value={comparison} west={settings.westHouseView} aerialStatus={aerialStatus} onChange={next => {
-        setFacadeTarget(null)
+        chooseEditMode('none')
         setComparison(next)
       }} onView={view => compareCommands.current?.view(view)} />}
     {realtimeStatus==='fallback' && !loading && !error && <div className="scene-light-fallback" role="status">Echtzeitlicht · kompatible Beleuchtung</div>}
-    {!comparison && mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); closeSettingsMenu() }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
+    {!comparison && mode === 'orbit' && !loading && !error && <div ref={editMenuRef} className="scene-edit-control" data-edit-mode={editMode}>
+      <button type="button" className="window-edit-toggle" aria-label="Bearbeitungsmodus" aria-expanded={editMenuOpen} aria-pressed={editMode !== 'none'} title={editingWindows ? 'Fensterbearbeitung aktiv' : editingFacade ? 'Fassadenbearbeitung aktiv' : 'Fenster oder Fassade bearbeiten'} onClick={() => { setEditMenuOpen(open => !open); closeSettingsMenu() }}>
+        {editingFacade ? <BrickWall size={18} /> : <PanelsTopLeft size={18} />}<span>{editingWindows ? 'Fenster' : editingFacade ? 'Fassade' : 'Bearbeiten'}</span>
+      </button>
+      {editMenuOpen && <div className="scene-edit-popover" role="group" aria-label="Bearbeitungsmodus wählen">
+        <button type="button" aria-pressed={editingWindows} onClick={() => chooseEditMode('windows')}><PanelsTopLeft size={17} />Fenster bearbeiten</button>
+        <button type="button" aria-pressed={editingFacade} onClick={() => chooseEditMode('facade')}><BrickWall size={17} />Fassade bearbeiten</button>
+        <button type="button" aria-pressed={editMode === 'none'} onClick={() => chooseEditMode('none')}><X size={17} />Bearbeitung beenden</button>
+      </div>}
+      {editingFacade && !facadeTarget && !editMenuOpen && <div className="scene-edit-hint" role="status">Fassade antippen</div>}
+    </div>}
     {architectStudy && mode === 'walk' && currentFloor === 'EG' && !loading && !error &&
       <LivingViewPresets views={Object.keys(livingViews) as LivingView[]} onView={name=>commands.current?.livingView(name)}/>}
     {!comparison && mode === 'orbit' && roof && !loading && !error &&
@@ -1257,7 +1334,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </SceneSettingsGroup>
       <SceneSettingsGroup id="technical" title="Planungsdetails" description="Holzaufteilung, Materialprofile, Geometrie" active={activeSettingsSection} onChange={setActiveSettingsSection}>
         <label htmlFor="detail-material-house">Haushälfte · Detailplanung</label><select id="detail-material-house" value={materialHouse} onChange={event => setMaterialHouse(event.target.value as 'east' | 'west')}><option value="east">Haus Ost</option><option value="west">Haus West</option></select>
-        {appearance.composition === 'custom' ? <TimberCoverageEditor key={materialHouse} house={materialHouse} areas={appearance.timber?.areas ?? []} selectedId={selectedAreas[materialHouse]} onSelect={area => focusArea(materialHouse, area)} onChange={areas => updateAppearance({ timber: { ...appearance.timber, areas } })} /> : <button className="timber-area-preset" onClick={() => updateAppearance({ composition: 'custom', timber: { ...appearance.timber, areas: timberPresetAreas(appearance.composition, appearance.woodProfile) } })}><Copy size={15} />Vorlage als Holzflächen</button>}
+        {mode === 'orbit' && editingFacade ? appearance.composition === 'custom' ? <TimberCoverageEditor key={materialHouse} house={materialHouse} areas={appearance.timber?.areas ?? []} selectedId={selectedAreas[materialHouse]} onSelect={area => focusArea(materialHouse, area)} onChange={areas => updateAppearance({ timber: { ...appearance.timber, areas } })} /> : <button className="timber-area-preset" onClick={() => updateAppearance({ composition: 'custom', timber: { ...appearance.timber, areas: timberPresetAreas(appearance.composition, appearance.woodProfile) } })}><Copy size={15} />Vorlage als Holzflächen</button> : mode === 'orbit' ? <button className="timber-area-preset" onClick={() => chooseEditMode('facade', false)}><BrickWall size={15} />Holzflächen bearbeiten</button> : <output>Holzflächen in der 3D-Ansicht bearbeiten.</output>}
       <fieldset className="finish-settings"><legend>Holzfassade · 3D</legend>
         <label className="check-setting"><input type="checkbox" disabled={materialHouse === 'east' && hasEntryRecess} checked={(appearance.entryCanopy ?? false) && !(materialHouse === 'east' && hasEntryRecess)} onChange={event => updateAppearance({ entryCanopy: event.target.checked })} />Eingangsüberdachung</label>
         <label htmlFor="plaster-profile">Putzstruktur</label><select id="plaster-profile" value={appearance.plasterProfile ?? 'smooth'} onChange={event => updateAppearance({ plasterProfile: event.target.value as HouseAppearance['plasterProfile'] })}><option value="smooth">Glatt</option><option value="fine">Feine Mineralstruktur</option><option value="comb-vertical">Kammstrich · senkrecht</option></select>
@@ -1281,8 +1358,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </SceneSettingsGroup>
       </div>
     </div></details>}
-    {!editingWindows && facadeTarget?.overlay && mode === 'orbit' && !loading && !error && <FacadeOverlay panelRef={overlayRef} target={facadeTarget} areas={editableAreas(facadeTarget.house)} template={houseSettings(facadeTarget.house).composition === 'custom' ? undefined : facadeCompositions.find(option => option.id === houseSettings(facadeTarget.house).composition)?.name} selectedId={selectedAreas[facadeTarget.house]} onSelect={area => focusArea(facadeTarget.house, area)} onAreas={areas => setHouseAreas(facadeTarget.house, areas)} onClose={() => setFacadeTarget(null)} />}
-    {editingWindows && mode === 'orbit' && !loading && !error && <WindowEditor key={`${windowTarget?.house}-${windowTarget?.id}`} panelRef={overlayRef} target={windowTarget} settings={settings} floors={roof ? floorIds : [floorId]} error={windowError} onSelect={selectWindow} onChange={changeWindow} onReset={target => changeWindow(target)} onToggle={id => { commands.current?.door(id) }} onFocus={target => focusWindow.current?.(target)} onClose={() => { setEditingWindows(false); setWindowError('') }} />}
+    {editingFacade && facadeTarget?.overlay && mode === 'orbit' && !loading && !error && <FacadeOverlay panelRef={overlayRef} target={facadeTarget} areas={editableAreas(facadeTarget.house)} template={houseSettings(facadeTarget.house).composition === 'custom' ? undefined : facadeCompositions.find(option => option.id === houseSettings(facadeTarget.house).composition)?.name} selectedId={selectedAreas[facadeTarget.house]} onSelect={area => focusArea(facadeTarget.house, area)} onAreas={areas => setHouseAreas(facadeTarget.house, areas)} onClose={() => chooseEditMode('none')} />}
+    {editingWindows && mode === 'orbit' && !loading && !error && <WindowEditor key={`${windowTarget?.house}-${windowTarget?.id}`} panelRef={overlayRef} target={windowTarget} settings={settings} floors={roof ? floorIds : [floorId]} error={windowError} onSelect={selectWindow} onChange={changeWindow} onReset={target => changeWindow(target)} onToggle={id => { commands.current?.door(id) }} onFocus={target => focusWindow.current?.(target)} onClose={() => chooseEditMode('none')} />}
     {compareTimber && <Suspense fallback={null}><TimberComparison onClose={() => setCompareTimber(false)} /></Suspense>}
     {loading && <div className="loading">Raummodell wird aufgebaut…</div>}{error && <div className="scene-error"><strong>3D ist hier nicht verfügbar.</strong><p>{error}</p><p>Der 2D-Grundriss bleibt verfügbar.</p></div>}{mode === 'walk' && !loading && !error && <><div className="crosshair" /><Joystick onMove={(x, y) => commands.current?.move(x, y)} /><div className="walk-actions"><button className="icon-button" title="Nächste Tür öffnen/schließen (E)" aria-label="Tür öffnen oder schließen" onClick={() => commands.current?.door()}><DoorOpen size={19} /></button><button className="icon-button" title="Mausblick aktivieren; Escape zum Freigeben" aria-label="Mausblick" onClick={() => commands.current?.lock()}><MousePointer2 size={19} /></button><button className="icon-button" title="Zoom zurücksetzen" aria-label="Zoom zurücksetzen" onClick={() => commands.current?.resetZoom()}>1×</button><button className="icon-button" title="Zum Raumeinstieg zurück" aria-label="Zum Raumeinstieg" onClick={() => commands.current?.home()}><RotateCcw size={19} /></button></div><div className="walk-floor">{currentFloor}</div></>}</>
 }

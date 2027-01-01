@@ -39,6 +39,18 @@ jobs:
           cp -r dist/* output/latest/
           cp -r dist/* output/
 
+          # The original fixed-light reference is a frozen study, not a
+          # second renderer in the active planner. Keep its exact geometry and
+          # matching irradiance atlas together even after changing the house.
+          REF=6304138c57dc4732a3c1ebbf8ed5becc3e5ca1c7
+          REF_DIR="$RUNNER_TEMP/hausplaner-lichtreferenz"
+          git worktree add --detach "$REF_DIR" "$REF"
+          (cd "$REF_DIR" && npm ci && npm run build)
+          mkdir -p output/licht-referenz
+          cp -r "$REF_DIR/dist/assets" "$REF_DIR/dist/family" "$REF_DIR/dist/eg-gi.bin" "$REF_DIR/dist/licht.html" output/licht-referenz/
+          sed -i 's|href="./?variante=sitznische2"|href="../?variante=sitznische2"|' output/licht-referenz/licht.html
+          git worktree remove --force "$REF_DIR"
+
           # 2. Collect tags and human-readable names
           TAGS=$(git tag -l --sort=-creatordate)
           

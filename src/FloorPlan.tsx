@@ -27,7 +27,7 @@ import { e3ReserveBath } from './egHolzhausE3'
 import { partner } from './context'
 import { partyRoom } from './partyRoomData'
 import { kitchenModules, moduleFront } from './kitchenStorage'
-import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowMullionStarts, windowPanels } from './windowLayout'
+import { frenchBalconyDetail, frenchBalconySpans, outwardSign, windowMullionStarts, windowPanels } from './windowLayout'
 import { raffstores } from './raffstore'
 import { openingDimensions, openingLabels } from './openingDimensions'
 import { usePlanGestures } from './planGestures'
@@ -332,11 +332,12 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
         const center = wall.axis === 'z' ? -wall.width / 2 : wall.depth / 2
         const inward = wall.axis === 'z' ? outwardSign(wall.id) : -outwardSign(wall.id)
         return <g key={panel.column} data-window-swing={opening.id} transform={`translate(${hinge} ${center}) scale(${reverse ? -1 : 1} ${-inward})`} stroke="#739d9e" fill="none" pointerEvents="none"><path d={`M0 0 V${-panel.width}`} strokeWidth=".015" /><path d={`M0 ${-panel.width} A${panel.width} ${panel.width} 0 0 1 ${panel.width} 0`} strokeWidth=".012" strokeDasharray=".04 .025" /></g>
-      })}{!!frenchBalconyTop(opening) && (() => {
+      })}{frenchBalconySpans(opening).map(span => {
         const { offset, profile, profileDepth, inset } = frenchBalconyDetail
         const line = (wall.axis === 'z' ? -wall.width / 2 : wall.depth / 2) + (wall.axis === 'z' ? -1 : 1) * outwardSign(wall.id) * offset
-        return <g data-french-balcony={opening.id} pointerEvents="none"><path d={`M${inset + profile} ${line} H${opening.width - inset - profile}`} stroke="#5f9a8a" strokeWidth=".017" />{[inset, opening.width - inset - profile].map(start => <rect key={start} x={start} y={line - profileDepth / 2} width={profile} height={profileDepth} fill="#526963" />)}</g>
-      })()}</> : opening.id === 'terrace' ? <g data-sliding-pane="inner" stroke="#739d9e" strokeWidth=".025" fill="none"><path d={`M0 .06 H${opening.width * 2} M${opening.width} -.02 v.16 M.2 -.12 h.9 l-.15 -.08 m.15 .08 l-.15 .08`} /></g> : <g stroke="#7b8979" strokeWidth=".018" fill="none" transform={`${opening.hinge === 'end' ? `translate(${opening.width - jamb} 0) scale(-1 1)` : `translate(${jamb} 0)`} ${['store-north', 'parents-entry-south'].includes(wall.id) !== (opening.swing === 'reverse') ? 'scale(1 -1)' : ''}`}><path d={`M0 0 V${-leafWidth} A${leafWidth} ${leafWidth} 0 0 1 ${leafWidth} 0`} /></g>}</g>
+        const end = span.start + span.width
+        return <g key={span.start} data-french-balcony={opening.id} pointerEvents="none"><path d={`M${span.start + inset + profile} ${line} H${end - inset - profile}`} stroke="#5f9a8a" strokeWidth=".017" />{[span.start + inset, end - inset - profile].map(start => <rect key={start} x={start} y={line - profileDepth / 2} width={profile} height={profileDepth} fill="#526963" />)}</g>
+      })}</> : opening.id === 'terrace' ? <g data-sliding-pane="inner" stroke="#739d9e" strokeWidth=".025" fill="none"><path d={`M0 .06 H${opening.width * 2} M${opening.width} -.02 v.16 M.2 -.12 h.9 l-.15 -.08 m.15 .08 l-.15 .08`} /></g> : <g stroke="#7b8979" strokeWidth=".018" fill="none" transform={`${opening.hinge === 'end' ? `translate(${opening.width - jamb} 0) scale(-1 1)` : `translate(${jamb} 0)`} ${['store-north', 'parents-entry-south'].includes(wall.id) !== (opening.swing === 'reverse') ? 'scale(1 -1)' : ''}`}><path d={`M0 0 V${-leafWidth} A${leafWidth} ${leafWidth} 0 0 1 ${leafWidth} 0`} /></g>}</g>
     })}</g>)}
     {floor.walls.flatMap(wall => wall.openings.filter(opening => opening.cornerGlazing).map(opening => {
       const east = wall.x + (wall.axis === 'x' ? opening.start : wall.width / 2)

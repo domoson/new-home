@@ -1,4 +1,5 @@
 import type { Floor, Rect } from './model'
+import { frenchBalconyTop } from './windowLayout'
 
 export const raffstoreDetail = { boxHeight: .24, boxDepth: .16, setback: .06, slatDepth: .08, slatPitch: .07, stackPitch: .003, guideWidth: .025 }
 export type Raffstore = { id: string; kind: 'raffstore' | 'roller'; wallId: string; axis: 'x' | 'z'; x: number; z: number; width: number; sill: number; height: number; corner: boolean; sharedEndGuide: boolean; box: Rect & { bottom: number; height: number } }
@@ -13,7 +14,7 @@ export function raffstores(floor: Floor): Raffstore[] {
       const north = wall.id === 'north'
       const face = wall.axis === 'x' ? wall.z + (north ? 0 : wall.depth) : wall.x + wall.width
       // Leave clearance between the 35 mm guide and the U-channel of the glass guard.
-      const setback = opening.windowLayout?.frenchBalcony ? .04 : raffstoreDetail.setback
+      const setback = frenchBalconyTop(opening) ? .04 : raffstoreDetail.setback
       const plane = face + (north ? setback : -setback)
       const start = (wall.axis === 'x' ? wall.x : wall.z) + opening.start
       const end = corner ? (wall.axis === 'z' ? wall.z + wall.depth : Math.max(...floor.walls.map(other => other.x + other.width))) - raffstoreDetail.setback : start + opening.width + (companion?.width ?? 0)

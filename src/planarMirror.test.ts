@@ -1,9 +1,10 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { createMirrorSet, mobileMirrorQuality } from './planarMirror'
+import { createMirrorSet } from './planarMirror'
 
 function mirrorFixture(mobile: boolean, enabled?: boolean) {
   let active: THREE.WebGLRenderTarget | null = null
+  const buffer = new THREE.Vector2(1500, 1500)
   const passes: THREE.WebGLRenderTarget[] = []
   const mirrors = createMirrorSet({ mobile, enabled })
   const a = mirrors.create(new THREE.PlaneGeometry(3, 3))
@@ -15,7 +16,9 @@ function mirrorFixture(mobile: boolean, enabled?: boolean) {
   const renderer = {
     xr: { enabled: false }, shadowMap: { autoUpdate: false }, autoClear: true,
     state: { buffers: { depth: { setMask: () => {} } } },
-    getDrawingBufferSize: (target: THREE.Vector2) => target.set(1500, 1500),
+    getDrawingBufferSize: (target: THREE.Vector2) => target.copy(buffer),
+    capabilities: { maxTextureSize: 4096, maxSamples: 4 },
+    getContext: () => ({ SAMPLES: 32937, getParameter: () => 4 }),
     getRenderTarget: () => active, setRenderTarget: (target: THREE.WebGLRenderTarget | null) => { active = target },
     render: () => { if (active) passes.push(active) },
   } as unknown as THREE.WebGLRenderer
@@ -23,11 +26,22 @@ function mirrorFixture(mobile: boolean, enabled?: boolean) {
     mesh.onBeforeRender(renderer, scene, camera, mesh.geometry, mesh.material as THREE.Material, new THREE.Group())
     return (mesh.material as THREE.ShaderMaterial).uniforms
   }
-  return { a, b, camera, passes, render, setEnabled: mirrors.setEnabled, dispose: mirrors.dispose }
+  const expectedSize = (mesh: THREE.Mesh) => {
+    const box = mesh.geometry.boundingBox!
+    const corners = [[box.min.x, box.min.y], [box.min.x, box.max.y], [box.max.x, box.min.y], [box.max.x, box.max.y]]
+      .map(([x,y])=>new THREE.Vector3(x,y,0).applyMatrix4(mesh.matrixWorld).project(camera))
+    const extent=(axis:'x'|'y',size:number)=>{
+      const lo=Math.max(-1, Math.min(...corners.map(p=>p[axis])) - 4/size)
+      const hi=Math.min(1, Math.max(...corners.map(p=>p[axis])) + 4/size)
+      return Math.ceil((hi-lo)*size/2)
+    }
+    return [extent('x',buffer.x),extent('y',buffer.y)]
+  }
+  return { a, b, camera, passes, render, buffer, expectedSize, setEnabled: mirrors.setEnabled, dispose: mirrors.dispose }
 }
 
 describe('planar mirror performance', () => {
-  it('updates both visible mobile mirrors on every rendered frame, retaining small textures', () => {
+  it('updates both visible mobile mirrors every rendered frame at native framebuffer resolution', () => {
     const m = mirrorFixture(true, true)
     try {
       const firstPass = m.render(m.a)
@@ -45,14 +59,35 @@ describe('planar mirror performance', () => {
       expect(m.passes).toHaveLength(4)
       m.render(m.a); m.render(m.b)
       expect(m.passes).toHaveLength(6)
-      for (const target of m.passes) {
-        expect(Math.max(target.width, target.height)).toBeLessThanOrEqual(mobileMirrorQuality.maxSize)
-        expect(target.samples).toBe(0)
+      for (const [mesh, target] of [[m.a,m.passes[0]],[m.b,m.passes[1]]] as const) {
+        const [width,height]=m.expectedSize(mesh)
+        expect(target.viewport.z).toBeCloseTo(width,0)
+        expect(target.viewport.w).toBeCloseTo(height,0)
+        expect(target.width).toBeGreaterThanOrEqual(width)
+        expect(target.height).toBeGreaterThanOrEqual(height)
+        expect(target.samples).toBe(4)
       }
       m.camera.position.z = 9; m.camera.updateMatrixWorld()
       expect(m.render(m.a).live.value).toBe(0)
       expect(m.passes).toHaveLength(6)
     } finally { m.dispose() }
+  })
+
+  it('follows physical pixel changes during walking/rest and preserves portrait aspect', () => {
+    const m=mirrorFixture(true,true)
+    try{
+      m.camera.position.set(0,0,4)
+      m.camera.aspect=.55; m.camera.updateProjectionMatrix(); m.camera.updateMatrixWorld()
+      for(const size of [[594,1080],[440,800],[792,1440]]){
+        m.buffer.set(size[0],size[1])
+        m.render(m.a)
+        const target=m.passes.at(-1)!
+        const [width,height]=m.expectedSize(m.a)
+        expect(target.viewport.z).toBeCloseTo(width,0)
+        expect(target.viewport.w).toBeCloseTo(height,0)
+        expect(target.viewport.z/target.viewport.w).toBeCloseTo(width/height,3)
+      }
+    }finally{m.dispose()}
   })
 
   it('uses static glass by default on mobile and releases active targets when switched off', () => {
@@ -85,7 +120,7 @@ describe('planar mirror performance', () => {
       expect(m.passes).toHaveLength(3)
       expect(new Set(m.passes).size).toBe(1)
       expect(m.passes[0].samples).toBe(4)
-      expect(Math.max(m.passes[0].width, m.passes[0].height)).toBeGreaterThan(mobileMirrorQuality.maxSize)
+      expect(m.passes[0].viewport.z).toBeCloseTo(m.expectedSize(m.a)[0],0)
     } finally { m.dispose() }
   })
 })

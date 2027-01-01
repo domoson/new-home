@@ -1,7 +1,7 @@
 import { roofHeight } from './model'
 import type { Floor, Opening, Wall, WindowEdit, WindowEdits } from './model'
 import { raffstores } from './raffstore'
-import { windowMullionStart, windowPanels, windowJoint } from './windowLayout'
+import { frenchBalconyTop, windowMullionStart, windowPanels, windowJoint } from './windowLayout'
 
 export const editableWindow = (floor: Floor, wall: Wall, opening: Opening) => floor.id !== 'KG' && ['east', 'north', 'south'].includes(wall.id) && opening.kind === 'window' && !opening.infill && !opening.cornerGlazing && opening.id !== 'garden-fixed' && opening.id !== 'entrance-fixed'
 
@@ -13,7 +13,7 @@ export function windowDraft(opening: Opening): WindowEdit {
       columns, split: columns === 2 ? (windowMullionStart(opening) + windowJoint / 2) / opening.width : .5,
       ...(columns === 3 && opening.windowLayout?.split3 ? { split3: [...opening.windowLayout.split3] as [number,number] } : {}),
       lowerFixed: opening.windowLayout?.lowerFixed ?? 0,
-      frenchBalcony: opening.windowLayout?.frenchBalcony ?? 0,
+      frenchBalcony: frenchBalconyTop(opening),
       fields: Array.from({ length: columns }, (_, column) => {
         const panel = panels.find(panel => panel.column === column)!
         return { fixed: panel.fixed, hinge: panel.hinge }

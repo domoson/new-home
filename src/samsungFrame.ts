@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { Furniture } from './model'
+import { createFrameArtwork } from './frameArt'
 
 // Samsung LS03F 55” (2025), without feet: 1237.9 × 708.8 × 24.9 mm.
 // https://www.samsung.com/de/lifestyle-tvs/the-frame/ls03f-55-inch-black-gq55ls03fauxzg/
@@ -16,6 +17,7 @@ export function buildSamsungFrame(item: Furniture, bottom: number, materials: TH
   const { width: w, height: h, depth: d } = samsungFrameSize
   const root = new THREE.Group()
   root.name = 'Samsung-The-Frame-55-2025'
+  root.userData.frameTV = item.id
   if (item.angle === Math.PI / 2) {
     root.position.set(item.x + d, bottom, item.z + w / 2); root.rotation.y = Math.PI / 2
   } else root.position.set(item.x + w / 2, bottom, item.z + d)
@@ -26,8 +28,15 @@ export function buildSamsungFrame(item: Furniture, bottom: number, materials: TH
   }
   const body = material('The Frame · Graphitgehäuse', '#202120', .76)
   const glass = material('The Frame · matter, ausgeschalteter Bildschirm', '#111315', .63)
+  const image = createFrameArtwork()
+  const art = new THREE.MeshStandardMaterial({
+    name: 'The Frame · matte Kunstansicht', color: '#111315', roughness: .88,
+    emissive: '#ffffff', emissiveMap: image, emissiveIntensity: .88,
+  })
+  materials.push(art)
+  art.addEventListener('dispose', () => image.dispose())
   const bezel = material('The Frame · Dekorrahmen Modern Weiß', '#f0efea', .66)
-  const mesh = (geometry: THREE.BufferGeometry, finish: THREE.Material, name: string) => {
+  const mesh = (geometry: THREE.BufferGeometry, finish: THREE.Material | THREE.Material[], name: string) => {
     const m = new THREE.Mesh(geometry, finish)
     m.name = name
     m.castShadow = true
@@ -52,7 +61,8 @@ export function buildSamsungFrame(item: Furniture, bottom: number, materials: TH
     const rail = mesh(new THREE.ExtrudeGeometry(shape, { steps: 1, depth: .018, bevelEnabled: false }), bezel, 'The Frame Gehrungsleiste ' + index)
     rail.position.z = -d
   })
-  const panel = mesh(new THREE.BoxGeometry(w - 2 * f, h - 2 * f, .001), glass, 'The Frame Bildschirm')
+  const panel = mesh(new THREE.BoxGeometry(w - 2 * f, h - 2 * f, .001), [glass, glass, glass, glass, glass, art], 'The Frame Bildschirm')
   panel.position.set(0, h / 2, -d + .0013)
+  panel.userData.frameArtPanel = true
   return root
 }

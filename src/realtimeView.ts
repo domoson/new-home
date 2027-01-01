@@ -32,7 +32,7 @@ export function createRealtimeFallback(model:SceneModel,floors:Floor[],lighting:
   model.group.traverse(o=>{
     if (!(o instanceof THREE.Mesh) || !(o.material instanceof THREE.MeshStandardMaterial)) return
     const spec = o.userData.giFixture ?? specs.get(o.name)
-    if(spec) sources.push({mesh:o,spec})
+    if(spec&&!spec.exterior) sources.push({mesh:o,spec})
   })
   const lamps:PhotoLamp[]=[]
   const centre = new THREE.Vector3()

@@ -17,13 +17,14 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { createMirrorSet } from './planarMirror'
 import { entryShoeScraper, entryStorageBench } from './entryRecess'
 import { atticCeiling, atticCeilingPanels, atticRidgeHeight, atticWallProfile, basementEnvelope, construction, entryCanopy, frostSkirtDepth, frostSkirts, house, houseEnvelope, housePlacement, elevations, floorIds, floorSlabs, furnitureVolumes, lightWellBars, lightWells, makeFloor, rect, ridgeElevations, roofEdgeDetail, roofEnvelope, roofInnerElevation, roofOuterElevation, roofOuterElevationFor, roofPanels, roofVerticalThickness, roofWindowsFor, slabThickness, stairGuards, stairHandrails, stairInnerWall, stairSolids, storeyRise, wallSolids, westCeilingHeight } from './model'
-import { frenchBalconyDetail, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStarts, windowPanels } from './windowLayout'
+import { frenchBalconyDetail, frenchBalconySpans, frenchBalconyTop, outwardSign, windowFrame, windowGap, windowJoint, windowMullionStarts, windowPanels } from './windowLayout'
 import { kitchenModules, moduleFront } from './kitchenStorage'
 import { e3KitchenSink, sinkBowlOpening, sinkWorktopParts } from './kitchenFixtures'
 import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture'
 import { sanitaryFurniture } from './sanitaryFurniture'
 import { createInteriorFinishes, fittedCabinet, studioChair, studioDesk, tailoredBed } from './interiorFurniture'
-import { outdoorHeatPump, terraceFurniture, terraceParts, terraceStep, westTerraceFurniture, westTerraceParts } from './terrace'
+import { outdoorHeatPump, terraceFurniture, terraceMain, terraceParts, terraceStep, westTerraceFurniture, westTerraceParts } from './terrace'
+import { createEntranceFixture, createTerraceFixture } from './exteriorFixtures'
 import { createTerraceShade } from './terraceShadeMesh'
 import type { TerraceShade } from './terraceShade'
 import { createUtilityMesh } from './utilityMeshes'
@@ -128,6 +129,12 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const timber = mat('#ffffff', .64, solidOakTexture(textures)), plaster = mat('#ffffff', .92), ceramic = mat('#f4f7f3', .28), linen = mat('#e6e5db'), sage = mat('#9fab94'), teal = mat('#687d77'), dark = mat('#343e3b'), stone = mat('#cfcec6'), plinthMaterial = mat('#858986', .9), roofMaterial = mat(initialAppearance.roof), frameMaterial = mat(initialAppearance.frame)
   const frameInsideMaterial = mat(initialAppearance.frameInside)
   const roofWindowInterior = mat('#f5f5f2', .71), roofWindowExterior = mat('#484e51', .46), roofWindowSeal = mat('#434747', .92)
+  // These white room-facing surfaces are physically *above* the nominal
+  // sloped ceiling (inside the thick insulated reveal). The probe shader
+  // must look back into the attic opening rather than classifying them as
+  // outdoors. Aluminum covers, weather seals, tiles and facade never use
+  // this semantic receiver flag.
+  roofWindowInterior.userData.giRoofReveal = true
   roofWindowExterior.metalness = .38
   const weave = upholsteryWeave(); textures.push(weave)
   const accents = includeSite && furnished ? interiorAccents(weave, materials) : undefined
@@ -782,9 +789,14 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       for (let i=0; i<20; i++) addBox(rect(entryShoeScraper.x, entryShoeScraper.z + .015+i*.05, entryShoeScraper.width, .007), base + .023, .002, steel, false).name = 'entry-recess-scraper-bar'
       if (!cut) {
         addBox(recess, base + floor.height - .025, .025, recessFacade, false).name = 'entry-recess-soffit'
-        // A modest downward-facing fitting, not a post or extra canopy.
-        addBox(rect(recess.x + .26, recess.z + recess.depth - .075, .09, .07), base + 1.91, .095, dark, false, true).name = 'entry-recess-wall-light'
-        addBox(rect(recess.x + .27, recess.z + recess.depth - .063, .07, .047), base + 1.907, .004, ceramic, false).name = 'entry-recess-wall-light-diffuser'
+      }
+    }
+    if (id === 'EG' && includeSite && !cut) {
+      // The physical outdoor fixtures now include a shielded, real source.
+      const entranceLamp=createEntranceFixture(floor,materials), terraceLamp=createTerraceFixture(floor,terraceMain,materials)
+      for(const fixture of [entranceLamp,terraceLamp])if(fixture){
+        fixture.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])exteriorMaterials.add(m)})
+        group.add(fixture)
       }
     }
     if (windowEdits.bathPlan && id === 'OG' && surfaces) {
@@ -947,11 +959,14 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
               return mesh
             }
             const paneFaces = Array.from({ length: 6 }, (_, face) => (wall.axis === 'x' ? face < 4 : face > 1) ? balconyGlassEdge : balconyGlass)
-            const pane = guardBox(inset + profile / 2, glazing.width - 2 * inset - profile, paneDepth, opening.sill + glassBottom, balconyTop - opening.sill - glassBottom, paneFaces, true)
-            pane.name = `${id}-${opening.id}-french-balcony`
-            pane.castShadow = false; pane.receiveShadow=false
-            pane.userData.glazing = true
-            for (const start of [inset, glazing.width - inset - profile]) guardBox(start, profile, profileDepth, opening.sill + .01, balconyTop + .004 - opening.sill - .01, frameMaterial, false).name = `${id}-${opening.id}-french-balcony-profile`
+            for (const [index, span] of frenchBalconySpans(glazing).entries()) {
+              const pane = guardBox(span.start + inset + profile / 2, span.width - 2 * inset - profile, paneDepth, opening.sill + glassBottom, balconyTop - opening.sill - glassBottom, paneFaces, true)
+              const key = `${id}-${opening.id}-french-balcony${index ? '-' + (index + 1) : ''}`
+              pane.name = key
+              pane.castShadow = false; pane.receiveShadow=false
+              pane.userData.glazing = true
+              for (const start of [span.start + inset, span.start + span.width - inset - profile]) guardBox(start, profile, profileDepth, opening.sill + .01, balconyTop + .004 - opening.sill - .01, frameMaterial, false).name = key + '-profile'
+            }
           }
         } else {
           const reverseHinge = opening.hinge === 'end'

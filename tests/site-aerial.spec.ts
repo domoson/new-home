@@ -53,6 +53,6 @@ test('Amtliches Luftbild legen, Stärke ändern, Plan und Luftbild separat anseh
   await layer.uncheck()
   await expect(page.getByRole('slider',{name:/Prüfpuffer/})).toBeVisible()
   await button('Vergleich schließen').click()
-  await expect(button('Fenstermodus')).toBeVisible()
+  await expect(button('Bearbeitungsmodus')).toBeVisible()
   expect(errors).toEqual([])
 })

@@ -3,12 +3,13 @@ import * as THREE from 'three'
 // Planar mirrors after three's Reflector, with three changes for interiors:
 // the reflection is rendered only for the mirror's screen rectangle at native
 // resolution (MSAA), mirrors hidden behind walls or closed doors are skipped,
-// and desktop mirrors share a render target. Phones use smaller targets,
-// but every visible live mirror is updated on every rendered frame.
+// and desktop mirrors share a render target. Mobile and desktop mirrors now
+// use one reflection sample per physical canvas pixel in their projected
+// rectangle; both follow the current renderer DPR and every displayed frame.
 
 export type MirrorSet = { create: (geometry: THREE.BufferGeometry) => THREE.Mesh; setEnabled: (enabled: boolean) => void; dispose: () => void }
-type Options = { range?: number; maxSize?: number; samples?: number; tint?: THREE.ColorRepresentation; mobile?: boolean; enabled?: boolean }
-export const mobileMirrorQuality = { range: 8, maxSize: 384, samples: 0, scale: .45 } as const
+type Options = { range?: number; samples?: number; tint?: THREE.ColorRepresentation; mobile?: boolean; enabled?: boolean }
+export const mobileMirrorQuality = { range: 8, samples: 4, scale: 1 } as const
 
 export const isMobileMirrorDevice = () => typeof window !== 'undefined' && (
   window.matchMedia?.('(pointer: coarse)').matches ||
@@ -63,10 +64,17 @@ const drawingBuffer = new THREE.Vector2(), raycaster = new THREE.Raycaster(), hi
 
 const shown = (object: THREE.Object3D | null) => { for (; object; object = object.parent) if (!object.visible) return false; return true }
 
-export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mobile, range = mobile ? mobileMirrorQuality.range : 12, maxSize = mobile ? mobileMirrorQuality.maxSize : 2048, samples = mobile ? mobileMirrorQuality.samples : 4, tint = '#f2f6f3' }: Options = {}): MirrorSet {
+export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mobile, range = mobile ? mobileMirrorQuality.range : 12, samples, tint = '#f2f6f3' }: Options = {}): MirrorSet {
   const targets: THREE.WebGLRenderTarget[] = []
-  const makeTarget = () => {
-    const target = new THREE.WebGLRenderTarget(1, 1, { samples, type: THREE.HalfFloatType })
+  const makeTarget = (renderer: THREE.WebGLRenderer) => {
+    // Match the AA of the actual default framebuffer when available, querying
+    // once per target instead of a synchronous GPU read for every frame.
+    const gl = renderer.getContext?.()
+    const sampleCount = samples ?? (gl ? gl.getParameter(gl.SAMPLES) as number : 4)
+    const target = new THREE.WebGLRenderTarget(1, 1, {
+      samples: Math.min(sampleCount, renderer.capabilities?.maxSamples ?? sampleCount),
+      type: THREE.HalfFloatType,
+    })
     targets.push(target)
     return target
   }
@@ -80,7 +88,7 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
   }
   const camera = new THREE.PerspectiveCamera(), materials: THREE.ShaderMaterial[] = []
   const occluders = new WeakMap<THREE.Object3D, THREE.Mesh[]>()
-  const fit = (current: number, needed: number) => needed > current || needed < current * .5 ? Math.min(maxSize, Math.ceil(needed * 1.15 / 64) * 64) : current
+  const fit = (current: number, needed: number, limit: number) => needed > current || needed < current * .5 || current > limit ? Math.min(limit, Math.ceil(needed / 64) * 64) : current
   const blockers = (scene: THREE.Object3D) => {
     let list = occluders.get(scene)
     if (!list) { list = []; scene.traverse(object => { if (object.userData.mirrorOccluder && object instanceof THREE.Mesh) list!.push(object) }); occluders.set(scene, list) }
@@ -139,10 +147,14 @@ export function createMirrorSet({ mobile = isMobileMirrorDevice(), enabled = !mo
       y0 = Math.max(-1, y0 - 4 / drawingBuffer.y); y1 = Math.min(1, y1 + 4 / drawingBuffer.y)
       if (x1 <= x0 || y1 <= y0) return
       let width = (x1 - x0) / 2 * drawingBuffer.x, height = (y1 - y0) / 2 * drawingBuffer.y
-      const scale = Math.min(mobile ? mobileMirrorQuality.scale : 1, maxSize / Math.max(width, height))
-      width = Math.max(1, Math.ceil(width * scale)); height = Math.max(1, Math.ceil(height * scale))
-      const target = mobile ? (mobileTarget ??= makeTarget()) : (desktopTarget ??= makeTarget())
-      const targetWidth = fit(target.width, width), targetHeight = fit(target.height, height)
+      // Only a real device texture-size limit may reduce resolution. The
+      // main renderer has already selected a bounded framebuffer size during
+      // movement/rest, so imposing a second mobile scale would blur mirrors.
+      const limit = renderer.capabilities?.maxTextureSize ?? Math.max(drawingBuffer.x, drawingBuffer.y)
+      const scale = Math.min(1, limit / Math.max(width, height))
+      width = Math.max(1, Math.min(limit, Math.ceil(width * scale))); height = Math.max(1, Math.min(limit, Math.ceil(height * scale)))
+      const target = mobile ? (mobileTarget ??= makeTarget(renderer)) : (desktopTarget ??= makeTarget(renderer))
+      const targetWidth = fit(target.width, width, limit), targetHeight = fit(target.height, height, limit)
       if (targetWidth !== target.width || targetHeight !== target.height) target.setSize(targetWidth, targetHeight)
       target.viewport.set(0, 0, width, height); target.scissor.set(0, 0, width, height); target.scissorTest = true
 

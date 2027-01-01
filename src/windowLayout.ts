@@ -7,7 +7,27 @@ export const windowGap = .004
 // `windowLayout.frenchBalcony` ist die Glasoberkante über FFB; offset misst von Wandmitte nach außen.
 export const frenchBalconyHeight = 1
 export const frenchBalconyDetail = { offset: .085, glass: .017, profile: .022, profileDepth: .04, inset: .004, glassBottom: .05 }
-export const frenchBalconyTop = (opening: Opening) => opening.kind === 'window' && (opening.windowLayout?.frenchBalcony ?? 0) > opening.sill + frenchBalconyDetail.glassBottom ? opening.windowLayout!.frenchBalcony! : 0
+// The fixed light itself is a closed fall-protection surface in the model.
+// A separate French balcony is required only in front of low operable leaves.
+// Adjacent operable leaves share one pane; a fixed field interrupts it. Use
+// rough-opening edges / mullion centres so the thin U profiles can attach to
+// solid frame material, never overlaying the fixed glass field.
+export function frenchBalconySpans(opening: Opening): { start: number; width: number }[] {
+  const top = opening.windowLayout?.frenchBalcony ?? 0
+  if (opening.kind !== 'window' || top <= opening.sill + frenchBalconyDetail.glassBottom) return []
+  const cuts = windowMullionStarts(opening).map(cut => cut + windowJoint / 2)
+  const boundaries = [0, ...cuts, opening.width]
+  const spans: { start: number; width: number }[] = []
+  for (const panel of windowPanels(opening)) {
+    if (panel.fixed || opening.sill + panel.bottom >= top) continue
+    const start = boundaries[panel.column], end = boundaries[panel.column + 1]
+    const last = spans.at(-1)
+    if (last && Math.abs(last.start + last.width - start) < 1e-6) last.width = end - last.start
+    else spans.push({ start, width: end - start })
+  }
+  return spans
+}
+export const frenchBalconyTop = (opening: Opening) => frenchBalconySpans(opening).length ? opening.windowLayout!.frenchBalcony! : 0
 export const outwardSign = (wallId: string) => wallId === 'east' || wallId === 'south' ? 1 : -1
 
 export const windowMullionStart = (opening: Opening) => (opening.windowLayout?.split !== undefined ? opening.width * opening.windowLayout.split : opening.windowLayout?.ventilationSide === 'start' ? opening.windowLayout.ventilationWidth ?? opening.width / 2 : opening.width - (opening.windowLayout?.ventilationWidth ?? opening.width / 2)) - windowJoint / 2

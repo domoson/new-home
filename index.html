@@ -6,6 +6,19 @@
     <meta name="theme-color" content="#3b5b44" />
     <meta name="description" content="Interaktiver Vorentwurf einer östlichen Doppelhaushälfte." />
     <title>Doppelhausentwurf · Osthälfte</title>
+    <script>
+      // Canonicalize legacy links before model modules evaluate the variant.
+      // Keep the accepted Sitznische storage key/URL stable, but retire old
+      // layout studies from the live planner without deleting saved data.
+      const plannerUrl = new URL(location.href)
+      const oldVariant = plannerUrl.searchParams.get('variante')
+      if (oldVariant === 'sitznische') plannerUrl.searchParams.set('variante', 'sitznische2')
+      else if (oldVariant === 'architekt' || oldVariant === 'architekt2' || oldVariant === 'doppelcarport') {
+        plannerUrl.searchParams.delete('variante')
+        if (oldVariant === 'doppelcarport' && !plannerUrl.searchParams.has('ansicht')) plannerUrl.searchParams.set('ansicht', 'aussen')
+      }
+      if (plannerUrl.href !== location.href) history.replaceState(history.state, '', plannerUrl)
+    </script>
   </head>
   <body>
     <div id="root"></div>

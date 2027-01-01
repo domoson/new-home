@@ -44,7 +44,7 @@ test('Bestand, Planung und Baufeld teilen eine Kamera und verändern den Entwurf
   await button('Straße').click()
   await save('strasse')
   await button('Vergleich schließen').click()
-  await expect(button('Fenstermodus')).toBeVisible()
+  await expect(button('Bearbeitungsmodus')).toBeVisible()
   await expect(button('Bestand vergleichen')).toBeVisible()
   await button('Rundgang').click()
   await expect.poll(() => page.evaluate(() => window.__house?.mode),{timeout:45000}).toBe('walk')
