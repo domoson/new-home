@@ -35,7 +35,7 @@ test('mobile first-person pinch, look and reset operate on the rendered camera',
   await reset.tap()
   await expect.poll(async () => (await view()).fov).toBeCloseTo(start.fov)
   expect(await page.evaluate(() => window.__house!.snapshot().openings)).toEqual(initialOpenings)
-  await page.getByLabel('Szeneneinstellungen').click()
+  await page.getByLabel('Szeneneinstellungen',{exact:true}).click()
   await expect(page.getByLabel('Renderqualität')).toHaveCount(0)
   await page.getByLabel('Licht · Haus Ost').selectOption('on')
   await page.getByRole('button',{name:'Szeneneinstellungen schließen'}).click()
