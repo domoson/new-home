@@ -47,7 +47,7 @@ test('all storeys use surface, pendant or furniture lighting instead of recessed
   const { models } = visual
   expect(models.map(({ spec }) => spec.floor)).toEqual(expect.arrayContaining(['EG', 'OG', 'DG']))
   expect(models.every(({ spec }) => ['linear', 'linear-pendant', 'uplight', 'flush', 'sconce', 'pendant', 'strip', 'floor', 'bedside', 'task'].includes(spec.type))).toBe(true)
-  expect(models.filter(({ spec }) => spec.room === 'bath').map(x => x.spec.id)).toEqual(['OG-bath-opal', 'OG-vanity'])
+  expect(models.filter(({ spec }) => spec.room === 'bath').map(x => x.spec.id)).toEqual(['OG-bath-opal', 'OG-bath-shower', 'OG-vanity'])
   const bar = models.find(({ spec }) => spec.id === 'EG-kitchen-peninsula')!
   const barBounds = new THREE.Box3().setFromObject(bar.fixture)
   expect(barBounds.min.y).toBeCloseTo(1.98)

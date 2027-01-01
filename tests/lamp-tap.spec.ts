@@ -5,7 +5,7 @@ test('tapping a physical lamp switches only that lamp and tapping again restores
  test.setTimeout(600000)
  await page.goto('/?variante=sitznische2&ansicht=rundgang')
  await expect.poll(()=>page.evaluate(()=>window.__house?.mode),{timeout:120000}).toBe('walk')
- const id='EG-pendant-1',other='EG-pendant-2'
+ const id='EG-pendant-1',other='EG-kitchen-peninsula'
  const get=async(id:string)=>page.evaluate(id=>window.__house!.lamp!(id)!,id)
  const canvas=page.locator('.scene-container canvas')
  await expect(canvas).toBeVisible()

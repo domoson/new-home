@@ -50,6 +50,12 @@ export function checkDgFixtureSupport(bathPlan?:BathPlan) {
           expect(Math.min(...roofClearance)).toBeCloseTo(0,5)
           const min=new THREE.Box3().setFromObject(fixture).min.y
           expect(min-plan.elevation,spec.id).toBeGreaterThan(2.10-1e-5)
+        } else if(spec.wallX!==undefined) {
+          const wallMount=fixture.getObjectByName(spec.id+'-wall-mount') as THREE.Mesh
+          expect(wallMount,spec.id).toBeInstanceOf(THREE.Mesh)
+          const mountBounds=new THREE.Box3().setFromObject(wallMount)
+          expect(Math.min(Math.abs(mountBounds.min.x-spec.wallX),Math.abs(mountBounds.max.x-spec.wallX)),spec.id+' / wall contact').toBeLessThan(1e-5)
+          expect(plan.walls.some(w=>(Math.abs(w.x-spec.wallX!)<.002||Math.abs(w.x+w.width-spec.wallX!)<.002)&&spec.position[2]>w.z+.05&&spec.position[2]<w.z+w.depth-.05),spec.id+' / real wall').toBe(true)
         } else {
           const support=plan.furniture.find(f=>f.id===supportedIds[spec.id])!
           expect(support,spec.id).toBeDefined()
@@ -62,7 +68,7 @@ export function checkDgFixtureSupport(bathPlan?:BathPlan) {
       }
     }
     const cutaway=createFixtureModels(['DG'],true,0,0,{plans:[plan],ceilingVisible:false})
-    try {expect(cutaway.models.every(m=>m.spec.baseY!==undefined)).toBe(true);expect(cutaway.models.length).toBeGreaterThan(0)}finally{cutaway.dispose()}
+    try {expect(cutaway.models.every(m=>m.spec.baseY!==undefined||m.spec.wallX!==undefined)).toBe(true);expect(cutaway.models.length).toBeGreaterThan(0)}finally{cutaway.dispose()}
     const photo=photoRig('DG',true,{plans:[plan]})
     try {
       expect(photo.lamps.map(m=>m.spec.id)).toEqual(lamps.models.map(m=>m.spec.id))

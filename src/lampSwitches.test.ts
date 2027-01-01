@@ -6,7 +6,7 @@ import {createFixtureModels} from './fixtureModels'
 import {fixtureLightFactor,fixtureSwitchKey,setRoomCircuits,visibleLamp} from './lampSwitches'
 
 test('individual fixture switch overrides automatic and room light without changing other lamps; room controls reset it',()=>{
- const circuit='EG-living',id='EG-pendant-1',other='EG-pendant-2'
+ const circuit='EG-living',id='EG-pendant-1',other='EG-kitchen-peninsula'
  const state={...initialSettings,lampMode:'off' as const,lights:{}}
  expect(fixtureLightFactor(state,circuit,id,.85)).toBe(0)
  const on=readSceneSettings({...state,lights:{[fixtureSwitchKey(circuit,id)]:true}})

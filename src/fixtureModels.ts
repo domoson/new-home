@@ -12,7 +12,7 @@ type Fixture = Omit<typeof fixtures[number], 'ceilingY'> & { ceilingY?: number }
 // Omit the old niche, wall lights and bedside lamps where their support moved.
 const studyMounts: Record<string, [number,number,string]> = {
   'EG-kitchen-worktop':[6.18,4.26,'living'], 'EG-kitchen-peninsula':[6.07,5.82,'living'],
-  'EG-pendant-1':[4.85,8.0,'living'], 'EG-pendant-2':[4.85,8.81,'living'],
+  'EG-pendant-1':[4.85,8.405,'living'],
   'EG-hall-west':[1.91,8.58,'living'], 'EG-hall-east':[5.32,1.51,'entry'],
   'EG-passage':[2.61,4.57,'pantry'], 'EG-wc':[3.05,1.54,'wc'], 'EG-utility':[1.35,1.61,'tech'],
   'EG-stair':[.402,4.88,'stairs'], 'OG-stair':[.402,4.88,'stairs'],
@@ -24,7 +24,7 @@ const studyMounts: Record<string, [number,number,string]> = {
 const feedbackMounts: Record<string,[number,number,string]> = {
   ...studyMounts,
   'EG-kitchen-worktop':[6.18,4.7,'living'], 'EG-kitchen-peninsula':[4.515,5.22,'living'],
-  'EG-pendant-1':[4.775,8.0,'living'], 'EG-pendant-2':[4.775,8.92,'living'],
+  'EG-pendant-1':[4.775,8.46,'living'],
   'EG-hall-west':[1.96,8.65,'living'], 'EG-hall-east':[5.36,1.55,'entry'],
   'EG-passage':[3.18,4.50,'living'], 'OG-laundry':[5.53,1.55,'hwr'],
   'OG-store':[5.15,3.98,'gallery'], 'OG-bath-opal':[2.05,1.56,'bath'],
@@ -36,7 +36,7 @@ const lamps = architectStudy ? fixtures.flatMap(light => {
   return [{...light, ...(architectV2 && light.id==='EG-kitchen-peninsula' ? {width:.16,depth:1.04}:{}), room, position:[x,light.position[1],z], target:[x+light.target[0]-light.position[0],light.target[1],z+light.target[2]-light.position[2]]}]
 }) : seatNicheStudy ? fixtures.map(light=>{
   const mount:Record<string,[number,number]> = {
-    'EG-pendant-1':[4.64,7.785],'EG-pendant-2':[4.64,8.595],
+    'EG-pendant-1':[4.64,8.11],
     'EG-sofa-lamp':[2.42,9.95],
   }
   const point=mount[light.id]
@@ -73,6 +73,20 @@ const ceilingType = (type:string)=>['flush','pendant','linear-pendant','linear']
 // Lamps are tied to the furniture that actually exists in this plan. A desk
 // can move across the room between variants; a copied world position cannot.
 function supportedFixture(spec:Fixture,plan:Floor):Fixture|undefined {
+  if(spec.id==='EG-pendant-1'){
+    // One quiet opal pendant, centered over the actual table's long axis.
+    const table=plan.furniture.find(f=>f.id==='dining')
+    if(table){
+      const x=table.x+table.width/2,z=table.z+table.depth/2
+      return {...spec,width:.075,depth:Math.min(1.42,table.depth-.4),position:[x,spec.position[1],z],target:[x,plan.elevation+table.height,z]}
+    }
+  }
+  if(spec.id==='OG-bath-shower'){
+    const shower=plan.furniture.find(f=>f.id==='bath-shower')
+    if(!shower)return
+    const x=shower.x+shower.width/2,z=shower.z+shower.depth/2
+    return {...spec,position:[x,spec.position[1],z],target:[x,plan.elevation,z]}
+  }
   const supportId=furnitureSupport[spec.id]
   if(supportId) {
     const item=plan.furniture.find(f=>f.id===supportId)
@@ -89,7 +103,13 @@ function supportedFixture(spec:Fixture,plan:Floor):Fixture|undefined {
     }
     if(spec.id==='OG-study'&&item.depth===1.42){x=item.x+.19;z=item.z+item.depth-.15}
     const y=baseY+oldY-spec.baseY!
-    const target=task ? [item.x+item.width/2,baseY,item.z+item.depth/2] : [x,plan.elevation,z]
+    let target=task ? [item.x+item.width/2,baseY,item.z+item.depth/2] : [x,plan.elevation,z]
+    // Aim the little children's bedside hood towards the book/pillow, not
+    // unhelpfully straight down the cabinet front. Keep its actual base.
+    if(spec.id==='DG-north-bed'||spec.id==='DG-south-bed'){
+      const bed=plan.furniture.find(f=>f.id===(spec.id==='DG-north-bed'?'child1-bed':'child2-bed'))
+      if(bed)target=[Math.min(bed.x+bed.width-.2,x),plan.elevation+bed.height+.1,bed.z+bed.depth/2]
+    }
     return {...spec,baseY,position:[x,y,z],target}
   }
   if(spec.id==='EG-coffee-niche' || spec.id==='EG-coat-bench') {
@@ -122,7 +142,7 @@ function dgCeilingAnchor(spec:Fixture,plan:Floor):[number,number]|undefined {
     const points=[[px,pz],...[1,-1].flatMap(a=>[1,-1].map(b=>[px+a*radius,pz+b*radius]))]
     return Math.abs(pz-house.depth/2)>radius && points.every(([u,v])=>room.parts.some(p=>inside(p,u,v)) && slabs.some(p=>inside(p,u,v)))
       && !windows.some(w=>intersects(w,px,pz,radius,radius))
-      && roofInnerElevation(pz)-plan.elevation>2.10+(spec.id==='DG-hall' ? .34 : .49)+spec.width/2
+      && Math.min(roofInnerElevation(pz-radius),roofInnerElevation(pz+radius))-plan.elevation>2.20
   }
   if(acceptable(x,z))return [x,z]
   const candidates: [number,number][]=[]
@@ -138,6 +158,15 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
   const brass = new THREE.MeshStandardMaterial({ color: '#8b7157', metalness: .56, roughness: .38 })
   const cable = new THREE.MeshStandardMaterial({ color: '#38362e' })
   const trim = new THREE.MeshStandardMaterial({ color: '#f2eee5', roughness: .43 })
+  // Painted powder-coated metal rather than shiny decorative brass. Keep
+  // a restrained palette: warm chalk for architecture, sage/slate and one
+  // earthy clay accent for small reading/task lamps.
+  const chalk = new THREE.MeshStandardMaterial({color:'#dddcd2',roughness:.72,metalness:.10})
+  const sage = new THREE.MeshStandardMaterial({color:'#788674',roughness:.70,metalness:.10})
+  const slate = new THREE.MeshStandardMaterial({color:'#67767d',roughness:.70,metalness:.10})
+  const clay = new THREE.MeshStandardMaterial({color:'#a76a58',roughness:.72,metalness:.08})
+  const neutralFixture=(id:string)=>id.startsWith('EG-kitchen-')||id==='EG-pendant-1'||id==='EG-lounge-uplight'||id==='EG-living-opal'||id==='EG-utility-service'||id.includes('-stair')||id.startsWith('DG-hall')||id.endsWith('-corner')
+  const finishFor=(id:string)=>id==='EG-sofa-lamp'||id==='DG-south-desk'||id==='OG-study'?slate:id==='DG-north-desk'?sage:id==='DG-south-bed'?clay:id==='DG-north-bed'||neutralFixture(id)?chalk:brass
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 24)
   const sphere = new THREE.SphereGeometry(1, 24, 16)
   const taskHood = new THREE.CylinderGeometry(.5,.32,1,24)
@@ -156,8 +185,6 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     if(!original)continue
     if(geometry.ceilingVisible===false && ceilingType(original.type))continue
     const openDg = id === 'DG-north' || id === 'DG-south' || id === 'DG-hall'
-    const dgPendant = openDg && (id === 'DG-hall' || furnished)
-    const drop = id === 'DG-hall' ? .34 : .49
     const anchor=openDg?dgCeilingAnchor(original,plan):undefined
     if(openDg&&!anchor)continue
     const south=anchor?.[1]??original.position[2]
@@ -169,18 +196,15 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     const roofNormal=new THREE.Vector3(0,1,-slope).normalize()
     const flushPoint=roofPoint?.clone().addScaledVector(roofNormal,-.070)
     let spec: Fixture = roofMount === undefined ? original : {
-      ...original, type: dgPendant ? 'pendant' : 'flush',
-      beam: dgPendant ? 285 : original.beam,
-      ceilingY: roofMount, position: dgPendant?[anchor![0],roofMount-drop,south]:
-        [flushPoint!.x-offsetX,flushPoint!.y,flushPoint!.z-offsetZ],
-      target:dgPendant?[anchor![0],plan.elevation,south]:
-        [flushPoint!.x-offsetX-roofNormal.x,flushPoint!.y-roofNormal.y,flushPoint!.z-offsetZ-roofNormal.z],
+      ...original, type:'flush',
+      ceilingY: roofMount, position:[flushPoint!.x-offsetX,flushPoint!.y,flushPoint!.z-offsetZ],
+      target:[flushPoint!.x-offsetX-roofNormal.x,flushPoint!.y-roofNormal.y,flushPoint!.z-offsetZ-roofNormal.z],
     }
     // Current E3.1 and Sitznische: fixtures attach to the boards at the top
     // of the bays. Keep suspended lamp bodies at their authored task height;
     // only the cable is extended to the higher board.
     const boardMount = spec.floor === 'EG' && !architectStudy && ['flush','pendant','linear-pendant','linear'].includes(spec.type)
-    if (boardMount && spec.type !== 'linear') {
+    if (boardMount && spec.type !== 'linear' && !(spec.type==='linear-pendant'&&spec.depth>spec.width)) {
       const [x,y,z] = spec.position
       const halfWidth = spec.type === 'flush' ? spec.width / 2 : spec.type === 'linear-pendant' ? spec.width * .34 + .024 : .048
       const halfDepth = spec.type === 'flush' ? spec.depth / 2 : spec.type === 'linear-pendant' ? .024 : .048
@@ -193,6 +217,8 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     if (floors && !floors.includes(spec.floor as FloorId)) continue
     if (!furnished && (baseY != null || type === 'strip' || (type === 'pendant' && !openDg))) continue
     const x = localX + offsetX, z = localZ + offsetZ
+    const finish=finishFor(id), paintedCable=neutralFixture(id)?chalk:cable
+    const readingFloor=id==='EG-sofa-lamp'
     const linear = type === 'linear' || type === 'linear-pendant'
     const ceilingMounted = type === 'flush' || type === 'pendant' || linear
     const groupBeams = spec.floor === 'EG' || spec.floor === 'OG' ? beams[spec.floor] : []
@@ -211,17 +237,35 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
       fixture.add(part)
       return part
     }
+    const rod=(a:THREE.Vector3,b:THREE.Vector3,radius:number,material:THREE.Material)=>{
+      const direction=b.clone().sub(a)
+      const length=direction.length()
+      if(length<.001)return
+      const part=new THREE.Mesh(cylinder,material)
+      part.position.copy(a).lerp(b,.5)
+      part.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction.normalize())
+      part.scale.set(radius,length,radius)
+      fixture.add(part)
+    }
     const color = new THREE.Color('#ffbf80').lerp(new THREE.Color('#ffdfbf'), (spec.kelvin - 2600) / 900)
-    const globe = spec.beam > 200
+    // Photometry and shape are separate: even a broad diffuse opal bar or
+    // disc remains that physical fixture, not an oversized sphere.
+    const globe=spec.beam>200&&['pendant','floor','bedside'].includes(type)
     const strip = type === 'strip' || type === 'sconce' || type === 'uplight' || linear
     const aim = new THREE.Object3D()
     aim.position.set(x,y,z)
+    if(readingFloor){
+      // A tiny articulated reading arm; base stays at the planned free-floor
+      // position while the hood moves toward the sofa, not over glazing.
+      const towards=new THREE.Vector3(spec.target[0]-localX,0,spec.target[2]-localZ).normalize()
+      aim.position.addScaledVector(towards,.27)
+    }
     const diffuser = new THREE.MeshStandardMaterial({ color: '#f3e7d8', emissive: color, emissiveIntensity: 0 })
     // The analytical light supplies the flux. Place the visible diffuser
     // behind it and don't let opal covers occlude their own sources.
     Object.assign(diffuser, { castShadow: false })
     const opal = type === 'flush'
-    const shade = new THREE.Mesh(globe || opal ? sphere : strip ? stripFace : disk, diffuser)
+    const shade = new THREE.Mesh(linear?box:globe || opal ? sphere : strip ? stripFace : disk, diffuser)
     shade.name = id + '-diffuser'
     shade.position.copy(aim.position)
     fixture.add(shade)
@@ -233,7 +277,7 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
       shade.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),roofNormal)
       shade.scale.set(width/2,.016,depth/2)
       shade.position.copy(roofPoint).addScaledVector(roofNormal,-.052)
-      const mount=new THREE.Mesh(cylinder,brass)
+      const mount=new THREE.Mesh(cylinder,chalk)
       mount.scale.set(width*.495,.05,depth*.495)
       mount.quaternion.copy(shade.quaternion)
       mount.position.copy(roofPoint).addScaledVector(roofNormal,-.025)
@@ -251,11 +295,11 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
         const lensDepth = .022
         shade.scale.set(width / 2, depth / 2, lensDepth)
         shade.position.y += lensDepth * .75
-        stem(y + .022, Math.max(y + .026, localCeiling - .01), width * .495, brass)
+        stem(y + .022, Math.max(y + .026, localCeiling - .01), width * .495, chalk)
         const mount = stem(y + .029, ceilingY ?? y + rise, width * (openDg ? .12 : .33), trim)
         if (mount) mount.name = id + '-ceiling-mount'
       }
-      const housing = (w: number, h: number, thickness: number, behind: number, material = brass) => {
+      const housing = (w: number, h: number, thickness: number, behind: number, material = finish) => {
         const mesh = new THREE.Mesh(box, material)
         mesh.position.copy(aim.position).add(new THREE.Vector3(0, 0, -behind).applyQuaternion(aim.quaternion))
         mesh.quaternion.copy(aim.quaternion)
@@ -265,7 +309,11 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
       if (linear) {
         // A continuous, recessed opal diffuser inside a freestanding bar,
         // not individual emitters in the room ceiling.
-        housing(width + .025, depth + .018, .043, .0245)
+        // Real opal volume (not just a glowing plane), so the linear lens
+        // reads as an elegant slim bar also viewed from eye level.
+        shade.scale.set(width,depth,.012)
+        shade.position.copy(aim.position).add(new THREE.Vector3(0,0,-.006).applyQuaternion(aim.quaternion))
+        housing(width + .018, depth + .018, .035, .028)
         if (type === 'linear' && ceilingY) {
           if (boardMount) {
             // The long worktop strip crosses several joists, so its body
@@ -274,8 +322,8 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
             for (const side of [-1,1]) {
               const point = nearestBoardZ(beams.EG,localX,localZ+side*depth/4,.024,.024,localZ-span,localZ+span)
               const dz = point-localZ
-              const wire = stem(y+.046,ceilingY,.004,cable,0,dz)
-              const canopy = stem(ceilingY-.012,ceilingY,.024,brass,0,dz)
+              const wire = stem(y+.046,ceilingY,.004,paintedCable,0,dz)
+              const canopy = stem(ceilingY-.012,ceilingY,.024,finish,0,dz)
               if (wire && canopy) {
                 canopy.name = id + '-ceiling-mount'
                 cableMounts.push({wire,canopy,reach:riseAt(localX,point,.024,.024)})
@@ -286,7 +334,7 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
             const crossings = groupBeams.map(beam => beam.z + beam.depth / 2)
               .filter(bz => Math.abs(bz - localZ) < depth / 2 - .075 && Math.abs(riseAt(localX,bz,.033,.025) - beamRise) < 1e-8)
             for (const clip of crossings.length ? crossings : [localZ - depth / 4, localZ + depth / 4]) {
-              const bracket = new THREE.Mesh(box, brass)
+              const bracket = new THREE.Mesh(box, finish)
               bracket.position.set(x, (y + .046 + ceilingY) / 2, clip + offsetZ)
               bracket.scale.set(.068, Math.max(.003, ceilingY - y - .046), .05)
               fixture.add(bracket)
@@ -303,8 +351,8 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
         mount.scale.set(width+.025,.045,gap)
         mount.position.set(x,y,z-gap/2)
         fixture.add(mount)
-      } else if (type === 'task') {
-        const hood = new THREE.Mesh(taskHood, brass)
+      } else if (type === 'task' || readingFloor || type==='bedside') {
+        const hood = new THREE.Mesh(taskHood, finish)
         hood.position.copy(aim.position).add(new THREE.Vector3(0,0,-.045).applyQuaternion(aim.quaternion))
         hood.quaternion.copy(aim.quaternion)
         hood.rotateX(Math.PI / 2)
@@ -313,19 +361,20 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
       } else if (type === 'sconce' || type === 'uplight') {
         housing(width + .025, depth + .022, .067, .036)
         if (spec.wallX !== undefined) {
-          const mount = new THREE.Mesh(box, brass)
+          const mount = new THREE.Mesh(box, finish)
           const gap = localX - spec.wallX
-          mount.scale.set(gap, .057, type === 'uplight' ? .35 : .085)
+          mount.scale.set(Math.abs(gap), .057, type === 'uplight' ? Math.min(.35,depth+.025) : .085)
           mount.position.set(spec.wallX + offsetX + gap / 2, y - .038, z)
+          mount.name=id+'-wall-mount'
           fixture.add(mount)
         }
       }
       aim.translateZ(.003)
     } else shade.scale.setScalar(width / 2)
     if (type === 'pendant' && ceilingY) {
-      stem(y + width * .47, y + width * .6, .031, brass)
-      const wire = stem(y + width * .6, openDg ? ceilingY-.025/roofNormal.y : ceilingY, .004, cable)
-      const canopy = new THREE.Mesh(cylinder, brass)
+      stem(y + width * .47, y + width * .6, .031, finish)
+      const wire = stem(y + width * .6, openDg ? ceilingY-.025/roofNormal.y : ceilingY, .004, paintedCable)
+      const canopy = new THREE.Mesh(cylinder, finish)
       canopy.scale.set(.048,.025,.048)
       canopy.name = id + '-ceiling-mount'
       if(openDg&&roofPoint) {
@@ -336,18 +385,32 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
       if (wire && !openDg) cableMounts.push({ wire, canopy, reach: riseAt(localX,localZ,.048,.048) - beamRise })
     }
     if (type === 'linear-pendant' && ceilingY) {
-      for (const dx of [-width * .34, width * .34]) {
-        const wire = stem(y + .045, ceilingY, .0025, cable, dx)
-        const canopy = stem(ceilingY - .02, ceilingY, .024, brass, dx)
-        if (wire && canopy) {
-          canopy.name = id + '-ceiling-mount'
-          cableMounts.push({ wire, canopy, reach: riseAt(localX + dx,localZ,.024,.024) - beamRise })
+      const alongZ=depth>width
+      for (const side of [-1,1]) {
+        const dx=alongZ?0:side*width*.34
+        const preferredZ=localZ+(alongZ?side*depth*.34:0)
+        // Each cable can independently meet a free timber-board bay, while
+        // the opal bar stays centered over the dining table.
+        const supportZ=alongZ&&boardMount?nearestBoardZ(beams.EG,localX+dx,preferredZ,.024,.024,localZ-depth/2+.065,localZ+depth/2-.065):preferredZ
+        const dz=supportZ-localZ
+        const wire=stem(y+.045,ceilingY,.0025,paintedCable,dx,dz)
+        const canopy=stem(ceilingY-.02,ceilingY,.024,finish,dx,dz)
+        if(wire&&canopy){
+          canopy.name=id+'-ceiling-mount'
+          cableMounts.push({wire,canopy,reach:riseAt(localX+dx,supportZ,.024,.024)-beamRise})
         }
       }
     }
     if (baseY != null) {
-      stem(baseY, baseY + .018, width * .36, brass)
-      stem(baseY, y - (globe ? width * .46 : .02), .009, brass)
+      stem(baseY, baseY + .018, readingFloor ? .14 : width*.36, finish)
+      if(readingFloor){
+        const elbow=new THREE.Vector3(x,y-.25,z)
+        // aim was moved a few mm down the emitted direction; the rod ends
+        // at the back of the hood instead of crossing its opal aperture.
+        const hoodBack=aim.position.clone().add(new THREE.Vector3(0,0,-.085).applyQuaternion(aim.quaternion))
+        rod(new THREE.Vector3(x,baseY+.018,z),elbow,.009,finish)
+        rod(elbow,hoodBack,.007,finish)
+      }else stem(baseY, y - (globe ? width * .46 : .02), .009, finish)
     }
     adjustCables.push({floor:spec.floor as FloorId,adjust:(exposed) => {
       // Only local transforms, no new geometry or lighting resources.
@@ -383,7 +446,7 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     },
     dispose() {
       group.removeFromParent()
-      for (const resource of [cylinder, sphere, taskHood, disk, stripFace, box, brass, cable, trim, ...models.map(model => model.diffuser)]) resource.dispose()
+      for (const resource of [cylinder, sphere, taskHood, disk, stripFace, box, brass, cable, trim, chalk, sage, slate, clay, ...models.map(model => model.diffuser)]) resource.dispose()
     },
   }
 }
