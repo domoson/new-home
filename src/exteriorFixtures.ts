@@ -35,6 +35,7 @@ function createExteriorFixture(options:Options,materials:THREE.Material[]) {
   const fixture=new THREE.Group()
   fixture.name=id+'-physical'
   fixture.position.copy(position)
+  if(normal)fixture.userData.facadeMount={origin:position.clone(),normal:normal.clone(),width,height}
   if(normal)fixture.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),normal)
   const isWall=normal!==undefined
   const graphite=new THREE.MeshStandardMaterial({color:'#3e4341',roughness:.72,metalness:.18})
@@ -150,6 +151,36 @@ export function createCarportFixture(canopy:Rect,carport:Rect,groundY:number,hea
   const joist=first+THREE.MathUtils.clamp(Math.round((centre-first)/.42),0,Math.floor((canopy.z+canopy.depth-.26-first)/.42))*.42
   return createExteriorFixture({id:exteriorFixtureIds.carport,position:new THREE.Vector3(carport.x+carport.width*(double?.58:.5),groundY+headroom+.102,joist+joistDepth/2),
     width:double?1.18:.86,height:.037,depth:double?.052:.036,lumens:double?950:690,kelvin:3000,beam:132,distance:6.5,outwardAim:0},materials)
+}
+
+/** Seat the solid wall-mounted housing on the actual outer board face.
+ * A 62–82mm ventilated cladding build-up otherwise swallows the diffuser and
+ * its raycast point. Sample the contact footprint, including custom coverage,
+ * and move the fitting, emitter and target together. The original structural
+ * mounting point is never mutated. */
+export function seatExteriorWallFixture(fixture:THREE.Object3D,cladding:THREE.Object3D) {
+  const mount=fixture.userData.facadeMount as {origin:THREE.Vector3;normal:THREE.Vector3;width:number;height:number;last?:THREE.Object3D|null}|undefined
+  if(!mount || !fixture.parent)return
+  const mesh=cladding.children[0]??null
+  if(mount.last===mesh)return
+  mount.last=mesh
+  const parent=fixture.parent
+  parent.updateWorldMatrix(true,false);cladding.updateWorldMatrix(true,true)
+  const base=parent.localToWorld(mount.origin.clone())
+  const normal=mount.normal.clone().transformDirection(parent.matrixWorld)
+  const tangent=new THREE.Vector3(normal.z,0,-normal.x)
+  const up=new THREE.Vector3(0,1,0)
+  let projection=0
+  for(const a of [-.42,0,.42])for(const b of [-.42,0,.42]){
+    const center=base.clone().addScaledVector(tangent,mount.width*a).addScaledVector(up,mount.height*b)
+    const start=center.clone().addScaledVector(normal,.12)
+    const ray=new THREE.Raycaster(start,normal.clone().negate(),0,.12)
+    const hit=ray.intersectObjects(cladding.children,true)[0]
+    if(hit)projection=Math.max(projection,hit.point.clone().sub(center).dot(normal)-.001)
+  }
+  fixture.position.copy(mount.origin).addScaledVector(mount.normal,projection)
+  fixture.updateWorldMatrix(false,true)
+  fixture.traverse(o=>{if(o instanceof THREE.SpotLight)o.shadow.needsUpdate=true})
 }
 
 /** The actual outdoor light and opal share the same manual/automatic fixture

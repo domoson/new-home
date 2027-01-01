@@ -24,7 +24,7 @@ import { drapedScarf, livingFurniture, upholsteryWeave } from './livingFurniture
 import { sanitaryFurniture } from './sanitaryFurniture'
 import { createInteriorFinishes, fittedCabinet, studioChair, studioDesk, tailoredBed } from './interiorFurniture'
 import { outdoorHeatPump, terraceFurniture, terraceMain, terraceParts, terraceStep, westTerraceFurniture, westTerraceParts } from './terrace'
-import { createEntranceFixture, createTerraceFixture } from './exteriorFixtures'
+import { createEntranceFixture, createTerraceFixture, seatExteriorWallFixture } from './exteriorFixtures'
 import { createTerraceShade } from './terraceShadeMesh'
 import type { TerraceShade } from './terraceShade'
 import { createUtilityMesh } from './utilityMeshes'
@@ -690,6 +690,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const canopy = !recess && (doubleStudy&&includeSite || Boolean(entryCanopies.east)) && (walk || showRoof || floorId === 'EG') ? entryCanopy(makeFloor('EG', includeSite ? 'east' : 'west')) : undefined
   const cladding = createTimberCladding(renderedFloors, cutWalls && !walk && !showRoof, includeSite ? 'east' : 'west', canopy, windowEdits.east, recess)
   group.add(cladding.group)
+  const outsideWallFixtures:THREE.Object3D[]=[]
   cladding.set(initialAppearance.composition, initialAppearance.woodTone, initialAppearance.woodProfile)
   const envelope = houseEnvelope()
   const blinds: ReturnType<typeof createRaffstore>[] = []
@@ -797,6 +798,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       for(const fixture of [entranceLamp,terraceLamp])if(fixture){
         fixture.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])exteriorMaterials.add(m)})
         group.add(fixture)
+        outsideWallFixtures.push(fixture)
+        seatExteriorWallFixture(fixture,cladding.group)
       }
     }
     if (windowEdits.bathPlan && id === 'OG' && surfaces) {
@@ -1418,7 +1421,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       blind.set(values.extension, values.tilt)
     }
     west?.setRaffstores(extension, tilt, overrides)
-  }, activateVehicle(object) { return surroundings?.activateVehicle(object) ?? false }, activateVehicleId(id) { return surroundings?.activateVehicleId(id) ?? false }, updateVehicle(delta, reducedMotion = false) { return surroundings?.updateVehicle(delta, reducedMotion) ?? false }, setDaylight(strength) { indirectLighting.setDaylight(strength); setGlazingDaylight(windowGlass,strength); setGlazingDaylight(balconyGlass,strength,true); west?.setDaylight(strength) }, setPreviewFill(strength) { indirectLighting.setPreviewFill(strength) }, beginPhotoLamps(lamps) { return indirectLighting.beginPhotoLamps(lamps) }, group, colliders, triangles, doors, setLighting(states, activeFloor) { roomLighting.update(states, activeFloor); indirectLighting.update(states, activeFloor); party?.setEnabled(states['KG-party-effects'] ?? true, activeFloor === 'KG'); west?.setLighting(Object.fromEntries(Object.entries(states).filter(([id]) => id.startsWith('west-')).map(([id, value]) => [id.slice(5), value])), activeFloor) }, updateAnimations(seconds) { party?.update(seconds); const westActive = west?.updateAnimations(seconds); return !!party || !!westActive }, setCladding(composition, tone, profile = 'boards', house = 'east', options) { surroundings?.setWoodTone(house, tone); if (house === 'west') { west?.setCladding(composition, tone, profile, 'east', options); return } facadeFinish.setComposition('plaster', tone, profile); cladding.set(composition, tone, profile, options); canopyFinish.setComposition(composition, tone, 'boards') }, toggleOpening(id) {
+  }, activateVehicle(object) { return surroundings?.activateVehicle(object) ?? false }, activateVehicleId(id) { return surroundings?.activateVehicleId(id) ?? false }, updateVehicle(delta, reducedMotion = false) { return surroundings?.updateVehicle(delta, reducedMotion) ?? false }, setDaylight(strength) { indirectLighting.setDaylight(strength); setGlazingDaylight(windowGlass,strength); setGlazingDaylight(balconyGlass,strength,true); west?.setDaylight(strength) }, setPreviewFill(strength) { indirectLighting.setPreviewFill(strength) }, beginPhotoLamps(lamps) { return indirectLighting.beginPhotoLamps(lamps) }, group, colliders, triangles, doors, setLighting(states, activeFloor) { roomLighting.update(states, activeFloor); indirectLighting.update(states, activeFloor); party?.setEnabled(states['KG-party-effects'] ?? true, activeFloor === 'KG'); west?.setLighting(Object.fromEntries(Object.entries(states).filter(([id]) => id.startsWith('west-')).map(([id, value]) => [id.slice(5), value])), activeFloor) }, updateAnimations(seconds) { party?.update(seconds); const westActive = west?.updateAnimations(seconds); return !!party || !!westActive }, setCladding(composition, tone, profile = 'boards', house = 'east', options) { surroundings?.setWoodTone(house, tone); if (house === 'west') { west?.setCladding(composition, tone, profile, 'east', options); return } facadeFinish.setComposition('plaster', tone, profile); cladding.set(composition, tone, profile, options); outsideWallFixtures.forEach(fixture=>seatExteriorWallFixture(fixture,cladding.group)); canopyFinish.setComposition(composition, tone, 'boards') }, toggleOpening(id) {
     const door = doors.find(door => door.id === id); if (!door) return false
     return model.setOpening(id, door.amount > 0 ? 0 : 1)
   }, setOpening(id, value) {

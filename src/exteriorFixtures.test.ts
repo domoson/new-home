@@ -9,6 +9,7 @@ import { siteParking, eastCarportTimber } from './parking'
 import { exteriorCircuit, exteriorFixtureIds, createExteriorFixtureLighting, createEntranceFixture, createTerraceFixture, createCarportFixture } from './exteriorFixtures'
 import { fixtureRoom, fixtureSwitchKey, visibleLamp, setRoomCircuits } from './lampSwitches'
 import { buildScene } from './scene'
+import { createStaticBatches } from './gi/staticBatch'
 
 const expectedIds=Object.values(exteriorFixtureIds)
 const namedShade=(group:THREE.Object3D,id:string)=>group.getObjectByName(id+'-diffuser')! as THREE.Mesh<THREE.BufferGeometry,THREE.MeshStandardMaterial>
@@ -132,4 +133,42 @@ test('all outdoor fixtures exist in the rendered model and switch their opal and
     lights.update({...settings,lampMode:'off',lights:{}})
     for(const id of expectedIds)expect(namedLight(model.group,id).visible).toBe(false)
   }finally{model.dispose()}
+},90000)
+
+test('real standing-eye rays reach the terrace diffuser and carport bar with wood cladding, before and after batching',()=>{
+  for(const windowEdits of [initialSettings.windows,{...initialSettings.windows,...seatNicheSouthWindows}]){
+    const model=buildScene('EG',true,true,true,false,true,{east:false},{east:windowEdits,bathPlan:initialSettings.bathPlan,galleryPlan:initialSettings.galleryPlan},'shell',true)
+    try{
+      const fixture=model.group.getObjectByName(exteriorFixtureIds.terrace+'-physical')!
+      const check=(id:string,z:number)=>{
+        model.group.updateMatrixWorld(true)
+        const shade=namedShade(model.group,id),p=world(shade)
+        for(const y of [construction.terrain+1.65,1.47,1.65]){
+          const origin=new THREE.Vector3(p.x,y,p.z+z)
+          const ray=new THREE.Raycaster(origin,p.clone().sub(origin).normalize())
+          const hits=ray.intersectObjects(model.group.children,true)
+          const pick=visibleLamp(hits)
+          expect(pick?.spec.id, hits.slice(0,5).map(h=>h.object.name).join(' → ')).toBe(id)
+        }
+      }
+      model.setCladding('plaster',0,'boards')
+      const plasterPosition=fixture.position.clone()
+      check(exteriorFixtureIds.terrace,1.3)
+      model.setCladding('lower',0,'boards')
+      expect(fixture.position.z-plasterPosition.z).toBeGreaterThan(.05)
+      check(exteriorFixtureIds.terrace,1.3)
+      check(exteriorFixtureIds.carport,-.8)
+      const batches=createStaticBatches(model.group)
+      try{
+        check(exteriorFixtureIds.terrace,1.3)
+        check(exteriorFixtureIds.carport,-.8)
+      }finally{batches.dispose()}
+      model.setCladding('lower',0,'alternating-depth')
+      expect(fixture.position.z-plasterPosition.z).toBeGreaterThan(.06)
+      check(exteriorFixtureIds.terrace,1.3)
+      model.setCladding('plaster',0,'boards')
+      expect(fixture.position.z).toBeCloseTo(plasterPosition.z,7)
+      check(exteriorFixtureIds.terrace,1.3)
+    }finally{model.dispose()}
+  }
 },90000)
