@@ -824,6 +824,10 @@ Planungsannahmen in der Anwendung. Umgebungsmodelle bleiben weiterverwendet.
   optional auf 1,05 m hohe Schnittwaende um. Dach einschalten
   zeigt das gesamte Gebaeude mit voller Wandhoehe und Satteldach.
 - Rundgang: WASD oder Pfeiltasten bewegen; Mausziehen aendert die Blickrichtung.
+  Am Handy: Joystick zum Gehen, ein Finger zum Umsehen. Zwei Finger zoomen
+  stufenlos um ihren gemeinsamen Mittelpunkt und verschieben den Blick. Der
+  Bildwinkel (30–85 Grad) aendert sich, nicht die Spielerposition. 1× setzt
+  den Bildwinkel zurueck; die aktuelle Kamera gilt auch fuer den Fotomodus.
   Ausserhalb des Grundstuecks traegt eine unendliche Physikebene auf Gelaendehoehe.
   Lokales Bodennetz mit Aussparungen fuer beide Haeuser und Lichtschachte;
   Keller und Treppen bleiben frei. Die sichtbare Umgebung wird nicht vergroessert.
@@ -831,7 +835,8 @@ Planungsannahmen in der Anwendung. Umgebungsmodelle bleiben weiterverwendet.
   E bzw. der Tuerknopf schaltet die naechste Tuer innerhalb von 2,1 m um.
   Mausrad am Fadenkreuz: hoch oeffnet, herunter schliesst die avisierte Tuer bzw.
   das Fenster prozentual, bis 3 m Entfernung. Auch die freie Oeffnung bleibt bei
-  geoeffnetem Fluegel anvisierbar. Waende verdecken Ziele; kein Zoom im Rundgang.
+  geoeffnetem Fluegel anvisierbar. Waende verdecken Ziele. Trackpad-Pinch bzw.
+  Strg+Mausrad zoomt dagegen den Bildwinkel.
   Tueren starten offen und sind physisch kollidierend; die Hebeschiebetuer ist verglast.
   Geschlossene Tueren blockieren, geoeffnete geben nur die reale Oeffnung frei.
   Oeffnen oder Schliessen durch den eigenen Koerper wird verhindert.
