@@ -38,13 +38,15 @@ test('independent default, storage and historical window overrides; latest upsta
   expect(switched.windows).toMatchObject(seatNicheSouthWindows)
   const custom={...s,windows:{...s.windows,'EG-e06w-living-south':{...seatNicheSouthWindows['EG-e06w-living-south'],width:2.45}}}
   expect(startupScene(savedSnapshot(emptyDesignLibrary(),'Meine Nische',custom)).windows?.['EG-e06w-living-south'].width).toBe(2.45)
-  const og=makeFloor('OG','east',s.windows,true,s.bathPlan),dg=makeFloor('DG','east',s.windows,true,s.bathPlan)
+  const og=makeFloor('OG','east',s.windows,true,s.bathPlan,s.galleryPlan),dg=makeFloor('DG','east',s.windows,true,s.bathPlan)
   const gallery=og.walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='o03a-gallery-east')!
   const child=dg.walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='d02-child2-east')!
   expect([gallery.width,gallery.sill,gallery.height,frenchBalconyTop(gallery)]).toEqual([.82,0,2.22,1.05])
   expect(windowPanels(gallery).map(p=>p.fixed)).toEqual([true])
   expect([child.width,child.sill,child.height,frenchBalconyTop(child)]).toEqual([1.16,0,2.22,1.05])
   expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)
+  expect(og.walls.find(w=>w.id==='og_gallery_straight')!.x).toBeCloseTo(3.908)
+  expect(og.furniture.find(f=>f.id==='gallery-hall-commode')).toMatchObject({width:.40,depth:.86})
   expect(makeFloor('EG','west').walls.some(w=>w.id==='eg_mediawall_trial')).toBe(false)
 })
 test('actual App entry exposes the independent variant in the mobile and sidebar selectors',async()=>{
@@ -58,6 +60,17 @@ test('actual App entry exposes the independent variant in the mobile and sidebar
     expect(html).toContain('data-wall="eg_mediawall_trial"')
     expect(html).toContain('data-seat-niche-clearances="true"')
   } finally {vi.stubGlobal('window',undefined)}
+})
+test('actual Sitznische App OG entry renders the approved gallery niche',async()=>{
+  const storage=new Map<string,string>()
+  vi.stubGlobal('location',{search:'?variante=sitznische&geschoss=OG'})
+  vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>storage.get(key)??null,setItem:(key:string,value:string)=>storage.set(key,value)},location:{search:'?variante=sitznische&geschoss=OG',pathname:'/new-home/'}})
+  try {
+    const {default:App}=await import('./App')
+    const html=renderToStaticMarkup(createElement(App))
+    expect(html).toContain('data-wall="og_gallery_straight"')
+    expect(html).toContain('data-furniture="gallery-hall-commode"')
+  } finally {vi.stubGlobal('window',undefined);vi.stubGlobal('location',{search:'?variante=sitznische'})}
 })
 test('real dimensions: 270 cm four-seat sofa, 65 cm shelf space, 90/115 cm divider passages',()=>{
   const floor=eg(),byId=(id:string)=>floor.furniture.find(f=>f.id===id)!

@@ -99,7 +99,7 @@ function floorTexture() {
   return texture
 }
 
-export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits; bathPlan?: import('./familyWindows').BathPlan } = {}, westHouseView: WestHouseView = initialSettings.westHouseView, entryRecess = false): SceneModel {
+export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits; bathPlan?: import('./familyWindows').BathPlan; galleryPlan?: import('./galleryLayout').GalleryPlan } = {}, westHouseView: WestHouseView = initialSettings.westHouseView, entryRecess = false): SceneModel {
   const group = new THREE.Group(), colliders: ColliderShape[] = [], triangles: SceneModel['triangles'] = [], doors: DoorModel[] = []
   const siteGroup = new THREE.Group(), siteTriangles: SceneModel['triangles'] = []
   const textures: THREE.Texture[] = [], materials: THREE.Material[] = []
@@ -631,7 +631,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const party = furnished && includeSite && renderedFloors.includes('KG') && makeFloor('KG').furniture.some(item => item.id === 'party-sofa') ? createPartyRoom(materials) : undefined
   if (party) group.add(party.group)
   for (const id of renderedFloors) {
-    const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east, Boolean(recess), windowEdits.bathPlan), base = floor.elevation
+    const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east, Boolean(recess), windowEdits.bathPlan, windowEdits.galleryPlan), base = floor.elevation
     for (const detail of raffstores(floor)) {
       const blind = createRaffstore(detail, base, facade, frameMaterial)
       blinds.push(blind); group.add(blind.group)
@@ -1240,7 +1240,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(shell)
   }
   const west = includeSite && westHouseView === 'detailed' ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, 'hidden') : undefined
-  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess)
+  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan)
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
     for (const collider of west.colliders) colliders.push({ position: new THREE.Vector3(-collider.position.x - housePlacement.x, collider.position.y, collider.position.z + partner.z + housePlacement.z), size: collider.size.clone(), rotation: new THREE.Quaternion(collider.rotation.x, -collider.rotation.y, -collider.rotation.z, collider.rotation.w) })

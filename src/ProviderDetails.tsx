@@ -6,7 +6,7 @@ import './provider-details.css'
 
 const number = (value: number) => value.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 export default function ProviderDetails({ settings }: { settings: import('./context').SceneSettings }) {
-  const activeFloor = (id: Parameters<typeof makeFloor>[0]) => makeFloor(id,'east',settings.windows,settings.entryRecess,settings.bathPlan)
+  const activeFloor = (id: Parameters<typeof makeFloor>[0]) => makeFloor(id,'east',settings.windows,settings.entryRecess,settings.bathPlan,settings.galleryPlan)
   const envelope = houseEnvelope()
   const totals = floorIds.flatMap(id => activeFloor(id).rooms.map(room => roomArea(room, id))).reduce((sum, room) => ({ floor: sum.floor + room.floor, living: sum.living + room.living }), { floor: 0, living: 0 })
   return <>
@@ -19,6 +19,7 @@ export default function ProviderDetails({ settings }: { settings: import('./cont
       return <span key={floor}>{floor} {ceilingFinishes.find(f=>f.id===finish)!.label}{levels && <> (UK Balken {number(levels.beamBottom-elevations[floor])} m, im Feld {number(levels.bay-elevations[floor])} m)</>}; </span>
     })}DG offen bis unter die weiß verkleideten Dachschrägen. Deckenaufbau und tatsächliche lichte Höhe mit Holzbauplaner abstimmen.</p>
     <p>DG · E3.1, Blatt 4 und Ostansicht: 50 cm vom Rohfußboden bis UK Sparren innen, abzüglich 19 cm Fußbodenaufbau. Damit bleiben 31 cm bis UK Sparren bzw. rund 29 cm bis zur im Modell angenommenen Dachbekleidung. Die Drempel-Schalter zeigen nur die vorgestellten Abseitenwände an oder aus; Dach, Fassade und Flächenangaben bleiben auf Planstand.</p>
+    {settings.galleryPlan === 'flurnische' && <p>OG · Zugang zum Büro über die Galerie, durchgehende 15,5 cm Trennwand im Süden um 15 cm nach Westen versetzt. Flurkommode 86 × 40 cm; 123 cm Modell-Durchgang. Fensterachsen und Bad unverändert. Tragfunktion und Türanschluss in Werkplanung klären.</p>}
     {settings.bathPlan && <p>Die Familienentwürfe kombinieren neue Fensterachsen und zwei wählbare Badgrundrisse. Die Trennwand der Kinderzimmer rückt 32,5 cm nach Süden. Im Nordwesten: zwei Dachflächenfenster je 94 × 140 cm (12 cm Zwischenraum) mit 206 × 80 cm Schreibtisch darunter, PV-Raster entsprechend verschoben. Dachwechsel und Kombi-Eindeckrahmen sind zu prüfen. Die Tragfunktion der Wand, die Absturzsicherung am Fensterplatz und die Leitungsführung im Bad sind noch zu prüfen.</p>}
     <p>Die Außenfarben sind individuell wählbar. Im dänischen Standard liegt die vertikale Lärchenschalung im EG, darüber heller Mineralputz. Der Doppelcarport misst 5,20 × 5,50 m.</p>
     <p>Treppe über alle Geschosse: zwei asymmetrische halbgewendelte 16-stufige U-Läufe ohne Podest (Süden nach Westen ansteigend, Norden nach Osten austretend; OG-Antritt einen Auftritt weiter westlich, DG-Austritt einen Auftritt weiter östlich). Unter dem nördlichen EG-Lauf liegt der hintere Teil des Technikraums (reduzierte lichte Höhe über Vitocal-Inneneinheit beachten).</p>

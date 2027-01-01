@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { makeFloor } from './model'
 import type { FloorId } from './model'
 import type { BathPlan } from './familyWindows'
+import type { GalleryPlan } from './galleryLayout'
 import { crossShower as q } from './crossShower'
 
 export const familySizes = [1.76, 1.69, 1.17, 1.04] as const
@@ -9,8 +10,8 @@ const family = ['adult1', 'adult2', 'child6', 'child4'] as const
 type Pose = 'standing' | 'sitting'
 type Placement = { height: number; x: number; z: number; angle: number; pose: Pose; seat?: number; showerScale?: true; floorOffset?: number }
 
-export function peoplePlacements(id: FloorId, furnished: boolean, bathPlan?: BathPlan): Placement[] {
-  const floor = makeFloor(id, 'east', {}, false, bathPlan)
+export function peoplePlacements(id: FloorId, furnished: boolean, bathPlan?: BathPlan, galleryPlan?: GalleryPlan): Placement[] {
+  const floor = makeFloor(id, 'east', {}, false, bathPlan, galleryPlan)
   const stand = (index: number, x: number, z: number, angle: number): Placement =>
     ({ height: familySizes[index], x, z, angle, pose: 'standing' })
   const sit = (index: number, itemId: string, seat: number, angle: number, dx = 0, dz = 0): Placement => {
@@ -138,7 +139,7 @@ function releaseAssets(scene: THREE.Object3D) {
 export function createScalePeople(
   floors: FloorId[], furnished: boolean,
   onAssetState?: (state: 'loading' | 'ready' | 'error') => void,
-  bathPlan?: BathPlan,
+  bathPlan?: BathPlan, galleryPlan?: GalleryPlan,
 ) {
   const group = new THREE.Group()
   group.name = 'scale-people'
@@ -148,7 +149,7 @@ export function createScalePeople(
   const members: { root: THREE.Group; floor: FloorId; index: number; placement: Placement }[] = []
   for (const floor of floors) {
     const elevation = makeFloor(floor).elevation
-    for (const [index, placement] of peoplePlacements(floor, furnished, bathPlan).entries()) {
+    for (const [index, placement] of peoplePlacements(floor, furnished, bathPlan, galleryPlan).entries()) {
       const root = new THREE.Group()
       root.name = `${floor}-person-${index}`
       root.userData.person = { floor, ...placement }

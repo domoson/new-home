@@ -48,7 +48,7 @@ function readArea(value: unknown): TimberArea {
   if (result.to <= result.from || result.top <= result.bottom) throw new Error('Ungültige Holzflächen-Grenzen.')
   return result
 }
-function readWindows(value: unknown, side: 'east' | 'west', bathPlan?: SceneSettings['bathPlan']): WindowEdits {
+function readWindows(value: unknown, side: 'east' | 'west', bathPlan?: SceneSettings['bathPlan'], galleryPlan?: SceneSettings['galleryPlan']): WindowEdits {
   const entries = Object.entries(record(value))
   if (entries.length > 40) throw new Error('Zu viele Fensteränderungen.')
   let windows: WindowEdits = Object.fromEntries(entries.sort(([left], [right]) => left.localeCompare(right)).map(([key, value]) => {
@@ -85,12 +85,12 @@ function readWindows(value: unknown, side: 'east' | 'west', bathPlan?: SceneSett
       }
     })
   }
-  for (const floor of floorIds) if (entries.some(([key]) => key.startsWith(`${floor}-`))) makeFloor(floor, side, windows, false, bathPlan)
+  for (const floor of floorIds) if (entries.some(([key]) => key.startsWith(`${floor}-`))) makeFloor(floor, side, windows, false, bathPlan, galleryPlan)
   return windows
 }
 function readHouse(value: unknown, side: 'east' | 'west' = 'east'): HouseAppearance {
   const house = record(value), timber = house.timber === undefined ? {} : record(house.timber)
-  const windows = house.windows === undefined ? undefined : readWindows(house.windows, side, side==='east' && house.bathPlan !== undefined ? choice(house.bathPlan, ['ost','quer']) : undefined)
+  const windows = house.windows === undefined ? undefined : readWindows(house.windows, side, side==='east' && house.bathPlan !== undefined ? choice(house.bathPlan, ['ost','quer']) : undefined, side==='east' && house.galleryPlan !== undefined ? choice(house.galleryPlan, ['flurnische']) : undefined)
   if (timber.areas !== undefined && (!Array.isArray(timber.areas) || timber.areas.length > 300)) throw new Error('Zu viele oder ungültige Holzflächen.')
   const areas = (timber.areas as unknown[] | undefined)?.map(readArea) ?? []
   if (new Set(areas.map(area => area.id)).size !== areas.length) throw new Error('Doppelte Holzflächen-ID.')
@@ -113,6 +113,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
     ...readHouse(settings),
     ...(settings.familyStudy === undefined ? {} : { familyStudy: choice(settings.familyStudy, ['paar','paar-alt','band','daenisch']) }),
     ...(settings.bathPlan === undefined ? {} : { bathPlan: choice(settings.bathPlan, ['ost','quer']) }),
+    ...(settings.galleryPlan === undefined ? {} : { galleryPlan: choice(settings.galleryPlan, ['flurnische']) }),
     entryRecess: settings.entryRecess === undefined ? undefined : boolean(settings.entryRecess), west: readHouse(settings.west, 'west'), interiorDoor: color(settings.interiorDoor),
     showSolar: settings.showSolar === undefined ? initialSettings.showSolar : boolean(settings.showSolar),
     dgDrempel: { north: boolean(dgDrempel.north ?? true), south: boolean(dgDrempel.south ?? true) },
@@ -157,7 +158,7 @@ export function readDesignStorage(storage: Pick<Storage, 'getItem'>): { library:
 // remembered an earlier saved starting scene. Named work is preserved verbatim
 // and can be selected again. Do not clear the user's localStorage.
 export const standardRevisionKey = sceneDesignStorageKey + '.standard-revision'
-export const standardRevision = 'danish-2027-01-01-v2'
+export const standardRevision = 'danish-2027-01-01-v3'
 export function readStartupDesignStorage(storage: Pick<Storage,'getItem'|'setItem'>) {
   const result = readDesignStorage(storage)
   if (!danishStandard || result.error) return result

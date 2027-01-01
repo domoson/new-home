@@ -5,10 +5,10 @@ import { roomDaylight } from './roomDaylight'
 import { interiorLightingEnabled } from './lighting'
 import { timberCeilingLevels } from './interiorCeiling'
 
-export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false) {
+export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan) {
   const volumes = floors.flatMap(floorId => {
-    const floor = makeFloor(floorId, houseSide, windows, entryRecess, bathPlan)
-    const daylight = roomDaylight(floorId, houseSide, windows, bathPlan, entryRecess)
+    const floor = makeFloor(floorId, houseSide, windows, entryRecess, bathPlan, galleryPlan)
+    const daylight = roomDaylight(floorId, houseSide, windows, bathPlan, entryRecess, galleryPlan)
     return [...floor.rooms.map(room => ({ id: `${floorId}-${room.id}`, parts: room.parts, strength: room.id === 'living' ? .65 : THREE.MathUtils.clamp(800 / area(room.parts) / 55, .4, .85) })), { id: `${floorId}-stairs`, parts: stairOpeningParts, strength: .55 }].flatMap(room => room.parts.map(part => ({
       id: room.id, floor: floorId, strength: room.strength,
       daylight: daylight.find(source => source.id === room.id)!,

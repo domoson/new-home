@@ -1,6 +1,8 @@
 import { applySeatNiche, seatNicheStudy, seatNicheWindowDefaults } from './seatNicheStudy'
 import { describeFamilyRooms, furnishFamilyFloor, fitFamilyTerraceFurniture, fitFamilyGalleryFurniture } from './familyPlan'
 import type { BathPlan } from './familyWindows'
+import { applyGalleryNiche } from './galleryLayout'
+import type { GalleryPlan } from './galleryLayout'
 import { architectFloor, architectSkylights } from './architectFloor'
 import { architectStudy, longOpening } from './architectStair'
 import {doubleStudy} from './doubleStudy'
@@ -34,7 +36,7 @@ export const showDrempelWall = (wallId: string, setting: DrempelVisibility) => {
   const side = drempelSide(wallId)
   return side === undefined || setting[side]
 }
-export type Floor = { id: FloorId; name: string; elevation: number; height: number; rooms: Room[]; walls: Wall[]; furniture: Furniture[]; bathPlan?: BathPlan; entryRecess?: Rect }
+export type Floor = { id: FloorId; name: string; elevation: number; height: number; rooms: Room[]; walls: Wall[]; furniture: Furniture[]; bathPlan?: BathPlan; galleryPlan?: GalleryPlan; entryRecess?: Rect }
 
 // E3 Bezugshöhen relativ zu OK FFB EG = 0.00 m (entspricht z_E3 - 0.16 m; RFB EG = -0.16 m, Gelände Ost = -0.31 m)
 export const e3DatumOffset = .16
@@ -205,12 +207,13 @@ export function roomArea(room: Room, floor: FloorId) {
   if (floor !== 'DG') return { floor: gross, living: gross }
   return { floor: gross, living: atticLivingArea(room) }
 }
-export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', windows: WindowEdits = {}, entryRecess = false, bathPlan?: BathPlan): Floor {
+export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', windows: WindowEdits = {}, entryRecess = false, bathPlan?: BathPlan, galleryPlan?: GalleryPlan): Floor {
   if (architectStudy && houseSide === 'east' && id !== 'KG') return applyWindowEdits(architectFloor(id), windows)
   if(doubleStudy && id==='EG' && houseSide==='east') return doubleSiteFloor(cornerStudy(buildEgHolzhausE3Floor(id,houseSide),'B'))
   const floor = id === 'KG' ? buildProviderFloor(id, houseSide) : buildEgHolzhausE3Floor(id, houseSide)
   const family = houseSide === 'east' && !doubleStudy && id !== 'KG' && bathPlan
   if (family) furnishFamilyFloor(floor, family)
+  if (family && galleryPlan === 'flurnische' && id === 'OG') applyGalleryNiche(floor)
   const niche = seatNicheStudy && houseSide==='east' && id==='EG'
   if (niche) applySeatNiche(floor)
   applyWindowEdits(floor, niche ? seatNicheWindowDefaults(windows) : windows)
