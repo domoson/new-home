@@ -4,7 +4,10 @@ import { tesoroSize } from './tesoroLowboard'
 import { samsungFrameSize } from './samsungFrame'
 import { tylkoShelf, tylkoSize } from './tylkoShelf'
 
-export const seatNicheStudy = typeof location !== 'undefined' && new URLSearchParams(location.search).get('variante') === 'sitznische'
+const requestedSeatNiche = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('variante') : null
+export const seatNicheVariantId = requestedSeatNiche === 'sitznische2' ? 'sitznische2' : requestedSeatNiche === 'sitznische' ? 'sitznische' : null
+export const seatNicheStudy = seatNicheVariantId !== null
+export const framelessSeatNicheStudy = seatNicheVariantId === 'sitznische2'
 export const seatNicheWallId = 'eg_mediawall_trial'
 export const seatNicheFrameId = 'eg_mediawall_niche'
 export const seatNicheBenchId = 'dining-bench'
@@ -27,7 +30,10 @@ export function seatNicheWindowDefaults(edits: WindowEdits = {}): WindowEdits {
 }
 const rect = (x:number,z:number,width:number,depth:number):Rect => ({x,z,width,depth})
 const item = (id:string,kind:Furniture['kind'],x:number,z:number,width:number,depth:number,height:number,extra:Partial<Furniture>={}):Furniture => ({id,kind,...rect(x,z,width,depth),height,...extra})
-const backWall: Wall = {id:seatNicheWallId,axis:'z',...rect(3.65,7.19,.155,1.90),openings:[]}
+// Keep the first study exactly as selected. The second version follows the
+// approved frameless E study: a 175mm finished non-loadbearing planning
+// partition, same western TV face and no wall-mounted trim.
+const backWall: Wall = {id:seatNicheWallId,axis:'z',...(framelessSeatNicheStudy ? rect(3.65,7.00,.175,2.22) : rect(3.65,7.19,.155,1.90)),openings:[]}
 const nicheFrame: Wall = {id:seatNicheFrameId,axis:'z',...rect(3.805,7.19,.18,1.90),openings:[{id:'bench-niche',kind:'passage',start:.12,width:1.66,sill:0,height:2.18}]}
 const removed = new Set(['dining','dining-chair-w-0','dining-chair-w-1','dining-chair-w-2','dining-chair-e-0','dining-chair-e-1','dining-chair-e-2','sofa','sofa-east-wing','coffee','tv-lowboard','tv',tylkoShelf.id])
 
@@ -38,19 +44,28 @@ export const seatNicheFurniture: readonly Furniture[] = [
   item('sofa','sofa',.39,7.35,.96,1.92,.79,{angle:-Math.PI/2,openArm:'left',sofaLayout:{seats:3,armWidth:.1},color:'#b0a698'}),
   item('sofa-east-wing','sofa',.39,9.27,1.65,.78,.79,{angle:-Math.PI/2,openArm:'both',sofaLayout:{seats:1,armWidth:.1},color:'#b0a698'}),
   item('coffee','table',1.65,7.98,.61,.73,.32,{shape:'oval',color:'#806045'}),
-  item('dining','table',4.24,7.26,.80,1.80,.75),
-  item(seatNicheBenchId,'bench',3.805,7.315,.51,1.65,.86,{front:'east'}),
+  framelessSeatNicheStudy ? item('dining','table',4.24,7.16,.80,1.90,.75) : item('dining','table',4.24,7.26,.80,1.80,.75),
+  framelessSeatNicheStudy ? item(seatNicheBenchId,'bench',3.835,7.06,.53,2.10,.91,{front:'east'}) : item(seatNicheBenchId,'bench',3.805,7.315,.51,1.65,.86,{front:'east'}),
   ...[7.39,7.945,8.50].map((z,index)=>item('dining-chair-e-'+index,'chair',5.18,z,.43,.43,.8,{angle:Math.PI/2})),
   item('tv-lowboard','cabinet',3.65-tesoroSize.depth,8.14-tesoroSize.width/2,tesoroSize.depth,tesoroSize.width,tesoroSize.height,{cabinetModel:'tesoro-6-oak',angle:Math.PI/2}),
   item('tv','tv',3.65-samsungFrameSize.depth,8.14-samsungFrameSize.width/2,samsungFrameSize.depth,samsungFrameSize.width,samsungFrameSize.height,{tvModel:'samsung-frame-55-2025',angle:Math.PI/2,bottom:.88}),
 ]
 export function applySeatNiche(floor: Floor): Floor {
   if (floor.id!=='EG') return floor
-  floor.walls.push(structuredClone(backWall),structuredClone(nicheFrame))
-  floor.furniture = floor.furniture.filter(f=>!removed.has(f.id)).concat(structuredClone(seatNicheFurniture))
   const living=floor.rooms.find(r=>r.id==='living')!
-  // Only the two pilasters occupy floor area; the lintel spans the seat above.
-  living.parts=living.parts.flatMap(part=>subtract(part,[backWall,rect(3.805,7.19,.18,.12),rect(3.805,8.97,.18,.12)]))
+  if (framelessSeatNicheStudy) {
+    // Shorten only the free east end of the EG wall, not the stair opening,
+    // steps, handrails or bookshelf. Model feasibility, not structural sign-off.
+    const stair=floor.walls.find(w=>w.id==='eg_stair_s')!
+    stair.width-=.25
+    living.parts.push(rect(stair.x+stair.width,stair.z,.25,stair.depth))
+  }
+  floor.walls.push(structuredClone(backWall))
+  if (!framelessSeatNicheStudy) floor.walls.push(structuredClone(nicheFrame))
+  floor.furniture = floor.furniture.filter(f=>!removed.has(f.id)).concat(structuredClone(seatNicheFurniture))
+  // The framed study's lintel spans the seat; the frameless study has only
+  // the single wall, without decorative cheeks or lintel.
+  living.parts=living.parts.flatMap(part=>subtract(part,framelessSeatNicheStudy ? [backWall] : [backWall,rect(3.805,7.19,.18,.12),rect(3.805,8.97,.18,.12)]))
   living.spawn=[3.04,6.85]
   return floor
 }

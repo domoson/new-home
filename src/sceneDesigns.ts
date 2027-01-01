@@ -1,4 +1,4 @@
-import { seatNicheStudy, seatNicheWindowDefaults } from './seatNicheStudy'
+import { seatNicheStudy, seatNicheWindowDefaults, framelessSeatNicheStudy } from './seatNicheStudy'
 import { architectStudy, architectV2 } from './architectStair'
 import { danishStandard, facadeCompositions, initialSettings, woodProfiles, woodTones } from './context'
 import type { HouseAppearance, SceneSettings } from './context'
@@ -9,7 +9,7 @@ import { southTerraceOpenings } from './egHolzhausE3'
 import { windowDraft } from './windowEdits'
 import { ceilingFinishes } from './interiorCeiling'
 
-export const sceneDesignStorageKey = seatNicheStudy ? 'grundriss.eg-holzhaus-e3-sitznische.scene-designs.v1' : architectV2 ? 'grundriss.architekt2.scene-designs.v1' : architectStudy ? 'grundriss.architekt.scene-designs.v1' : 'grundriss.eg-holzhaus-e3.scene-designs.v2'
+export const sceneDesignStorageKey = framelessSeatNicheStudy ? 'grundriss.eg-holzhaus-e3-sitznische2.scene-designs.v1' : seatNicheStudy ? 'grundriss.eg-holzhaus-e3-sitznische.scene-designs.v1' : architectV2 ? 'grundriss.architekt2.scene-designs.v1' : architectStudy ? 'grundriss.architekt.scene-designs.v1' : 'grundriss.eg-holzhaus-e3.scene-designs.v2'
 export type SceneDesign = { id: string; name: string; savedAt: string; settings: SceneSettings }
 export type SceneDesignLibrary = { format: 'grundriss-scene-designs'; version: 1; lastSavedId: string | null; designs: SceneDesign[] }
 export const emptyDesignLibrary = (): SceneDesignLibrary => ({ format: 'grundriss-scene-designs', version: 1, lastSavedId: null, designs: [] })

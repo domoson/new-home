@@ -1,4 +1,4 @@
-import { seatNicheStudy, seatNicheBenchId } from './seatNicheStudy'
+import { seatNicheStudy, seatNicheBenchId, framelessSeatNicheStudy } from './seatNicheStudy'
 import { subtract } from './suedostStudy'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy,doubleEntry} from './doubleStudy'
@@ -362,6 +362,18 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         deskBox('monitor-screen', -monitorWidth / 2 + .015, monitorZ + .0225, monitorWidth - .03, .003, height + .115, .29, teal)
         deskBox('keyboard', -.18, .04, .36, .14, height, .018, dark)
       }
+    } else if (kind==='bench' && item.id===seatNicheBenchId && framelessSeatNicheStudy) {
+      // Standalone furniture, not a stud-wall recess: softly rounded upholstered
+      // back panels, continuous seat, oak frame and three recessed pedestals.
+      box(x+.035,z+.022,width-.07,depth-.044,.385,.034,timber,true).name='dining-standalone-oak-seat-frame'
+      for(const dz of [.12,depth/2-.022,depth-.164]) {
+        box(x+.09,z+dz,width-.18,.044,.020,.365,timber,true).name='dining-standalone-oak-leg'
+        box(x+.06,z+dz-.007,width-.12,.058,.347,.044,timber,true).name='dining-standalone-oak-brace'
+      }
+      box(x+.028,z+.014,width-.04,depth-.028,.419,.065,sage,true).name='dining-standalone-seat-pad'
+      box(x+.012,z+.012,.035,depth-.024,.47,.435,timber,true).name='dining-standalone-oak-back'
+      const panel=(depth-.034)/4
+      for(let i=0;i<4;i++) box(x+.044,z+.017+i*panel,.065,panel-.005,.486,.414,sage,true).name=i===0?'dining-bench-upholstered-back':'dining-standalone-back-panel-'+i
     } else if (kind === 'bench') {
       surface(.39, .06, timber, true); surface(.45, .06, sage, true)
       if (Math.abs(item.angle ?? 0) === Math.PI / 2) {

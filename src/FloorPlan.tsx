@@ -1,4 +1,4 @@
-import { seatNicheStudy } from './seatNicheStudy'
+import { seatNicheStudy, framelessSeatNicheStudy } from './seatNicheStudy'
 import { crossShower as q } from './crossShower'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleStudy} from './doubleStudy'
@@ -165,6 +165,7 @@ function Furnishing({ item }: { item: Furniture }) {
     {(item.id === 'fridge' || item.id.startsWith('kitchen-tall')) && <text data-tall-cabinet={item.id} x={width / 2} y={depth / 2 + .06} textAnchor="middle" fontSize=".2" fill="#334b41" stroke="none">H</text>}
     {kitchenModules(item).map(module => { const front = moduleFront(module); return <g key={module.id} data-kitchen-module={module.id} data-front={module.front} fill="none" stroke="#a68e6c" strokeWidth=".01"><rect x={module.x - x} y={module.z - z} width={module.width} height={module.depth} strokeDasharray=".04 .025" /><rect x={front.x - x} y={front.z - z} width={front.width} height={front.depth} fill="#a68e6c" />{module.use === 'dishwasher' && <path d={`M${module.x - x + .08} ${module.z - z + .1} h.4 v.4 h-.4 Z m.07 .12 h.26 m-.26 .13 h.26`} />}</g> })}
     {kind === 'bench' && (Math.abs(item.angle ?? 0) === Math.PI / 2 ? <rect data-bench-back={item.angle! < 0 ? 'north' : 'south'} x="0" y={item.angle! < 0 ? 0 : depth - .08} width={width} height=".08" fill="#9eae98" /> : <rect x={seatNicheStudy && item.front==='east' ? 0 : width - .08} y="0" width=".08" height={depth} fill="#9eae98" />)}
+    {kind==='bench' && framelessSeatNicheStudy && item.id==='dining-bench' && Array.from({length:3},(_,i)=><path key={i} d={`M0 ${depth*(i+1)/4} h.08`} stroke="#f0f3ed" strokeWidth=".012" />)}
     {['fridge', 'kitchen-tall', 'pantry-cabinet'].includes(item.id) && !item.angle && <path data-tall-front="south" d={`M.02 ${depth - .025} H${width - .02}`} strokeWidth=".035" />}
     {kind === 'bookcase' && <path d={width > depth ? `M${width / 3} 0 V${depth} M${width * 2 / 3} 0 V${depth}` : `M0 ${depth / 3} H${width} M0 ${depth * 2 / 3} H${width}`} />}
     {kind === 'plant' && <><circle cx={width / 2} cy={depth / 2} r={width * .46} /><path d={`M0 0 L${width} ${depth} M0 ${depth} L${width} 0`} /></>}
@@ -356,8 +357,9 @@ export default function FloorPlan({ floor, selected, onSelect, dimensions, furni
       <text x="1.30" y="7.055" stroke="none">65 cm</text>
       <path d="M2.75 6.90 H3.65 M2.75 6.85 V6.95 M3.65 6.85 V6.95" />
       <text x="3.20" y="6.84" stroke="none">90 cm</text>
-      <path d="M3.55 9.09 V10.239 M3.49 9.09 H3.61 M3.49 10.239 H3.61" />
-      <text x="3.76" y="9.70" stroke="none">115 cm</text>
+      <path d={framelessSeatNicheStudy ? "M3.55 9.22 V10.239 M3.49 9.22 H3.61 M3.49 10.239 H3.61" : "M3.55 9.09 V10.239 M3.49 9.09 H3.61 M3.49 10.239 H3.61"} />
+      <text x="3.76" y={framelessSeatNicheStudy?9.76:9.70} stroke="none">{framelessSeatNicheStudy?'102 cm':'115 cm'}</text>
+      {framelessSeatNicheStudy && <g data-frameless-bench-dimensions="true"><path d="M4.12 7.06 V9.16 M4.07 7.06 H4.17 M4.07 9.16 H4.17" /><text x="4.04" y="8.11" transform="rotate(-90 4.04 8.11)" stroke="none" >210 cm</text></g>}
       <path d="M5.61 8.36 H6.85 M5.61 8.31 V8.41 M6.85 8.31 V8.41" />
       <text x="6.23" y="8.30" stroke="none">124 cm</text>
       <path d="M2.26 8.34 H3.20 M2.26 8.29 V8.39 M3.20 8.29 V8.39" />
