@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { woodPhoto } from './woodPhotos'
+import { disjointRectangles } from './geometry'
 import { elevations, floorSlabs, house, rect, slabThickness } from './model'
 import type { FloorId, Rect } from './model'
 
@@ -65,7 +66,7 @@ export function stairCeilingReturns(upper: 'OG' | 'DG'): Rect[] {
     const north = inside(mid, z - epsilon), south = inside(mid, z + epsilon)
     if (north !== south) returns.push(rect(start, north ? z - thickness : z, end - start, thickness))
   }
-  return returns
+  return disjointRectangles(returns)
 }
 
 // Beams occupy the original floor assembly, above the removable lining.

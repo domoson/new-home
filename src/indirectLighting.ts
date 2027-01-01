@@ -1,11 +1,21 @@
 import * as THREE from 'three'
-import { area, elevations, makeFloor, roofHeight, stairOpeningParts } from './model'
-import type { FloorId, WindowEdits } from './model'
+import { area, elevations, house, makeFloor, roofHeight, roofInnerElevation, stairOpeningParts } from './model'
+import type { FloorId, Rect, WindowEdits } from './model'
 import { roomDaylight } from './roomDaylight'
 import { interiorLightingEnabled } from './lighting'
 import { timberCeilingLevels } from './interiorCeiling'
 
-export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan) {
+// Same clipped volume used by the shader below. Roof surfaces, PV modules,
+// exterior finishes and the open entrance recess are never lit as a room.
+export function insideIndoorBounce(point:THREE.Vector3, volume:{floor:FloorId;min:THREE.Vector3;max:THREE.Vector3},recess?:Rect) {
+  if(!new THREE.Box3(volume.min,volume.max).containsPoint(point))return false
+  if(volume.floor==='DG' && point.y>roofInnerElevation(point.z)+.025)return false
+  if(volume.floor==='EG' && recess && point.x>=recess.x && point.x<=recess.x+recess.width && point.z>=recess.z && point.z<=recess.z+recess.depth)return false
+  return true
+}
+
+export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan, exteriorMaterials:ReadonlySet<THREE.Material>=new Set()) {
+  const recess = entryRecess && floors.includes('EG') ? makeFloor('EG',houseSide,windows,true,bathPlan,galleryPlan).entryRecess : undefined
   const volumes = floors.flatMap(floorId => {
     const floor = makeFloor(floorId, houseSide, windows, entryRecess, bathPlan, galleryPlan)
     const daylight = roomDaylight(floorId, houseSide, windows, bathPlan, entryRecess, galleryPlan)
@@ -21,11 +31,14 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
     bounceMax: { value: volumes.map(volume => volume.max) },
     bounceStrength: { value: volumes.map(() => 0) },
     bounceCoordinates: { value: coordinates },
+    bounceFloor: { value: volumes.map(v=>v.floor==='DG'?2:v.floor==='EG'?1:0) },
+    bounceRoof: { value: new THREE.Vector4(house.north,house.south,elevations.DG+house.knee,Math.tan(house.pitch*Math.PI/180)) },
+    bounceRecess: { value: recess ? new THREE.Vector4(recess.x,recess.z,recess.x+recess.width,recess.z+recess.depth) : new THREE.Vector4(1,1,-1,-1) },
     roomDaylightLevel: { value: 0 },
     roomDaylightSources: { value: volumes.map(volume => new THREE.Vector3(volume.daylight.center.x, volume.daylight.center.y, volume.daylight.strength)) },
   }
   for (const material of materials) {
-    if (!(material instanceof THREE.MeshStandardMaterial) || material.transparent) continue
+    if (!(material instanceof THREE.MeshStandardMaterial) || material.transparent || exteriorMaterials.has(material)) continue
     const compile = material.onBeforeCompile, cacheKey = material.customProgramCacheKey()
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
@@ -40,15 +53,27 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         #endif
         bouncePosition = (bounceCoordinates * modelMatrix * bounceVertex).xyz;
       `)
-      shader.fragmentShader = `varying vec3 bouncePosition; uniform vec3 bounceMin[${volumes.length}]; uniform vec3 bounceMax[${volumes.length}]; uniform float bounceStrength[${volumes.length}]; uniform float roomDaylightLevel; uniform vec3 roomDaylightSources[${volumes.length}];\n${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      shader.fragmentShader = `varying vec3 bouncePosition; uniform vec3 bounceMin[${volumes.length}]; uniform vec3 bounceMax[${volumes.length}]; uniform float bounceStrength[${volumes.length}]; uniform float bounceFloor[${volumes.length}]; uniform vec4 bounceRoof; uniform vec4 bounceRecess; uniform float roomDaylightLevel; uniform vec3 roomDaylightSources[${volumes.length}];\n${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         float roomBounce = 0.0;
         float daylightBounce = 0.0;
         for (int volume = 0; volume < ${volumes.length}; volume++) {
           vec3 inside = step(bounceMin[volume], bouncePosition) * step(bouncePosition, bounceMax[volume]);
-          roomBounce = max(roomBounce, inside.x * inside.y * inside.z * bounceStrength[volume]);
+          float volumeMask = inside.x * inside.y * inside.z;
+          // Attic room boxes reach the ridge, but the air volume ends at the
+          // sloping underside. Without this clip, daytime bounce appears as
+          // bright rectangular stripes on both the roof tiles and PV panels.
+          if (bounceFloor[volume] > 1.5) {
+            float ceilingY = bounceRoof.z + min(bouncePosition.z - bounceRoof.x, bounceRoof.y - bouncePosition.z) * bounceRoof.w;
+            volumeMask *= step(bouncePosition.y, ceilingY + 0.025);
+          }
+          if (bounceFloor[volume] > 0.5 && bounceFloor[volume] < 1.5) {
+            vec2 inRecess = step(bounceRecess.xy, bouncePosition.xz) * step(bouncePosition.xz, bounceRecess.zw);
+            volumeMask *= 1.0 - inRecess.x * inRecess.y;
+          }
+          roomBounce = max(roomBounce, volumeMask * bounceStrength[volume]);
           vec2 windowDistance = bouncePosition.xz - roomDaylightSources[volume].xy;
           float daylightFalloff = 0.35 + 0.65 / (1.0 + 0.055 * dot(windowDistance, windowDistance));
-          daylightBounce = max(daylightBounce, inside.x * inside.y * inside.z * roomDaylightSources[volume].z * daylightFalloff);
+          daylightBounce = max(daylightBounce, volumeMask * roomDaylightSources[volume].z * daylightFalloff);
         }
         vec3 bounceNormal = inverseTransformDirection(normal, viewMatrix);
         float floorReflection = 0.55 + 0.45 * max(0.0, -bounceNormal.y);
@@ -56,10 +81,10 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.94, 0.97, 1.0) * daylightBounce * roomDaylightLevel * (0.8 + 0.2 * max(0.0, -bounceNormal.y));
       `)
     }
-    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v1`
+    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v2`
     material.needsUpdate = true
   }
-  return { volumes, uniforms, setDaylight(strength: number) { uniforms.roomDaylightLevel.value = strength }, update(states: Record<string, boolean>, activeFloor: FloorId) {
+  return { volumes, uniforms, contains: (volume:typeof volumes[number],point:THREE.Vector3)=>insideIndoorBounce(point,volume,recess), setDaylight(strength: number) { uniforms.roomDaylightLevel.value = strength }, update(states: Record<string, boolean>, activeFloor: FloorId) {
     volumes.forEach((volume, index) => { uniforms.bounceStrength.value[index] = interiorLightingEnabled && volume.floor === activeFloor && (states[volume.id] ?? volume.floor === 'KG') ? volume.strength : 0 })
   } }
 }

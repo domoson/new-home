@@ -152,6 +152,10 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const doorMaterial = mat(finishes.interiorDoor[1].color, .75)
   const roofCourseMaterial = mat(initialAppearance.roof)
   roofCourseMaterial.color.copy(roofMaterial.color).multiplyScalar(.72)
+  // These finish materials have no room-facing surface. Keep their direct sun,
+  // sky and normal material response; room bounce must never paint rectangles
+  // on the outside of the house (roof fields/PV, recess plaster, trim, frames).
+  const exteriorMaterials = new Set<THREE.Material>([facade,recessFacade,canopyFinish.material,plinthMaterial,roofMaterial,roofCourseMaterial,roofTrimMaterial,frameMaterial,entryDoorMaterial])
   const groundMaterial = mat('#ffffff', 1); groundMaterial.side = THREE.DoubleSide
   const glass = new THREE.MeshStandardMaterial({ color: '#bddadc', roughness: .15, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide }); materials.push(glass)
   const balconyGlass = new THREE.MeshStandardMaterial({ color: '#d6e8e4', roughness: .04, metalness: .1, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide })
@@ -775,7 +779,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           }
         }
       }
-      const roomCeiling = interiorCeiling && exteriorFace === undefined && wall.id !== guestWcLedge.id ? timberCeilingLevels(id) : undefined
+      const roomCeiling = interiorCeiling && exteriorFace === undefined && wall.id !== guestWcLedge.id && (wall.height === undefined || wall.height >= floor.height - .001) ? timberCeilingLevels(id) : undefined
       if (roomCeiling) {
         for (const slab of floorSlabs(roomCeiling.upper)) for (const cap of clipCeilingRect(wall, slab)) {
           if (id === 'EG' && wall.id.startsWith('eg_mediawall_')) {
@@ -948,7 +952,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           } else if (glazed) {
             const sashMaterials = frameFaces((wall.id === 'south') !== reverseHinge ? 5 : 4)
             for (const edge of [0, leafWidth - .035]) addBox(rect(edge, -.025, .035, .05), 0, leafHeight, sashMaterials, false, false, pivot).userData.windowFrame = `${id}-${opening.id}`
-            for (const bottom of [0, leafHeight - .035]) addBox(rect(0, -.025, leafWidth, .05), bottom, .035, sashMaterials, false, false, pivot).userData.windowFrame = `${id}-${opening.id}`
+            for (const bottom of [0, leafHeight - .035]) addBox(rect(.035, -.025, leafWidth - .07, .05), bottom, .035, sashMaterials, false, false, pivot).userData.windowFrame = `${id}-${opening.id}`
             addBox(rect(sliding ? .1 : leafWidth - .1, -.08, .025, .025), Math.min(.8, leafHeight - .25), .2, dark, false, false, pivot)
             const threshold = wall.axis === 'x' ? rect(east, south - .09, opening.width * (sliding ? 2 : 1), .18) : rect(east - .09, south, .18, opening.width)
             addBox(threshold, base, .012, frameMaterial, false)
@@ -1049,6 +1053,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const tileCourses = new THREE.Mesh(roofTileGeometry(panels, roofAt, thickness), roofCourseMaterial)
     tileCourses.name = 'roof-tile-courses'; tileCourses.castShadow = true; tileCourses.receiveShadow = true; group.add(tileCourses)
     const roofEdge = mat('#d6dbdc', .34)
+    exteriorMaterials.add(roofEdge)
     roofEdge.metalness = .35
     roofEdge.side = THREE.DoubleSide
     for (const [side, start, end] of [['north', outline.z, house.depth / 2], ['south', house.depth / 2, outline.z + outline.depth]] as const) {
@@ -1086,7 +1091,11 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         beam(new THREE.Vector3(pipeX + .04, height, wallZ), new THREE.Vector3(pipeX + .04, height, wallSouth), .008, roofEdge).name = `main-downpipe-${side}-fixing`
       }
     }
-    if (includeSite) { solarRoof = makeSolarRoof(materials, textures, windowEdits.bathPlan); group.add(solarRoof) }
+    if (includeSite) {
+      solarRoof = makeSolarRoof(materials, textures, windowEdits.bathPlan)
+      solarRoof.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])exteriorMaterials.add(m)})
+      group.add(solarRoof)
+    }
     for (const skylight of skylights) {
       const southSlope = skylight.z >= house.depth / 2
       const border = .04, end = skylight.z + skylight.depth
@@ -1237,7 +1246,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(shell)
   }
   const west = includeSite && westHouseView === 'detailed' ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, 'hidden') : undefined
-  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan)
+  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials)
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
     for (const collider of west.colliders) colliders.push({ position: new THREE.Vector3(-collider.position.x - housePlacement.x, collider.position.y, collider.position.z + partner.z + housePlacement.z), size: collider.size.clone(), rotation: new THREE.Quaternion(collider.rotation.x, -collider.rotation.y, -collider.rotation.z, collider.rotation.w) })

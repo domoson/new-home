@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { woodPhoto, woodPhotoTexture } from './woodPhotos'
 import { wallSolids } from './model'
+import { disjointRectangles } from './geometry'
 import type { Floor, Rect, Wall } from './model'
 
 export const oakPlankWidth = .195
@@ -231,7 +232,7 @@ const outerWalls = new Set(['north', 'south', 'west', 'east'])
 const onSides = (wall: Wall) => outerWalls.has(wall.id) ? [wall.id === 'north' || wall.id === 'west' ? 1 : -1] : [-1, 1]
 export function skirtingRuns(floor: Floor): Rect[] {
   const trim = .012, setback = .008
-  return floor.walls.filter(wall => !wall.footprint && wall.height !== 1 && !wall.id.startsWith('knee-')).flatMap(wall => {
+  const runs = floor.walls.filter(wall => !wall.footprint && wall.height !== 1 && !wall.id.startsWith('knee-')).flatMap(wall => {
     return wallSolids(wall, .06).filter(solid => solid.bottom === 0).flatMap(solid => onSides(wall).flatMap(side => {
       const xAxis = wall.axis === 'x', long = xAxis ? solid.width : solid.depth
       if (long < 2 * setback + .035) return []
@@ -245,6 +246,7 @@ export function skirtingRuns(floor: Floor): Rect[] {
       return adjacent && !tiledRooms.has(adjacent.id) ? [{ x, z, width: xAxis ? long - 2 * setback : trim, depth: xAxis ? trim : long - 2 * setback }] : []
     }))
   })
+  return disjointRectangles(runs)
 }
 
 // A small periodic mineral pattern for the worktops, not a second floor texture.
