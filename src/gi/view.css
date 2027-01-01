@@ -3,11 +3,15 @@
 * {box-sizing:border-box}
 body {font:500 14px 'IBM Plex Sans',sans-serif; background:#20231f;color:#faf8f2;margin:0;overscroll-behavior:none}
 canvas {display:block;width:100%;height:100%;position:fixed;inset:0;touch-action:none;cursor:grab;outline:none}
+#status::before {content:"";display:inline-block;width:10px;height:10px;margin-right:10px;border:2px solid #778071;border-top-color:#fcfff0;border-radius:50%;vertical-align:-2px;animation:rotate 1s linear infinite}
+#status[role=alert]::before {display:none}
+@keyframes rotate {to {transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce) {#status::before {animation:none}}
 canvas:active {cursor:grabbing}
 button, a, nav, .panel, #status {border:0;border-radius:20px; font:inherit; background:#1b201de0;color:inherit;padding:9px 16px;text-decoration:none}
 button, a, input {cursor:pointer; touch-action:manipulation}
 button:hover,a:hover {background:#465248}
-button[aria-pressed=true] {background:#f4f1e7;color:#232920}
+nav button[aria-pressed=true], #presets button[aria-pressed=true] {background:#f4f1e7;color:#232920}
 #back,.actions,#show {position:fixed;top:max(14px,env(safe-area-inset-top))}
 #back {left:16px}
 .actions,#show {right:16px}

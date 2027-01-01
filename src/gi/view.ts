@@ -15,6 +15,7 @@ const views:[string, number[],number[]][]=[
 async function start(){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   const {scene,setLight,accessible}=await createView(renderer)
+  status.textContent='Lichtkarten geladen · Erstes Bild wird berechnet …'
   const camera=new T.PerspectiveCamera(60,1,.025,110)
   camera.rotation.order='YXZ'
   let active=0,mode=0,request=0,zoom=1
@@ -129,7 +130,9 @@ async function start(){
   }
   window.onresize=resize
   go(0);time(0)
+  // Keep the loading indicator visible until the first frame can be shown.
+  await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
   status.hidden=true
   get('#tools').hidden=false
 }
-start().catch(e=>{status.textContent='Lichtstudie konnte nicht starten. '+e.message;console.error(e)})
+start().catch(e=>{status.setAttribute('role','alert');status.textContent='Lichtstudie konnte nicht starten. '+e.message;console.error(e)})
