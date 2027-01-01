@@ -37,7 +37,6 @@ test('mobile first-person pinch, look and reset operate on the rendered camera',
   expect(await page.evaluate(() => window.__house!.snapshot().openings)).toEqual(initialOpenings)
   await page.getByLabel('Szeneneinstellungen').click()
   await page.getByLabel('Renderqualität').selectOption('beauty')
-  await page.getByLabel('Fotomodus', { exact: true }).check()
   await page.getByLabel('Szeneneinstellungen').click()
   await expect(page.locator('.photo-status')).toContainText('Fertig (WebGL)', { timeout: 30000 })
   await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(30) })

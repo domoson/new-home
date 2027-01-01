@@ -2,7 +2,7 @@ import { solarCount, solarKwFor } from './solarRoof'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleCarport,doubleBikes} from './doubleStudy'
 import { lazy, Suspense, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
-import type { RefObject } from 'react'
+import type { ReactNode, RefObject } from 'react'
 import SceneDesignControls from './SceneDesignControls'
 import type { SceneDesignControlsProps } from './SceneDesignControls'
 import WindowEditor from './WindowEditor'
@@ -12,7 +12,7 @@ import * as Slider from '@radix-ui/react-slider'
 import { canvasPng } from './exportImage'
 import { anchorWalkZoom, createWalkGesture, walkDefaultFov, zoomFov } from './walkGestures'
 import type { WalkView } from './walkGestures'
-import { Columns3, Copy, DoorOpen, House, Lightbulb, LightbulbOff, MousePointer2, PanelsTopLeft, Plus, RotateCcw, Settings2, Sun, Trash2, X } from 'lucide-react'
+import { ChevronDown, Columns3, Copy, DoorOpen, House, Lightbulb, LightbulbOff, MousePointer2, PanelsTopLeft, Plus, RotateCcw, Settings2, Sun, Trash2, X } from 'lucide-react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
@@ -154,6 +154,25 @@ function TimberCoverageEditor({ areas, onChange, house, selectedId, onSelect }: 
   </div>
 }
 
+function SceneSettingsGroup({ id, title, description, active, onChange, children }: { id: string; title: string; description: string; active: string | null; onChange: (id: string | null) => void; children: ReactNode }) {
+  const panel = useId()
+  const opened = active === id
+  return <section className="scene-settings-group" data-scene-section={id}>
+    <button type="button" className="scene-section-toggle" aria-expanded={opened} aria-controls={panel} onClick={event => {
+      onChange(opened ? null : id)
+      if (!opened) {
+        const button = event.currentTarget
+        const body = button.closest<HTMLElement>('.settings-body')
+        // Bring the chosen section below the sticky header, not below the viewport.
+        requestAnimationFrame(() => { if (body && button.isConnected) body.scrollTop += button.getBoundingClientRect().top - body.getBoundingClientRect().top - (body.querySelector<HTMLElement>('.scene-menu-header')?.offsetHeight ?? 0) })
+      }
+    }}>
+      <span><strong>{title}</strong><small>{description}</small></span><ChevronDown size={16} aria-hidden="true" />
+    </button>
+    <div className="scene-section-content" id={panel} hidden={!opened} aria-label={title} role="region">{children}</div>
+  </section>
+}
+
 function Joystick({ onMove }: { onMove: (x: number, y: number) => void }) {
   const activePointerId = useRef<number | null>(null)
   const baseRef = useRef<HTMLDivElement>(null)
@@ -268,6 +287,31 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     saveMirrorPreference(enabled)
     commands.current?.reflections(enabled)
   }
+  const settingsMenu = useRef<HTMLDetailsElement>(null)
+  const [activeSettingsSection, setActiveSettingsSection] = useState<string | null>(null)
+  const closeSettingsMenu = (restoreFocus = false) => {
+    const menu = settingsMenu.current
+    if (!menu) return
+    menu.open = false
+    if (restoreFocus) menu.querySelector('summary')?.focus()
+  }
+  useEffect(() => {
+    const dismiss = (event: PointerEvent) => {
+      const menu = settingsMenu.current
+      const editingFacadeOnCanvas = event.target instanceof Element && !!event.target.closest('.scene-container') && !!menu?.querySelector('[data-scene-section=technical] [aria-expanded=true]')
+      if (menu?.open && !menu.contains(event.target as Node) && !editingFacadeOnCanvas) menu.open = false
+    }
+    const escape = (event: KeyboardEvent) => {
+      const menu = settingsMenu.current
+      if (event.key === 'Escape' && menu?.open) {
+        menu.open = false
+        menu.querySelector('summary')?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    document.addEventListener('keydown', escape)
+    return () => { document.removeEventListener('pointerdown', dismiss, true); document.removeEventListener('keydown', escape) }
+  }, [])
   const [comparison,setComparison] = useState<SiteComparison | null>(null)
   const [aerialStatus, setAerialStatus] = useState<AerialStatus>('idle')
   const comparisonRef = useRef<SiteComparison | null>(null)
@@ -925,8 +969,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const selectWindow = (target: WindowTarget) => {
     setWindowTarget(target); setWindowError(''); setFacadeTarget(null)
     if (target.id) focusWindow.current?.(target)
-    const menu = container.current?.parentElement?.querySelector<HTMLDetailsElement>('.scene-settings')
-    if (menu) menu.open = false
+    closeSettingsMenu()
   }
   const changeWindow = (target: WindowTarget, edit?: WindowEdit) => {
     const appearance = houseSettings(target.house), windows = { ...appearance.windows }
@@ -1004,67 +1047,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   }, [overlayKey])
   const solar = sunPosition(settings.hour, settings.season)
   const clock = `${String(Math.floor(settings.hour)).padStart(2, '0')}:${String(Math.round(settings.hour % 1 * 60)).padStart(2, '0')}`
-  return <><div ref={container} className="scene-container" />
-    {mode === 'orbit' && roof && !loading && !error && !photo.enabled && !editingWindows && !facadeTarget?.overlay &&
-      <SiteComparisonPanel value={comparison} west={settings.westHouseView} aerialStatus={aerialStatus} onChange={next => {
-        setFacadeTarget(null)
-        setComparison(next)
-      }} onView={view => compareCommands.current?.view(view)} />}
-    {photo.enabled && !loading && !error && <button className="photo-status" aria-label={`Foto · ${photoStatus} · Fotomodus beenden`} title="Fotomodus beenden" onClick={() => setPhoto({ ...photo, enabled: false })}>Foto · {photoStatus} <X size={13} /></button>}
-    {!comparison && mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); const menu = container.current?.parentElement?.querySelector<HTMLDetailsElement>('.scene-settings'); if (menu) menu.open = false }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
-    {architectStudy && mode === 'walk' && currentFloor === 'EG' && !loading && !error && !photo.enabled &&
-      <LivingViewPresets views={Object.keys(livingViews) as LivingView[]} onView={name=>commands.current?.livingView(name)}/>}
-    {!comparison && mode === 'orbit' && roof && !loading && !error &&
-      <ExteriorViewPresets onView={view=>commands.current?.presetView(view)}/>}
-    {!comparison && !loading && !error && <details className="scene-settings" onToggle={event => { if (!event.currentTarget.open) setFacadeTarget(previous => previous?.overlay ? previous : null) }}><summary title="Sonne, Materialien und Öffnungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary><div className="settings-body">
-      <div className="photo-panel">
-        <label className="check-setting"><input type="checkbox" checked={photo.enabled} onChange={event => { setPhotoError(''); setPhoto({ ...photo, enabled: event.target.checked }) }} />Fotomodus</label>
-        {photoError && <p className="scene-design-error" role="alert">{photoError}</p>}
-        <label htmlFor="photo-backend">Renderqualität</label><select id="photo-backend" value={photo.backend ?? defaultPhotoBackend(isMobileMirrorDevice())} onChange={event=>{setPhotoError('');setPhoto({...photo,backend:event.target.value as PhotoBackend})}}><option value="beauty">Schönrender · schnell (empfohlen auf Handy)</option><option value="pathtracing">{mobilePhotoDevice ? 'Pathtracing · Handy-Sparmodus' : 'Pathtracing · aufwändig'}</option></select>
-        {photo.enabled && <>
-          <p>{photoKind === 'beauty' ? 'Schneller Schönrender: weiches Tageslicht, Raumreflexion und dezente Kontaktschatten. Gleiche 3D-Geometrie, kein Pathtracing. PNG speichert den aktuellen Blick.' : photoKind === 'raster' ? 'Pathtracing nicht verfügbar: kompatibler Schönrender mit optimierter Beleuchtung. PNG speichert den aktuellen Blick.' : mobilePhotoDevice ? 'Echtes Pathtracing im Handy-Sparmodus: Beim Bewegen nur Vorschau. Im Stand wenige kleine Rechenpakete mit GPU-Pausen und begrenzter Auflösung. Nach spätestens 8 bzw. 12 Samples oder Zeitlimit stoppt die Berechnung. Für feinere Bilder bitte Desktop verwenden.' : 'Echtes Pathtracing: Beim Bewegen siehst du die Vorschau. Im Stand verfeinert sich das Bild automatisch. PNG speichert den aktuellen Stand.'}</p>
-          {photoKind !== 'beauty' && <details className="photo-diagnostics" open={photoKind === 'raster'}><summary>Grafikdiagnose</summary><p>{photoDiagnostic}</p></details>}
-          <div className="lighting-mode"><button onClick={() => update({ hour: 13.5 })}>Tag · 13:30</button><button onClick={() => update({ hour: 23 })}>Nacht · 23:00</button></div>
-          <label htmlFor="photo-lamps">Leuchten · Haus Ost</label>
-          <select id="photo-lamps" value={photo.lamps} onChange={event => setPhoto({ ...photo, lamps: event.target.value as PhotoOptions['lamps'] })}>
-            <option value="auto">Automatisch ab Dämmerung</option><option value="on">Alle an</option><option value="off">Alle aus</option>
-          </select>
-          <label htmlFor="photo-ev">Belichtung · {photo.ev.toFixed(2)} EV</label>
-          <input id="photo-ev" type="range" min="-3" max="3" step=".25" value={photo.ev} onChange={event => setPhoto({ ...photo, ev: Number(event.target.value) })} />
-          {photoKind === 'pathtracing' && <label className="check-setting"><input type="checkbox" checked={photo.denoise} onChange={event => setPhoto({ ...photo, denoise: event.target.checked })} />{mobilePhotoDevice ? 'Rauschen reduzieren (kleiner Basisfilter)' : 'Rauschen reduzieren (OIDN, wenn verfügbar)'}</label>}
-          <label className="check-setting"><input type="checkbox" checked={photo.high} onChange={event => setPhoto({ ...photo, high: event.target.checked })} />{mobilePhotoDevice && photoKind === 'pathtracing' ? 'Fein · höheres, weiterhin begrenztes Handy-Budget' : 'Fein · höhere Auflösung'}</label>
-        </>}
-      </div>
-      <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
-      {mode === 'orbit' && roof && settings.landscaping && <fieldset className="finish-settings"><legend>Parken · Haus Ost</legend><div className="lighting-mode"><button onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');commands.current?.park('carport')}}>{doubleCarport?'Pkw 1 · links':'Blau · Carport'}</button>{!doubleBikes && <button onClick={event=>{event.currentTarget.closest('details')?.removeAttribute('open');commands.current?.park('parallel')}}>{doubleCarport?'Pkw 2 · rechts':'Rot · Querplatz'}</button>}</div><output>{doubleCarport?'Modell-Rangierdemo, kein Nachweis der Zufahrt.':'Autos antippen oder hier ein- und ausparken. Die gemeinsame Zufahrt wird nacheinander benutzt.'}</output></fieldset>}
-      <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>{`${solarKwFor(settings.bathPlan).toLocaleString('de-DE')} kWp · ${solarCount('south',settings.bathPlan)} Module Süd, ${solarCount('north',settings.bathPlan)} Nord · ${architectStudy ? 'Aussparungen für vier Dachfenster' : settings.bathPlan ? 'Hochkantmodule mit Aussparungen für die Dachfenster' : 'Entwurf nach EG-Musterangebot'}.`}</output></fieldset>
-      <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
-      <fieldset className="finish-settings"><legend>Fassadenfavoriten · Haus Ost</legend>
-        <label htmlFor="facade-study">Fassadenstudie</label>
-        <select id="facade-study" value={selectedFacadeStudy?.id ?? ''} onChange={event => chooseFacadeStudy(event.target.value)}>
-          <option value="" disabled>Individuelle Fassade</option>
-          {facadeStudies.map(study => <option key={study.id} value={study.id}>{study.label}</option>)}
-        </select>
-        {selectedFacadeStudy && <output>{selectedFacadeStudy.note} <a href={selectedFacadeStudy.source} target="_blank" rel="noreferrer">{selectedFacadeStudy.id === 'danish' ? 'Farbmuster ↗' : 'Originalreferenz ↗'}</a></output>}
-        <output>Die Fassadenwahl ändert nur Materialien und Farben des Hauses Ost. Fenstermaße und Satteldach bleiben unverändert.</output>
-        {canEntryRecess && <><label className="check-setting"><input type="checkbox" checked={hasEntryRecess} onChange={event => update({ entryRecess: event.target.checked })} />Eingang · Rücksprung 65 cm mit Sitzbank</label><output>Optionale E3.1-Studie: 2,20 m breit, nach Norden offen unter dem OG; Truhenbank an der Südlaibung, Tür nach innen, ca. 7,9 m² Diele. Tragwerk, Wärmeschutz und Entwässerung noch prüfen.</output></>}
-        <button className="timber-compare-button" onClick={restoreFacade}><RotateCcw size={15} />Vorherige / gespeicherte Fassade</button>
-      </fieldset>
-      <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
-      <div className="settings-heading"><Sun size={16} /><strong>Sonnenstand</strong><output>{clock}</output></div>
-      <div className="lighting-mode" role="group" aria-label="Beleuchtungsmodus"><button aria-pressed={settings.lightingMode === 'room'} onClick={() => update({ lightingMode: 'room' })}>{lightingCircuits.length ? 'Raumlicht' : 'Tageslicht'}</button><button aria-pressed={settings.lightingMode === 'global'} onClick={() => update({ lightingMode: 'global' })}>Global</button></div>
-      <fieldset className="sun-settings"><legend>Sonnenlicht</legend><label htmlFor="sun-hour">Ortszeit</label><input id="sun-hour" type="range" min="0" max="23.75" step=".25" value={settings.hour} onChange={event => update({ hour: Number(event.target.value) })} /><label htmlFor="sun-season">Datum</label><select id="sun-season" value={settings.season} onChange={event => update({ season: event.target.value as SceneSettings['season'] })}><option value="spring">20. März · MEZ</option><option value="summer">21. Juni · MESZ</option><option value="winter">21. Dezember · MEZ</option></select><output className="sun-altitude">{solar.altitude > 0 ? `Sonnenhöhe ${Math.round(solar.altitude * 180 / Math.PI)}°` : 'Sonne unter dem Horizont'}</output></fieldset>
-      {lightingCircuits.length > 0 && settings.lightingMode === 'room' && <fieldset className="finish-settings"><legend>Raumbeleuchtung</legend><label htmlFor="light-house">Licht · Haushälfte</label><select id="light-house" value={lightHouse} onChange={event => setLightHouse(event.target.value as 'east' | 'west')}><option value="east">Haus Ost</option><option value="west">Haus West</option></select><label htmlFor="light-floor">Licht · Geschoss</label><select id="light-floor" value={lightFloor} onChange={event => setLightFloor(event.target.value as FloorId)}>{['KG', 'EG', 'OG', 'DG'].map(level => <option key={level} value={level}>{level}</option>)}</select><div className="settings-heading"><strong>{lightFloor} · {lightHouse === 'east' ? 'Ost' : 'West'}</strong><button className="icon-button" aria-label="Geschosslicht einschalten" title="Alle Leuchten dieses Geschosses einschalten" onClick={() => setFloorLights(true)}><Lightbulb size={18} /></button><button className="icon-button" aria-label="Geschosslicht ausschalten" title="Alle Leuchten dieses Geschosses ausschalten" onClick={() => setFloorLights(false)}><LightbulbOff size={18} /></button></div>{lightingCircuits.filter(circuit => circuit.floor === lightFloor).map(circuit => <label className="check-setting" key={circuit.id}><input type="checkbox" checked={settings.lights[lightPrefix + circuit.id] ?? circuit.defaultOn} onChange={event => update({ lights: { ...settings.lights, [lightPrefix + circuit.id]: event.target.checked } })} />{circuit.label}</label>)}</fieldset>}
-      <fieldset className="finish-settings"><legend>Oberflächen</legend>
-        <label htmlFor="material-house">Haushälfte</label><select id="material-house" value={materialHouse} onChange={event => setMaterialHouse(event.target.value as 'east' | 'west')}><option value="east">Haus Ost</option><option value="west">Haus West</option></select>
-        <div className="facade-label"><label htmlFor="facade-composition">Fassadenentwurf</label>{mode === 'orbit' && roof && <button className="icon-button" title="Gebäude heranzoomen" aria-label="Fassadenansicht" onClick={() => commands.current?.facade()}><House size={18} /></button>}</div><select id="facade-composition" value={appearance.composition} onChange={event => {
-          const composition = event.target.value as FacadeComposition
-          updateAppearance({ composition, ...(composition === 'custom' ? { timber: { ...appearance.timber, areas: appearance.timber?.areas ?? timberPresetAreas(appearance.composition, appearance.woodProfile) } } : {}) })
-        }}>{facadeCompositions.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
-        {appearance.composition === 'custom' ? <TimberCoverageEditor key={materialHouse} house={materialHouse} areas={appearance.timber?.areas ?? []} selectedId={selectedAreas[materialHouse]} onSelect={area => focusArea(materialHouse, area)} onChange={areas => updateAppearance({ timber: { ...appearance.timber, areas } })} /> : <button className="timber-area-preset" onClick={() => updateAppearance({ composition: 'custom', timber: { ...appearance.timber, areas: timberPresetAreas(appearance.composition, appearance.woodProfile) } })}><Copy size={15} />Vorlage als Holzflächen</button>}
-        {appearance.composition !== 'plaster' && <div className="finish-row wood-tone"><span>Holzton</span><div>{woodTones.map((tone, index) => <button key={tone.name} className="color-swatch" style={{ backgroundColor: tone.color }} title={tone.name} aria-label={`Holz ${tone.name}`} aria-pressed={appearance.woodTone === index} onClick={() => updateAppearance({ woodTone: index })} />)}</div></div>}
-        {(['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const).map(key => <div className="finish-row" key={key}><span>{{ facade: 'Putzfarbe', roof: 'Dach', roofTrim: 'Dachunterbau', entryDoor: 'Haustür', frame: 'Fenster außen', frameInside: 'Fenster innen' }[key]}</span><div>{finishes[key === 'frameInside' ? 'frame' : key].map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`${{ facade: 'Fassade', roof: 'Dach', roofTrim: 'Dachunterbau', entryDoor: 'Haustür', frame: 'Fenster außen', frameInside: 'Fenster innen' }[key]} ${finish.name}`} aria-pressed={appearance[key] === finish.color} onClick={() => updateAppearance({ [key]: finish.color })} />)}</div></div>)}
-      </fieldset>
+  const interiorSettings = (
+      <SceneSettingsGroup id="interior" title="Innenraum" description="Decken, Türen, Personen" active={activeSettingsSection} onChange={setActiveSettingsSection}>
       <fieldset className="finish-settings"><legend>Innendecken · Haus Ost</legend>
         <label htmlFor="interior-ceiling">Deckenoberfläche · EG</label>
         <select id="interior-ceiling" value={settings.interiorCeiling} onChange={event => update({ interiorCeiling: event.target.value as SceneSettings['interiorCeiling'], interiorCeilingOG: settings.interiorCeilingOG ?? settings.interiorCeiling })}>
@@ -1076,15 +1060,109 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         </select>
         <output>EG und OG unabhängig einstellen. Das DG bleibt bis unter die weiß verkleideten Dachschrägen offen.</output>
       </fieldset>
-      <fieldset className="finish-settings"><legend>Drempelwände · DG</legend>
-        <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.north} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, north: event.target.checked } })} />Drempelwand Nord</label>
-        <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.south} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, south: event.target.checked } })} />Drempelwand Süd</label>
-      </fieldset>
       <fieldset className="finish-settings"><legend>Innentüren · alle Geschosse</legend><div className="finish-row"><span>Türen & Zargen</span><div>{finishes.interiorDoor.map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`Innentüren ${finish.name}`} aria-pressed={settings.interiorDoor === finish.color} onClick={() => update({ interiorDoor: finish.color })} />)}</div></div></fieldset>
+      <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
+      </SceneSettingsGroup>
+  )
+  const facadeSettings = (
+      <SceneSettingsGroup id="facade" title="Fassade & Farben" description="Fassadenstudien, Putz, Fenster, Dach" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      <fieldset className="finish-settings"><legend>Fassadenfavoriten · Haus Ost</legend>
+        <label htmlFor="facade-study">Fassadenstudie</label>
+        <select id="facade-study" value={selectedFacadeStudy?.id ?? ''} onChange={event => chooseFacadeStudy(event.target.value)}>
+          <option value="" disabled>Individuelle Fassade</option>
+          {facadeStudies.map(study => <option key={study.id} value={study.id}>{study.label}</option>)}
+        </select>
+        {selectedFacadeStudy && <output>{selectedFacadeStudy.note} <a href={selectedFacadeStudy.source} target="_blank" rel="noreferrer">{selectedFacadeStudy.id === 'danish' ? 'Farbmuster ↗' : 'Originalreferenz ↗'}</a></output>}
+        <output>Die Fassadenwahl ändert nur Materialien und Farben des Hauses Ost. Fenstermaße und Satteldach bleiben unverändert.</output>
+        <button className="timber-compare-button" onClick={restoreFacade}><RotateCcw size={15} />Vorherige / gespeicherte Fassade</button>
+      </fieldset>
+      <fieldset className="finish-settings"><legend>Oberflächen</legend>
+        <label htmlFor="material-house">Haushälfte</label><select id="material-house" value={materialHouse} onChange={event => setMaterialHouse(event.target.value as 'east' | 'west')}><option value="east">Haus Ost</option><option value="west">Haus West</option></select>
+        <div className="facade-label"><label htmlFor="facade-composition">Fassadenentwurf</label>{mode === 'orbit' && roof && <button className="icon-button" title="Gebäude heranzoomen" aria-label="Fassadenansicht" onClick={() => commands.current?.facade()}><House size={18} /></button>}</div><select id="facade-composition" value={appearance.composition} onChange={event => {
+          const composition = event.target.value as FacadeComposition
+          updateAppearance({ composition, ...(composition === 'custom' ? { timber: { ...appearance.timber, areas: appearance.timber?.areas ?? timberPresetAreas(appearance.composition, appearance.woodProfile) } } : {}) })
+        }}>{facadeCompositions.map(option => <option key={option.id} value={option.id}>{option.name}</option>)}</select>
+        {appearance.composition !== 'plaster' && <div className="finish-row wood-tone"><span>Holzton</span><div>{woodTones.map((tone, index) => <button key={tone.name} className="color-swatch" style={{ backgroundColor: tone.color }} title={tone.name} aria-label={`Holz ${tone.name}`} aria-pressed={appearance.woodTone === index} onClick={() => updateAppearance({ woodTone: index })} />)}</div></div>}
+        {(['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const).map(key => <div className="finish-row" key={key}><span>{{ facade: 'Putzfarbe', roof: 'Dach', roofTrim: 'Dachunterbau', entryDoor: 'Haustür', frame: 'Fenster außen', frameInside: 'Fenster innen' }[key]}</span><div>{finishes[key === 'frameInside' ? 'frame' : key].map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`${{ facade: 'Fassade', roof: 'Dach', roofTrim: 'Dachunterbau', entryDoor: 'Haustür', frame: 'Fenster außen', frameInside: 'Fenster innen' }[key]} ${finish.name}`} aria-pressed={appearance[key] === finish.color} onClick={() => updateAppearance({ [key]: finish.color })} />)}</div></div>)}
+      </fieldset>
+      </SceneSettingsGroup>
+  )
+  const lightSettings = (
+      <SceneSettingsGroup id="light" title="Licht & Sonnenschutz" description={lightingCircuits.length ? "Jahreszeit, Raffstores, Raumlicht" : "Jahreszeit, Sonnenstand, Raffstores"} active={activeSettingsSection} onChange={setActiveSettingsSection}>
+        {photo.enabled && <fieldset className="finish-settings"><legend>Licht in der 3D-Vorschau</legend>
+      <div className="lighting-mode" role="group" aria-label="Beleuchtungsmodus"><button aria-pressed={settings.lightingMode === 'room'} onClick={() => update({ lightingMode: 'room' })}>{lightingCircuits.length ? 'Raumlicht' : 'Tageslicht'}</button><button aria-pressed={settings.lightingMode === 'global'} onClick={() => update({ lightingMode: 'global' })} title="Helle Vorschau mit zusätzlichem Umgebungslicht">Global</button></div>
+        </fieldset>}
+        <fieldset className="sun-settings"><legend>Sonnenlicht</legend><label htmlFor="sun-season">Datum</label><select id="sun-season" value={settings.season} onChange={event => update({ season: event.target.value as SceneSettings['season'] })}><option value="spring">20. März · MEZ</option><option value="summer">21. Juni · MESZ</option><option value="winter">21. Dezember · MEZ</option></select><output className="sun-altitude">{solar.altitude > 0 ? `Sonnenhöhe ${Math.round(solar.altitude * 180 / Math.PI)}°` : 'Sonne unter dem Horizont'}</output></fieldset>
+      {lightingCircuits.length > 0 && settings.lightingMode === 'room' && <fieldset className="finish-settings"><legend>Raumbeleuchtung</legend><label htmlFor="light-house">Licht · Haushälfte</label><select id="light-house" value={lightHouse} onChange={event => setLightHouse(event.target.value as 'east' | 'west')}><option value="east">Haus Ost</option><option value="west">Haus West</option></select><label htmlFor="light-floor">Licht · Geschoss</label><select id="light-floor" value={lightFloor} onChange={event => setLightFloor(event.target.value as FloorId)}>{['KG', 'EG', 'OG', 'DG'].map(level => <option key={level} value={level}>{level}</option>)}</select><div className="settings-heading"><strong>{lightFloor} · {lightHouse === 'east' ? 'Ost' : 'West'}</strong><button className="icon-button" aria-label="Geschosslicht einschalten" title="Alle Leuchten dieses Geschosses einschalten" onClick={() => setFloorLights(true)}><Lightbulb size={18} /></button><button className="icon-button" aria-label="Geschosslicht ausschalten" title="Alle Leuchten dieses Geschosses ausschalten" onClick={() => setFloorLights(false)}><LightbulbOff size={18} /></button></div>{lightingCircuits.filter(circuit => circuit.floor === lightFloor).map(circuit => <label className="check-setting" key={circuit.id}><input type="checkbox" checked={settings.lights[lightPrefix + circuit.id] ?? circuit.defaultOn} onChange={event => update({ lights: { ...settings.lights, [lightPrefix + circuit.id]: event.target.checked } })} />{circuit.label}</label>)}</fieldset>}
       <fieldset className="finish-settings"><legend>Sonnenschutz · beide Häuser</legend><label htmlFor="raffstore-extension">Absenkung <output>{Math.round(settings.raffstoreExtension * 100)} %</output></label><input id="raffstore-extension" type="range" min="0" max="1" step=".01" value={settings.raffstoreExtension} onChange={event => update({ raffstoreExtension: Number(event.target.value) })} /><label htmlFor="raffstore-tilt">Raffstore-Lamellenwinkel <output>{settings.raffstoreTilt}°</output></label><input id="raffstore-tilt" type="range" min="0" max="75" step="5" value={settings.raffstoreTilt} onChange={event => update({ raffstoreTilt: Number(event.target.value) })} /></fieldset>
-      <label className="check-setting"><input type="checkbox" checked={settings.transparentGround} onChange={event => update({ transparentGround: event.target.checked })} />Gelände transparent</label>
+      </SceneSettingsGroup>
+  )
+  const groundsSettings = (
+      <SceneSettingsGroup id="grounds" title="Garten & Umgebung" description="Nachbarn, PV, Parken" active={activeSettingsSection} onChange={setActiveSettingsSection}>
       <label htmlFor="west-house-view">Nachbar-DHH West</label><select id="west-house-view" value={settings.westHouseView} onChange={event => update({ westHouseView: event.target.value as WestHouseView })}><option value="shell">Weiße Hülle</option><option value="detailed">E3 gespiegelt (Vergleich)</option><option value="hidden">Ausgeblendet</option></select>
       <label className="check-setting"><input type="checkbox" checked={settings.surroundings} onChange={event => update({ surroundings: event.target.checked })} />Nachbarschaft</label><label className="check-setting"><input type="checkbox" checked={settings.landscaping} onChange={event => update({ landscaping: event.target.checked })} />Garten, Hecke und Zaun</label>
+      <fieldset className="finish-settings"><legend>Dach</legend><label className="check-setting"><input type="checkbox" checked={settings.showSolar} onChange={event => update({ showSolar: event.target.checked })} />PV-Belegung anzeigen</label><output>{`${solarKwFor(settings.bathPlan).toLocaleString('de-DE')} kWp · ${solarCount('south',settings.bathPlan)} Module Süd, ${solarCount('north',settings.bathPlan)} Nord · ${architectStudy ? 'Aussparungen für vier Dachfenster' : settings.bathPlan ? 'Hochkantmodule mit Aussparungen für die Dachfenster' : 'Entwurf nach EG-Musterangebot'}.`}</output></fieldset>
+      {mode === 'orbit' && roof && settings.landscaping && <fieldset className="finish-settings"><legend>Parken · Haus Ost</legend><div className="lighting-mode"><button onClick={()=>{closeSettingsMenu();commands.current?.park('carport')}}>{doubleCarport?'Pkw 1 · links':'Blau · Carport'}</button>{!doubleBikes && <button onClick={()=>{closeSettingsMenu();commands.current?.park('parallel')}}>{doubleCarport?'Pkw 2 · rechts':'Rot · Querplatz'}</button>}</div><output>{doubleCarport?'Modell-Rangierdemo, kein Nachweis der Zufahrt.':'Autos antippen oder hier ein- und ausparken. Die gemeinsame Zufahrt wird nacheinander benutzt.'}</output></fieldset>}
+      </SceneSettingsGroup>
+  )
+  return <><div ref={container} className="scene-container" />
+    {mode === 'orbit' && roof && !loading && !error && !photo.enabled && !editingWindows && !facadeTarget?.overlay &&
+      <SiteComparisonPanel value={comparison} west={settings.westHouseView} aerialStatus={aerialStatus} onChange={next => {
+        setFacadeTarget(null)
+        setComparison(next)
+      }} onView={view => compareCommands.current?.view(view)} />}
+    {photo.enabled && !loading && !error && <button className="photo-status" aria-label={`Foto · ${photoStatus} · Fotomodus beenden`} title="Fotomodus beenden" onClick={() => setPhoto({ ...photo, enabled: false })}>Foto · {photoStatus} <X size={13} /></button>}
+    {!comparison && mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); closeSettingsMenu() }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
+    {architectStudy && mode === 'walk' && currentFloor === 'EG' && !loading && !error && !photo.enabled &&
+      <LivingViewPresets views={Object.keys(livingViews) as LivingView[]} onView={name=>commands.current?.livingView(name)}/>}
+    {!comparison && mode === 'orbit' && roof && !loading && !error &&
+      <ExteriorViewPresets onView={view=>commands.current?.presetView(view)}/>}
+    {!comparison && !loading && !error && <details ref={settingsMenu} className="scene-settings" onToggle={event => {
+      if (!event.currentTarget.open) { setFacadeTarget(previous => previous?.overlay ? previous : null); setActiveSettingsSection(null); const body=event.currentTarget.querySelector<HTMLElement>('.settings-body'); if (body) body.scrollTop=0 }
+    }}><summary title="Szeneneinstellungen" aria-label="Szeneneinstellungen"><Settings2 size={18} /><span>Szene</span></summary>
+    <div className="settings-body">
+      <header className="scene-menu-header"><strong>Szene</strong><span>{mode === 'walk' ? 'Rundgang' : roof ? 'Außenansicht' : `3D · ${floorId}`}</span><button type="button" className="icon-button" aria-label="Szeneneinstellungen schließen" onClick={() => closeSettingsMenu(true)}><X size={18}/></button></header>
+      <section className="scene-quick-settings" aria-label="Schnelleinstellungen">
+        <div className="scene-quick-time"><label htmlFor="sun-hour"><Sun size={16} aria-hidden="true" />Tageszeit</label><output htmlFor="sun-hour">{clock}</output></div>
+        <input id="sun-hour" type="range" min="0" max="23.75" step=".25" value={settings.hour} aria-valuetext={clock + ' Uhr'} onChange={event => update({ hour: Number(event.target.value) })} />
+        <div className="scene-time-presets" role="group" aria-label="Tageszeit auswählen">
+          <button type="button" aria-pressed={settings.hour === 13.5} onClick={() => update({ hour: 13.5 })}>Tag</button>
+          <button type="button" aria-pressed={settings.hour === 19} onClick={() => update({ hour: 19 })}>Abend</button>
+          <button type="button" aria-pressed={settings.hour === 23} onClick={() => update({ hour: 23 })}>Nacht</button>
+        </div>
+        <div className="scene-quick-row">
+          {photo.enabled ? <>
+            <label htmlFor="photo-lamps">Licht · Haus Ost</label>
+            <select id="photo-lamps" value={photo.lamps} onChange={event => setPhoto({ ...photo, lamps: event.target.value as PhotoOptions['lamps'] })}>
+              <option value="auto">Automatisch</option><option value="on">Alle an</option><option value="off">Alle aus</option>
+            </select>
+          </> : <>
+            <span className="scene-quick-label">Licht</span>
+            <div className="lighting-mode" role="group" aria-label="Beleuchtungsmodus"><button aria-pressed={settings.lightingMode === 'room'} onClick={() => update({ lightingMode: 'room' })}>{lightingCircuits.length ? 'Raumlicht' : 'Tageslicht'}</button><button aria-pressed={settings.lightingMode === 'global'} onClick={() => update({ lightingMode: 'global' })} title="Helle Vorschau mit zusätzlichem Umgebungslicht">Global</button></div>
+          </>}
+        </div>
+        <div className="scene-quick-row">
+          <label htmlFor="photo-backend">Renderqualität</label>
+          <select id="photo-backend" value={photo.enabled ? photo.backend ?? defaultPhotoBackend(mobilePhotoDevice) : 'preview'} onChange={event=>{
+            setPhotoError('')
+            const value=event.target.value
+            setPhoto(previous=>value==='preview' ? {...previous,enabled:false} : {...previous,enabled:true,backend:value as PhotoBackend})
+          }}>
+            <option value="preview">3D-Vorschau · schnell</option>
+            <option value="beauty">Schönrender</option>
+            <option value="pathtracing">{mobilePhotoDevice ? 'Pathtracing · Sparmodus' : 'Pathtracing'}</option>
+          </select>
+        </div>
+        {photoError && <p className="scene-design-error" role="alert">{photoError}</p>}
+      </section>
+      <div className="scene-settings-groups">
+      {mode === 'walk' || !roof ? <>{interiorSettings}{lightSettings}{facadeSettings}{groundsSettings}</> : <>{facadeSettings}{groundsSettings}{lightSettings}{interiorSettings}</>}
+      <SceneSettingsGroup id="designs" title="Meine Entwürfe" description="Speichern, laden, sichern" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      <SceneDesignControls {...designs} settings={settings} onSettings={onSettings} />
+      </SceneSettingsGroup>
+      <SceneSettingsGroup id="technical" title="Planungsdetails" description="Holzaufteilung, Materialprofile, Geometrie" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+        <label htmlFor="detail-material-house">Haushälfte · Detailplanung</label><select id="detail-material-house" value={materialHouse} onChange={event => setMaterialHouse(event.target.value as 'east' | 'west')}><option value="east">Haus Ost</option><option value="west">Haus West</option></select>
+        {appearance.composition === 'custom' ? <TimberCoverageEditor key={materialHouse} house={materialHouse} areas={appearance.timber?.areas ?? []} selectedId={selectedAreas[materialHouse]} onSelect={area => focusArea(materialHouse, area)} onChange={areas => updateAppearance({ timber: { ...appearance.timber, areas } })} /> : <button className="timber-area-preset" onClick={() => updateAppearance({ composition: 'custom', timber: { ...appearance.timber, areas: timberPresetAreas(appearance.composition, appearance.woodProfile) } })}><Copy size={15} />Vorlage als Holzflächen</button>}
       <fieldset className="finish-settings"><legend>Holzfassade · 3D</legend>
         <label className="check-setting"><input type="checkbox" disabled={materialHouse === 'east' && hasEntryRecess} checked={(appearance.entryCanopy ?? false) && !(materialHouse === 'east' && hasEntryRecess)} onChange={event => updateAppearance({ entryCanopy: event.target.checked })} />Eingangsüberdachung</label>
         <label htmlFor="plaster-profile">Putzstruktur</label><select id="plaster-profile" value={appearance.plasterProfile ?? 'smooth'} onChange={event => updateAppearance({ plasterProfile: event.target.value as HouseAppearance['plasterProfile'] })}><option value="smooth">Glatt</option><option value="fine">Feine Mineralstruktur</option><option value="comb-vertical">Kammstrich · senkrecht</option></select>
@@ -1095,6 +1173,26 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         <button className="timber-compare-button" onClick={() => setCompareTimber(true)}><Columns3 size={17} />Fassadenvergleich</button>
       </fieldset>
       {appearance.composition === 'plaster' && <div className="finish-row wood-tone"><span>Vordach</span><div>{woodTones.map((tone, index) => <button key={tone.name} className="color-swatch" style={{backgroundColor: tone.color}} title={tone.name} aria-label={`Holz ${tone.name}`} aria-pressed={appearance.woodTone === index} onClick={() => updateAppearance({woodTone: index})} />)}</div></div>}
+        {canEntryRecess && <fieldset className="finish-settings"><legend>Eingang · Haus Ost</legend><label className="check-setting"><input type="checkbox" checked={hasEntryRecess} onChange={event => update({ entryRecess: event.target.checked })} />Eingang · Rücksprung 65 cm mit Sitzbank</label><output>Optionale E3.1-Studie: 2,20 m breit, nach Norden offen unter dem OG; Truhenbank an der Südlaibung, Tür nach innen, ca. 7,9 m² Diele. Tragwerk, Wärmeschutz und Entwässerung noch prüfen.</output>
+        </fieldset>}
+      <fieldset className="finish-settings"><legend>Drempelwände · DG</legend>
+        <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.north} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, north: event.target.checked } })} />Drempelwand Nord</label>
+        <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.south} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, south: event.target.checked } })} />Drempelwand Süd</label>
+      </fieldset>
+      <label className="check-setting"><input type="checkbox" checked={settings.transparentGround} onChange={event => update({ transparentGround: event.target.checked })} />Gelände transparent</label>
+      </SceneSettingsGroup>
+      <SceneSettingsGroup id="graphics" title="Grafikdetails" description="Belichtung, Spiegel, Renderdiagnose" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+      <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
+        {photo.enabled ? <div className="photo-panel">
+          <p>{photoKind === 'beauty' ? 'Schneller Schönrender: weiches Tageslicht, Raumreflexion und dezente Kontaktschatten. Gleiche 3D-Geometrie, kein Pathtracing. PNG speichert den aktuellen Blick.' : photoKind === 'raster' ? 'Pathtracing nicht verfügbar: kompatibler Schönrender mit optimierter Beleuchtung. PNG speichert den aktuellen Blick.' : mobilePhotoDevice ? 'Echtes Pathtracing im Handy-Sparmodus: Beim Bewegen nur Vorschau. Im Stand wenige kleine Rechenpakete mit GPU-Pausen und begrenzter Auflösung. Nach spätestens 8 bzw. 12 Samples oder Zeitlimit stoppt die Berechnung. Für feinere Bilder bitte Desktop verwenden.' : 'Echtes Pathtracing: Beim Bewegen siehst du die Vorschau. Im Stand verfeinert sich das Bild automatisch. PNG speichert den aktuellen Stand.'}</p>
+          {photoKind !== 'beauty' && <div className="photo-diagnostics"><strong>Grafikdiagnose</strong><p>{photoDiagnostic}</p></div>}
+          <label htmlFor="photo-ev">Belichtung · {photo.ev.toFixed(2)} EV</label>
+          <input id="photo-ev" type="range" min="-3" max="3" step=".25" value={photo.ev} onChange={event => setPhoto({ ...photo, ev: Number(event.target.value) })} />
+          {photoKind === 'pathtracing' && <label className="check-setting"><input type="checkbox" checked={photo.denoise} onChange={event => setPhoto({ ...photo, denoise: event.target.checked })} />{mobilePhotoDevice ? 'Rauschen reduzieren (kleiner Basisfilter)' : 'Rauschen reduzieren (OIDN, wenn verfügbar)'}</label>}
+          <label className="check-setting"><input type="checkbox" checked={photo.high} onChange={event => setPhoto({ ...photo, high: event.target.checked })} />{mobilePhotoDevice && photoKind === 'pathtracing' ? 'Fein · höheres, weiterhin begrenztes Handy-Budget' : 'Fein · höhere Auflösung'}</label>
+        </div> : <p className="scene-advanced-note">Für Belichtung und Foto-Details zuerst Schönrender oder Pathtracing wählen.</p>}
+      </SceneSettingsGroup>
+      </div>
     </div></details>}
     {!editingWindows && facadeTarget?.overlay && mode === 'orbit' && !loading && !error && <FacadeOverlay panelRef={overlayRef} target={facadeTarget} areas={editableAreas(facadeTarget.house)} template={houseSettings(facadeTarget.house).composition === 'custom' ? undefined : facadeCompositions.find(option => option.id === houseSettings(facadeTarget.house).composition)?.name} selectedId={selectedAreas[facadeTarget.house]} onSelect={area => focusArea(facadeTarget.house, area)} onAreas={areas => setHouseAreas(facadeTarget.house, areas)} onClose={() => setFacadeTarget(null)} />}
     {editingWindows && mode === 'orbit' && !loading && !error && <WindowEditor key={`${windowTarget?.house}-${windowTarget?.id}`} panelRef={overlayRef} target={windowTarget} settings={settings} floors={roof ? floorIds : [floorId]} error={windowError} onSelect={selectWindow} onChange={changeWindow} onReset={target => changeWindow(target)} onToggle={id => { commands.current?.door(id) }} onFocus={target => focusWindow.current?.(target)} onClose={() => { setEditingWindows(false); setWindowError('') }} />}
