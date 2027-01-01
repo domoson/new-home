@@ -25,7 +25,7 @@ test.each(['','sitznische2'])('practical lighting and room circuits in %s',async
       expect(dining.spec.position[2]).toBeCloseTo(table.z+table.depth/2,6)
       expect(dining.spec.depth).toBeLessThan(table.depth)
       expect(dining.fixture.children.filter(o=>o.name==='EG-pendant-1-ceiling-mount')).toHaveLength(2)
-      const diskIds=['EG-living-opal','DG-north','DG-south','DG-hall']
+      const diskIds=['EG-living-opal','OG-office','OG-office-pocket','DG-north','DG-south','DG-hall']
       diskIds.forEach(id=>{
         const m=find(id)
         expect(m.spec.type,id).toBe('flush')
