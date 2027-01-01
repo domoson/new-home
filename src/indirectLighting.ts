@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { area, elevations, house, makeFloor, roofInnerElevation, stair, rect, storeyRise } from './model'
 import type { Floor, FloorId, Rect, WindowEdits } from './model'
-import { roomDaylight } from './roomDaylight'
+import { roomDaylight, stairLanding } from './roomDaylight'
 import { interiorLightingEnabled } from './lighting'
 import { timberCeilingLevels } from './interiorCeiling'
 
@@ -19,6 +19,16 @@ export function insideIndoorBounce(point:THREE.Vector3, volume:{floor:FloorId;mi
 // Door leaves sit in the centre of a partition, outside the adjacent room
 // volumes. Sample a little way out of the visible face, toward the room
 // actually illuminating it. Horizontal leaves/edges keep their own sample.
+// Small interior-only gap around door jambs and lining returns. The CPU
+// mirror is also used to sample real partition geometry in regression tests.
+export function revealLightingWeight(point:THREE.Vector3, volume:{floor:FloorId;min:THREE.Vector3;max:THREE.Vector3},recess?:Rect) {
+  if(point.x<house.west-.001||point.x>house.east+.001||point.z<house.north-.001||point.z>house.south+.001||point.y<volume.min.y||point.y>volume.max.y)return 0
+  if(volume.floor==='DG'&&point.y>roofInnerElevation(point.z)+.025)return 0
+  if(volume.floor==='EG'&&recess&&point.x>=recess.x&&point.x<=recess.x+recess.width&&point.z>=recess.z&&point.z<=recess.z+recess.depth)return 0
+  const dx=Math.max(0,volume.min.x-point.x,point.x-volume.max.x),dz=Math.max(0,volume.min.z-point.z,point.z-volume.max.z)
+  return 1-THREE.MathUtils.smoothstep(Math.hypot(dx,dz),.085,.17)
+}
+
 export function doorLightingSample(position:THREE.Vector3,normal:THREE.Vector3) {
   const n=new THREE.Vector3(normal.x,0,normal.z)
   return position.clone().addScaledVector(n,.18/Math.max(n.length(),.1))
@@ -79,15 +89,18 @@ function lightingFootprints(floor:Floor):Map<string,Rect[]> {
   }))
 }
 
-export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan, exteriorMaterials:ReadonlySet<THREE.Material>=new Set(), insetMaterials:ReadonlySet<THREE.Material>=new Set(), doorMaterials:ReadonlySet<THREE.Material>=new Set(), roofInsetMaterials:ReadonlySet<THREE.Material>=new Set()) {
+export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan, exteriorMaterials:ReadonlySet<THREE.Material>=new Set(), insetMaterials:ReadonlySet<THREE.Material>=new Set(), doorMaterials:ReadonlySet<THREE.Material>=new Set(), roofInsetMaterials:ReadonlySet<THREE.Material>=new Set(), revealMaterials:ReadonlySet<THREE.Material>=new Set()) {
   const recess = entryRecess && floors.includes('EG') ? makeFloor('EG',houseSide,windows,true,bathPlan,galleryPlan).entryRecess : undefined
   // The actual ridge is about 5.293 m into the house, not 5 m. Finish the
   // room box at the true peak, then use the existing sloped-ceiling mask to
   // discard every point outside the roof. An arbitrary 5 m sample used to
   // remove indoor lighting across a roughly half-metre band at the ridge.
   const atticPeak=roofInnerElevation((house.north+house.south)/2)
+  const openDoors=new Map<string,number>()
+  const landingIds=new Map<FloorId,string>()
   const volumes = floors.flatMap(floorId => {
     const floor = makeFloor(floorId, houseSide, windows, entryRecess, bathPlan, galleryPlan)
+    const landing=stairLanding(floor);if(landing)landingIds.set(floorId,floorId+'-'+landing.id)
     const lightingParts=lightingFootprints(floor)
     const daylight = roomDaylight(floorId, houseSide, windows, bathPlan, entryRecess, galleryPlan)
     return [...floor.rooms.map(room => ({ id: `${floorId}-${room.id}`, parts: lightingParts.get(room.id)!, actualArea:area(room.parts), strength: room.id === 'living' ? .65 : THREE.MathUtils.clamp(800 / area(room.parts) / 55, .4, .85) })), { id: `${floorId}-stairs`, parts: [rect(stair.x,stair.z,stair.width,stair.depth)],actualArea:stair.width*stair.depth, strength: .55 }].flatMap(room => room.parts.map(part => ({
@@ -116,7 +129,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
   for (const material of materials) {
     if (!(material instanceof THREE.MeshStandardMaterial) || material.transparent || exteriorMaterials.has(material)) continue
     const compile = material.onBeforeCompile, cacheKey = material.customProgramCacheKey()
-    const inset=insetMaterials.has(material), door=doorMaterials.has(material),roofInset=roofInsetMaterials.has(material)
+    const inset=insetMaterials.has(material), door=doorMaterials.has(material),roofInset=roofInsetMaterials.has(material),reveal=revealMaterials.has(material)
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
       Object.assign(shader.uniforms, uniforms)
@@ -139,6 +152,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         float roomBounce = 0.0;
         float roomCoverage=0.0;
         float daylightBounce = 0.0;
+        ${reveal?`float revealCoverage=0.0; float revealLamp=0.0; float revealDaylight=0.0;`:''}
         ${door?`// Sample into the room on this face; works for closed and swinging leaves.
         vec3 doorNormal=mat3(bounceCoordinates)*inverseTransformDirection(normal,viewMatrix);
         vec2 doorHorizontal=doorNormal.xz;
@@ -160,6 +174,17 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
             vec2 inRecess = step(bounceRecess.xy, bouncePosition.xz) * step(bouncePosition.xz, bounceRecess.zw);
             volumeMask *= 1.0 - inRecess.x * inRecess.y;
           }
+          ${reveal?`// Only a room-facing plaster finish can sample a narrow gap.
+          // Door jambs/lintels and plaster returns lie inside partition thickness.
+          // The fallback is never used where any real room already owns the face.
+          vec2 revealDistance=max(max(bounceMin[volume].xz-bouncePosition.xz,bouncePosition.xz-bounceMax[volume].xz),vec2(0.0));
+          float revealMask=(1.0-smoothstep(.085,.17,length(revealDistance)))*inside.y;
+          if(bouncePosition.x<${house.west-.001} || bouncePosition.x>${house.east+.001} || bouncePosition.z<${house.north-.001} || bouncePosition.z>${house.south+.001}) revealMask=0.0;
+          if(bounceFloor[volume]>1.5) revealMask*=step(bouncePosition.y,bounceRoof.z+min(bouncePosition.z-bounceRoof.x,bounceRoof.y-bouncePosition.z)*bounceRoof.w+.025);
+          if(bounceFloor[volume]>.5&&bounceFloor[volume]<1.5){
+            vec2 revealRecess=step(bounceRecess.xy,bouncePosition.xz)*step(bouncePosition.xz,bounceRecess.zw);
+            revealMask*=1.0-revealRecess.x*revealRecess.y;
+          }`:''}
           roomCoverage=max(roomCoverage,volumeMask);
           float lampFalloff = 1.0;
           if (photoLampMode > 0.5) {
@@ -170,7 +195,11 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
           vec2 windowDistance = bouncePosition.xz - roomDaylightSources[volume].xy;
           float daylightFalloff = 0.35 + 0.65 / (1.0 + 0.055 * dot(windowDistance, windowDistance));
           daylightBounce = max(daylightBounce, volumeMask * roomDaylightSources[volume].z * daylightFalloff);
+          ${reveal?`revealCoverage=max(revealCoverage,revealMask);
+          revealLamp=max(revealLamp,revealMask*roomLampSources[volume].w*lampFalloff);
+          revealDaylight=max(revealDaylight,revealMask*roomDaylightSources[volume].z*daylightFalloff);`:''}
         }
+        ${reveal?`if(roomCoverage<.5){roomCoverage=revealCoverage; roomBounce=revealLamp; daylightBounce=revealDaylight;}`:''}
         vec3 bounceNormal = inverseTransformDirection(normal, viewMatrix);
         float floorReflection = 0.55 + 0.45 * max(0.0, -bounceNormal.y);
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.94,0.96,1.0) * roomCoverage * previewFill;
@@ -178,10 +207,21 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.94, 0.97, 1.0) * daylightBounce * roomDaylightLevel * (0.8 + 0.2 * max(0.0, -bounceNormal.y));
       `)
     }
-    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v8${inset?'-inset':''}${door?'-door-face':''}${roofInset?'-roof-inset':''}`
+    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v9${inset?'-inset':''}${door?'-door-face':''}${roofInset?'-roof-inset':''}${reveal?'-reveal':''}`
     material.needsUpdate = true
   }
-  return { volumes, uniforms, contains: (volume:typeof volumes[number],point:THREE.Vector3)=>insideIndoorBounce(point,volume,recess), setDaylight(strength: number) { uniforms.roomDaylightLevel.value = strength },
+  return { volumes, uniforms,
+    setOpening(id:string,amount:number) {
+      // Only actual interior door entries are inspected by roomDaylight.
+      if((openDoors.get(id)??0)===amount)return
+      if(amount>0)openDoors.set(id,amount);else openDoors.delete(id)
+      const floor=id.slice(0,2) as FloorId
+      if(!floors.includes(floor))return
+      for(const affected of floors.filter(id=>elevations[id]>=elevations[floor])){
+        const daylight=roomDaylight(affected,houseSide,windows,bathPlan,entryRecess,galleryPlan,openDoors)
+        volumes.forEach((v,i)=>{if(v.floor!==affected)return;const d=daylight.find(s=>s.id===v.id)!;v.daylight=d;uniforms.roomDaylightSources.value[i].set(d.center.x,d.center.y,d.strength)})
+      }
+    }, contains: (volume:typeof volumes[number],point:THREE.Vector3)=>insideIndoorBounce(point,volume,recess), setDaylight(strength: number) { uniforms.roomDaylightLevel.value = strength },
     setPreviewFill(strength:number) {uniforms.previewFill.value=strength},
     // Every visible fixture contributes to its actual room, independent of the
     // viewer. Aggregate lumens and a weighted source centre once per draw.
@@ -189,6 +229,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
     beginPhotoLamps(lamps:readonly PhotoLamp[]) {
       const previous = uniforms.roomLampSources.value.map(v=>v.clone())
       const previousMode = uniforms.photoLampMode.value
+      const sharedAreas=new Map<string,number>()
       const byRoom = new Map<string,{position:THREE.Vector3; lumens:number}>()
       for(const lamp of lamps) {
         if(lamp.lumens<=0)continue
@@ -201,12 +242,28 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         if(!sum){sum={position:new THREE.Vector3(),lumens:0};byRoom.set(room.id,sum)}
         sum.position.addScaledVector(new THREE.Vector3(lamp.x,lamp.y,lamp.z),lamp.lumens);sum.lumens+=lamp.lumens
       }
+      // Top landing and stairwell are one open air volume. The DG pendant
+      // illuminates both, not just the little habitable-floor polygon with
+      // its footprint. Normalize by their combined area, no new light.
+      const hall=landingIds.get('DG')
+      if(hall){
+        const ids=[hall,'DG-stairs'],entries=ids.flatMap(id=>byRoom.get(id)?[byRoom.get(id)!]:[])
+        if(entries.length){
+          const position=new THREE.Vector3(),lumens=entries.reduce((sum,e)=>sum+e.lumens,0)
+          entries.forEach(e=>position.add(e.position))
+          const totalArea=ids.reduce((sum,id)=>sum+(volumes.find(v=>v.id===id)?.roomArea??0),0)
+          const joint={position,lumens}
+          ids.forEach(id=>byRoom.set(id,joint))
+          // Combined room area is applied below, not duplicated lumens.
+          volumes.forEach(v=>{if(ids.includes(v.id)) sharedAreas.set(v.id,totalArea)})
+        }
+      }
       uniforms.photoLampMode.value=1
       volumes.forEach((v,i)=>{
         const sum=byRoom.get(v.id)
         if(!sum){uniforms.roomLampSources.value[i].set(0,0,0,0);return}
         const p=sum.position.clone().divideScalar(sum.lumens)
-        uniforms.roomLampSources.value[i].set(p.x,p.y,p.z,Math.min(2.4,.009*sum.lumens/Math.max(1,v.roomArea)))
+        uniforms.roomLampSources.value[i].set(p.x,p.y,p.z,Math.min(2.4,.009*sum.lumens/Math.max(1,sharedAreas.get(v.id)??v.roomArea)))
       })
       return ()=>{uniforms.photoLampMode.value=previousMode;previous.forEach((v,i)=>uniforms.roomLampSources.value[i].copy(v))}
     }, update(states: Record<string, boolean>, activeFloor: FloorId) {

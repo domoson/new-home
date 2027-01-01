@@ -1310,7 +1310,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(shell)
   }
   const west = includeSite && westHouseView === 'detailed' ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, 'hidden') : undefined
-  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials,new Set([frameInsideMaterial]),new Set([doorMaterial]),new Set([roofWindowInterior]))
+  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials,new Set([frameInsideMaterial]),new Set([doorMaterial]),new Set([roofWindowInterior]),new Set([plaster,doorMaterial]))
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
     for (const collider of west.colliders) colliders.push({ position: new THREE.Vector3(-collider.position.x - housePlacement.x, collider.position.y, collider.position.z + partner.z + housePlacement.z), size: collider.size.clone(), rotation: new THREE.Quaternion(collider.rotation.x, -collider.rotation.y, -collider.rotation.z, collider.rotation.w) })
@@ -1375,7 +1375,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     door.amount = amount; door.open = amount > 0; door.pivot.position.copy(door.position)
     door.pivot.rotation.set(door.closedPitch === undefined ? 0 : door.closedPitch - amount * (door.direction ?? 1) * roofWindowProfile.normalOpening, door.closedAngle + (!door.sliding && door.closedPitch === undefined ? amount * (door.direction ?? 1) * Math.PI / 2 : 0), 0)
     if (door.sliding) { door.pivot.position.x += amount * door.size.x; door.pivot.position.z -= Math.min(1, amount * 10) * .07; door.pivot.position.y += Math.min(1, amount * 10) * .012 }
-    door.pivot.updateMatrixWorld(true); return true
+    door.pivot.updateMatrixWorld(true); if(door.kind==='door')indirectLighting.setOpening(id,amount); return true
   }, setFinish(key, color, house = 'east') {
     if (house === 'west') { west?.setFinish(key, color); return }
     const material = ({ facade, roof: roofMaterial, roofTrim: roofTrimMaterial, entryDoor: entryDoorMaterial, interiorDoor: doorMaterial, frame: frameMaterial, frameInside: frameInsideMaterial })[key]

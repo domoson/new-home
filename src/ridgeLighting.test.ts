@@ -52,7 +52,7 @@ test('real roof underside has no gap at ridge, same intact plaster faces in WebG
    expect(hits[0].distance).toBeCloseTo(.35,2)
    expect(hits[0].face?.normal.y).toBeLessThan(-.5)
    const m=(hits[0].object as THREE.Mesh).material as THREE.MeshStandardMaterial[]
-   expect(m[0].color.getHexString()).toBe('ffffff');expect(m[0].customProgramCacheKey()).toContain('daylight-v8')
+   expect(m[0].color.getHexString()).toBe('ffffff');expect(m[0].customProgramCacheKey()).toContain('daylight-v9')
   }
   const plaster=(cores[0].material as THREE.MeshStandardMaterial[])[0]
   const shader={uniforms:{},vertexShader:'#include <project_vertex>',fragmentShader:'#include <lights_fragment_end>'}
