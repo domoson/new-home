@@ -346,10 +346,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const globalFill = new THREE.Group(); scene.add(globalFill)
       if (mode === 'walk') for (const level of floorIds) for (const west of [false, true]) {
         const fillX = level === 'KG' ? 2.6 : 4.3
-        const light = new THREE.PointLight(west ? '#fff5db' : '#f7ede0', west ? 22 : level === 'DG' ? 13 : 17, west ? 12 : 9, 1.8)
+        const light = new THREE.PointLight('#f7f5f0', west ? 17 : level === 'DG' ? 10 : 13, west ? 12 : 9, 1.8)
         light.position.set(west ? -fillX : fillX + housePlacement.x, elevations[level] + (west ? 2.5 : level === 'DG' ? 2.03 : 1.55), 5 + (west ? 1.2 : housePlacement.z)); globalFill.add(light)
         if (!west) {
-          const southBounce = new THREE.PointLight('#f3e7d4', level === 'DG' ? 8 : 13, 6, 2)
+          const southBounce = new THREE.PointLight('#f5f2e9', level === 'DG' ? 6 : 9, 6, 2)
           southBounce.position.set(3.55 + housePlacement.x, elevations[level] + 1.36, 8.15 + housePlacement.z)
           globalFill.add(southBounce)
         }
@@ -412,7 +412,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const levels = daylightLevels(solar.altitude, value.lightingMode)
         outdoorLighting.update(levels.exterior)
         model.setDaylight(levels.interior)
-        renderer.toneMappingExposure = value.lightingMode === 'global' ? 1.25 : 1
+        renderer.toneMappingExposure = value.lightingMode === 'global' ? 1.12 : 1
         globalFill.visible = value.lightingMode === 'global'
         sun.position.set(-Math.sin(solar.azimuth) * Math.cos(solar.altitude) * 45 + 1, Math.sin(solar.altitude) * 45, Math.cos(solar.azimuth) * Math.cos(solar.altitude) * 45 + 6)
         sun.intensity = levels.sun; sky.intensity = levels.sky

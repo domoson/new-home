@@ -4,7 +4,7 @@ import type { FloorId, Rect } from './model'
 
 export const ceilingFinishes = [
   { id: 'plaster', label: 'Glatt verputzt', beam: '#f5f2eb', bay: '#f5f2eb' },
-  { id: 'beams', label: 'Holz natur · Balken und Felder', beam: '#b89263', bay: '#d8b789' },
+  { id: 'beams', label: 'Holz natur · Balken und Felder', beam: '#d6c6a9', bay: '#e1d3b8' },
   { id: 'beams-whitewashed', label: 'Holz weiß lasiert · Maserung sichtbar', beam: '#e8d8c3', bay: '#f0e2d0' },
   { id: 'beams-white', label: 'Holz deckend weiß · ohne Maserung', beam: '#f7f6f2', bay: '#fbfaf7' },
 ] as const
@@ -105,29 +105,41 @@ function beamTexture(): THREE.CanvasTexture {
   const context = canvas.getContext('2d')!
   let seed = 14427
   const random = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647 }
-  context.fillStyle = '#d9bb8f'; context.fillRect(0, 0, size, size)
-  // Subdued, continuous fibre detail: no board joints on a single timber beam.
-  for (let index = 0; index < 630; index++) {
-    const y = random() * size, wave = random() * Math.PI * 2, amplitude = 1 + random() * 5
-    context.strokeStyle = random() > .29 ? `rgba(97,54,30,${.03 + random() * .085})` : `rgba(255,242,207,${.05 + random() * .15})`
-    context.lineWidth = .3 + random() * 1.15
+  // Raw Nordic spruce: pale straw/ivory, a little grey in the latewood,
+  // not honey-orange varnish. Grain follows continuous fibres deflecting
+  // gently around occasional elongated knots rather than isolated stickers.
+  context.fillStyle = '#ddcaab'; context.fillRect(0, 0, size, size)
+  const knots = Array.from({length: 9}, () => ({ x: 65 + random() * 630, y: 28 + random() * 700, rx: 2.1 + random() * 5, ry: 2.1 + random() * 4 }))
+  const grainPosition = (x: number, y: number, wave: number, amplitude: number) => {
+    let z = y + Math.sin(x / size * Math.PI * 2 + wave) * amplitude + Math.sin(x / size * Math.PI * 4 + wave * 2) * amplitude * .38
+    for (const k of knots) {
+      const dx = (x-k.x)/(k.rx*10), dy = (y-k.y)/(k.ry*5)
+      z += Math.sign(dy) * (k.ry * 2.5) * Math.exp(-dx*dx-dy*dy) * Math.min(1,Math.abs(dy)*3)
+    }
+    return z
+  }
+  // Irregular faint early/late wood growth bands and fine detail. The broad
+  // bands are irregular, not a printed repeating pinstripe pattern.
+  for (let index = 0; index < 390; index++) {
+    const y = random() * size, wave = random() * Math.PI * 2, amplitude = .8 + random() * 4.5
+    const dark = random() > .33
+    context.strokeStyle = dark ? `rgba(111,88,60,${.018 + random() * .105})` : `rgba(255,253,237,${.05 + random() * .17})`
+    context.lineWidth = .4 + random() * (index < 50 ? 3.5 : 1.2)
     context.beginPath()
     for (let x = 0; x <= size; x += 16) {
-      const z = y + Math.sin(x / size * Math.PI * 2 + wave) * amplitude
+      const z = grainPosition(x, y, wave, amplitude)
       if (x === 0) context.moveTo(x, z); else context.lineTo(x, z)
     }
     context.stroke()
   }
-  for (let knot = 0; knot < 14; knot++) {
-    const x = 65 + random() * 630, y = 18 + random() * 730
-    const rx = 2.3 + random() * 3.6, ry = 1.3 + random() * 2.5
-    for (let ring = 6; ring > 0; ring--) {
-      context.strokeStyle = `rgba(107,67,36,${.025 + (7 - ring) * .023})`
-      context.lineWidth = .65 + random() * .4
-      context.beginPath(); context.ellipse(x, y, rx * (ring + .1), ry * (ring + .4), -.13, 0, Math.PI * 2); context.stroke()
+  for (const {x,y,rx,ry} of knots) {
+    for (let ring = 4; ring > 0; ring--) {
+      context.strokeStyle = `rgba(107,83,56,${.028 + (5 - ring) * .035})`
+      context.lineWidth = .7 + random() * .4
+      context.beginPath(); context.ellipse(x,y,rx*(ring+1),ry*(ring+.3),-.12,0,Math.PI*2); context.stroke()
     }
-    context.fillStyle = 'rgba(86,55,31,.31)'
-    context.beginPath(); context.ellipse(x, y, rx, ry, -.13, 0, Math.PI * 2); context.fill()
+    context.fillStyle = 'rgba(86,68,49,.31)'
+    context.beginPath(); context.ellipse(x,y,rx,ry,-.13,0,Math.PI*2); context.fill()
   }
   return ceilingTexture(canvas)
 }
@@ -181,13 +193,13 @@ function liningTexture(grain: THREE.CanvasTexture | null): THREE.CanvasTexture {
     if (grain) {
       // Adjacent boards use different strips of the long-grain texture.
       context.drawImage(grain.image, 0, 52 + row * 159, grain.image.width, 138, 0, y, canvas.width, height)
-      context.fillStyle = row % 2 ? 'rgba(91,61,36,.038)' : 'rgba(255,252,238,.057)'
+      context.fillStyle = row % 2 ? 'rgba(101,90,68,.030)' : 'rgba(255,253,242,.063)'
     } else {
       context.fillStyle = row % 2 ? '#f5f3ed' : '#f7f5ef'
     }
     context.fillRect(0, y, canvas.width, height)
     // Paint obscures grain, not the joinery between individual boards.
-    context.fillStyle = grain ? 'rgba(88,65,41,.19)' : 'rgba(119,109,91,.12)'
+    context.fillStyle = grain ? 'rgba(101,88,67,.16)' : 'rgba(119,109,91,.12)'
     context.fillRect(0, y, canvas.width, 1)
     context.fillStyle = 'rgba(255,255,255,.19)'
     context.fillRect(0, y + 1, canvas.width, 1)
@@ -210,8 +222,8 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
       return owned
     }
     return {
-      beams: { joist: material('#f4e3cd', natural, .64, .0018), bay: material('#fff2dc', liningNatural, .72, .0011) },
-      'beams-whitewashed': { joist: material('#f8f6f0', washed, .68, .0013), bay: material('#fffdf7', liningWashed, .75, .0008) },
+      beams: { joist: material('#fffdf8', natural, .78, .00055), bay: material('#ffffff', liningNatural, .83, .00040) },
+      'beams-whitewashed': { joist: material('#f8f6f0', washed, .78, .0004), bay: material('#fffdf7', liningWashed, .82, .0003) },
       'beams-white': { joist: material('#f6f4ee', null, .68, 0), bay: material('#ffffff', liningWhite, .73, .00055) },
     } satisfies Record<TimberFinish, { joist: THREE.MeshStandardMaterial; bay: THREE.MeshStandardMaterial }>
   })() : undefined

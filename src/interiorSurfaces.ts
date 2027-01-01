@@ -8,7 +8,7 @@ const stoneSpan = { x: 1.8, z: 1.2 }
 
 type Pixels = { width: number; height: number; color: Uint8Array; normal: Uint8Array; roughness: Uint8Array }
 type Surface = { material: THREE.MeshStandardMaterial; span: typeof oakSpan }
-type Plank = { length: number; tone: number; grain: number; sweep: number; knotX: number; knotY: number; knotSize: number; rays: number[] }
+type Plank = { length: number; tone: number; grain: number; sweep: number; cut: number; pith: number; apex: number; knotX: number; knotY: number; knotSize: number; rays: number[] }
 
 const fract = (x: number) => x - Math.floor(x)
 const mix = (a: number, b: number, f: number) => a + (b - a) * f
@@ -42,16 +42,56 @@ function buildPixels(width: number, height: number, span: typeof oakSpan, groove
   return { width, height, color, normal, roughness }
 }
 
+// A matte natural-oak palette in sRGB, rather than a saturated amber tint.
+// Each board uses one of several real sawing directions (rift/quarter/plain):
+// subtly irregular long grain or the growth-ring "cathedral" of a board cut
+// tangential to the tree. Knots and rays are individual board characteristics,
+// never a uniform noise overlay over the entire room.
+function oakBoard(random: () => number, length: number): Plank {
+  return {
+    length, tone: 21 * (random() - .5), grain: random() * 18, sweep: 2 * random() - 1,
+    cut: random(), pith: -.3 + 1.6 * random(), apex: -.55 + 2.1 * random(),
+    knotX: .18 + .64 * random(), knotY: .16 + .68 * random(), knotSize: random() > .52 ? .027 + random() * .047 : 0,
+    rays: [random(), random(), random()],
+  }
+}
+function oakShade(plank: Plank, x: number, along: number, dust: number, width: number, joint = true): [number, number, number, number, number] {
+  const y = along / plank.length
+  const kx = x - plank.knotX, ky = (y - plank.knotY) * .44
+  const radius = Math.sqrt(kx * kx + ky * ky)
+  const knot = plank.knotSize > 0 ? Math.exp(-radius * radius / (plank.knotSize * plank.knotSize)) : 0
+  const knotWarp = plank.knotSize > 0 ? Math.exp(-radius * radius / (.13 * .13)) : 0
+  const bend = .022 * Math.sin(y * 6 + plank.grain) + .008 * Math.sin(y * 19 + x * 4) + plank.sweep * .065 * (y - .45) * (y - .45) + kx * knotWarp * .7
+  const cross = x + bend
+  // Slightly off-centre ring arcs on plain-sawn boards; straighter lines on
+  // rift and quartersawn pieces. Two superposed scales break periodic stripes.
+  const plain = Math.sqrt((cross - plank.pith) ** 2 + ((y - plank.apex) * .46) ** 2 + .002)
+  const fibre = mix(cross, plain, smooth(.42, .88, plank.cut) * .85)
+  const phase = fibre * 55 + Math.sin(fibre * 14 + plank.grain) * 1.5 + Math.sin(y * 7 + plank.grain) * .55 + plank.grain
+  const rings = Math.pow(.5 + .5 * Math.sin(phase), 7)
+  const pores = Math.pow(.5 + .5 * Math.sin(fibre * 151 + plank.grain * 3 + Math.sin(y * 113 + x * 77) * .45), 10)
+    * (.40 + .60 * Math.pow(.5 + .5 * Math.sin(y * 201 + fibre * 61), 2))
+  const ribbon = Math.sin(fibre * 15 + plank.grain * .8 + Math.sin(y * 4)) * 3.8
+  let flecks = 0
+  for (let i = 0; i < plank.rays.length; i++) {
+    const dash = fract(y * (15 + i * 7) + plank.rays[i])
+    const ray = plank.rays[i] + Math.sin(y * 4 + i) * .05
+    flecks += Math.max(0, 1 - Math.abs(x - ray) * 70) * smooth(.05, .25, dash) * (1 - smooth(.28, .42, dash))
+  }
+  const edgeDistance = Math.min(x * width, (1 - x) * width, along, plank.length - along)
+  const bevel = joint ? 1 - smooth(.0002, .0016, edgeDistance) : 0
+  const heart = knot * (8 + 5 * Math.cos(radius * 155 - plank.grain)) + knot * knot * 27
+  const light = plank.tone + ribbon + 1.9 * Math.sin(x * 13 + y * 4 + plank.grain) - 7.4 * rings - 5.5 * pores + dust * 2.0 + 5 * flecks - heart - bevel * 23
+  // Pale brown heartwood, less orange than the old R193/G162/B122 recipe.
+  // Pores remain shallow; a lightly oiled surface is satin, not a mirrored floor.
+  return [195 + light, 173 + light * .99, 140 + light * .91, -.00032 * bevel - .00005 * pores - .00003 * knot, 159 + 13 * pores + 7 * rings + 18 * bevel]
+}
+
 export function oakFinishPixels(width = 1024, height = 1536) {
   const random = rng(278423)
   const rows = Array.from({ length: 16 }, () => {
     const offset = random() * oakSpan.z, a = 1.70 + .52 * random(), b = 1.75 + .52 * random()
-    const boards: Plank[] = [a, b, oakSpan.z - a - b].map(length => ({
-      length, tone: 16 * (random() - .5), grain: random() * 18, sweep: 2 * random() - 1,
-      knotX: .18 + .64 * random(), knotY: .16 + .68 * random(), knotSize: random() > .5 ? .028 + random() * .047 : 0,
-      rays: [random(), random(), random()],
-    }))
-    return { offset, boards }
+    return { offset, boards: [a, b, oakSpan.z - a - b].map(length => oakBoard(random, length)) }
   })
   return buildPixels(width, height, oakSpan, 1, (u, v, dust) => {
     const row = rows[Math.floor(u * rows.length)], x = fract(u * rows.length)
@@ -62,29 +102,49 @@ export function oakFinishPixels(width = 1024, height = 1536) {
       if (along < board.length) break
       along -= board.length
     }
-    const y = along / plank.length
-    const kx = x - plank.knotX, ky = (y - plank.knotY) * .44
-    const radius = Math.sqrt(kx * kx + ky * ky)
-    const knot = plank.knotSize > 0 ? Math.exp(-radius * radius / (plank.knotSize * plank.knotSize)) : 0
-    const bend = .022 * Math.sin(y * 6 + plank.grain) + .011 * Math.sin(y * 15 + x * 4) + plank.sweep * .065 * (y - .45) * (y - .45) + kx * knot * .9
-    const fibre = x + bend
-    const earlywood = Math.sin(fibre * 42 + Math.sin(y * 4 + plank.grain) * 1.3 + plank.grain)
-    const rings = Math.pow(.5 + .5 * earlywood, 5)
-    const pores = Math.pow(.5 + .5 * Math.sin(fibre * 122 + plank.grain * 3 + Math.sin(y * 62 + x * 77) * .35), 8)
-    const finer = Math.sin(fibre * 194 + Math.sin(y * 44) + plank.grain) * .9
-    const ribbon = Math.sin(fibre * 18 + plank.grain * .8 + Math.sin(y * 4)) * 3.1
-    let flecks = 0
-    for (let i = 0; i < plank.rays.length; i++) {
-      const dash = fract(y * (13 + i * 5) + plank.rays[i])
-      const ray = plank.rays[i] + Math.sin(y * 4 + i) * .05
-      flecks += Math.max(0, 1 - Math.abs(x - ray) * 60) * smooth(.05, .25, dash) * (1 - smooth(.28, .42, dash))
-    }
-    const edgeDistance = Math.min(x * oakPlankWidth, (1 - x) * oakPlankWidth, along, plank.length - along)
-    const bevel = 1 - smooth(.0002, .0026, edgeDistance)
-    const heart = knot * (8 + 8 * Math.cos(radius * 155 - plank.grain)) + knot * knot * 23
-    const light = plank.tone + ribbon + 1.6 * Math.sin(x * 13 + y * 4 + plank.grain) - 6.5 * rings - 4.5 * pores + finer + dust * 2.6 + 4.2 * flecks - heart - bevel * 32
-    return [193 + light * 1.03, 162 + light, 122 + light * .85, -.00044 * bevel - .00005 * pores - .00004 * knot, 134 + 15 * pores + 8 * rings + 22 * bevel]
+    return oakShade(plank, x, along, dust, oakPlankWidth)
   })
+}
+
+// A real tread/solid furniture board has its own continuous grain, not the
+// staggered plank joints of a parquet atlas. Keep this extra map very small.
+export const solidOakSpan = { x: .36, z: 2.0 }
+let solidOakPixels: Pixels | undefined
+export function solidOakTexture(textures: THREE.Texture[]) {
+  if (!solidOakPixels) {
+    const board = oakBoard(rng(9106), solidOakSpan.z)
+    board.cut = .65; board.knotSize = .032; board.tone = 0
+    solidOakPixels = buildPixels(256, 512, solidOakSpan, 1, (u, v, dust) => oakShade(board, u, v * solidOakSpan.z, dust, solidOakSpan.x, false))
+  }
+  const map = new THREE.DataTexture(solidOakPixels.color, solidOakPixels.width, solidOakPixels.height, THREE.RGBAFormat)
+  map.name = 'Eiche massiv · natur matt · durchgängige Maserung'
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.generateMipmaps = true
+  map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter
+  map.colorSpace = THREE.SRGBColorSpace
+  map.anisotropy = 8; map.needsUpdate = true
+  textures.push(map)
+  return map
+}
+
+// Non-indexed stair prisms previously had no UV attribute at all. Project in
+// the individual tread's own outer–inner direction so winding steps, their
+// risers and upper/lower runs share the correct solid-oak grain direction.
+export function layStairOak(geometry: THREE.BufferGeometry, footprint: readonly (readonly number[])[], phase = 0) {
+  const outer = footprint[0], inner = footprint[footprint.length - 1]
+  const axis = new THREE.Vector2(inner[0] - outer[0], inner[1] - outer[1]).normalize()
+  const perpendicular = new THREE.Vector2(-axis.y, axis.x)
+  const pos = geometry.getAttribute('position'), normal = geometry.getAttribute('normal')
+  const uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2)
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i) - outer[0], z = pos.getZ(i) - outer[1]
+    const along = x * axis.x + z * axis.y
+    const across = x * perpendicular.x + z * perpendicular.y
+    const horizontal = Math.abs(normal.getY(i)) > .7
+    uv.setXY(i, (horizontal ? across : pos.getY(i)) / solidOakSpan.x + phase * .173,
+      along / solidOakSpan.z + phase * .247)
+  }
+  geometry.setAttribute('uv', uv)
 }
 
 export function limestonePixels(width = 512, height = 384) {

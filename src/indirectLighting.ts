@@ -3,6 +3,7 @@ import { area, elevations, makeFloor, roofHeight, stairOpeningParts } from './mo
 import type { FloorId, WindowEdits } from './model'
 import { roomDaylight } from './roomDaylight'
 import { interiorLightingEnabled } from './lighting'
+import { timberCeilingLevels } from './interiorCeiling'
 
 export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false) {
   const volumes = floors.flatMap(floorId => {
@@ -12,7 +13,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
       id: room.id, floor: floorId, strength: room.strength,
       daylight: daylight.find(source => source.id === room.id)!,
       min: new THREE.Vector3(part.x - .025, elevations[floorId] - .025, part.z - .025),
-      max: new THREE.Vector3(part.x + part.width + .025, elevations[floorId] + (floorId === 'DG' ? roofHeight(5) : floor.height) + .025, part.z + part.depth + .025),
+      max: new THREE.Vector3(part.x + part.width + .025, Math.max(elevations[floorId] + (floorId === 'DG' ? roofHeight(5) : floor.height), timberCeilingLevels(floorId)?.bay ?? 0) + .025, part.z + part.depth + .025),
     })))
   })
   const uniforms = {

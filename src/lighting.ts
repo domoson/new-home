@@ -8,7 +8,9 @@ export const lightingCircuits: LightingCircuit[] = (interiorLightingEnabled ? fl
 
 export function daylightLevels(altitude: number, mode: 'room' | 'global' = 'room') {
   const daylight = THREE.MathUtils.smoothstep(Math.sin(altitude), -.08, .35)
-  return { interior: mode === 'global' ? 0 : daylight, ambient: mode === 'global' ? .48 + daylight * .82 : .035 + daylight * .085, exterior: mode === 'global' ? 0 : daylight * .65, sky: mode === 'global' ? 0 : daylight * .55, sun: altitude > 0 ? 3 * Math.min(1, Math.sin(altitude) * 3) : 0, background: new THREE.Color('#131b25').lerp(new THREE.Color('#dce7eb'), daylight) }
+  // Global remains a readable walkthrough, but use the windows for neutral
+  // indirect daylight rather than washing every material with uniform fill.
+  return { interior: mode === 'global' ? daylight * .62 : daylight, ambient: mode === 'global' ? .40 + daylight * .48 : .035 + daylight * .085, exterior: mode === 'global' ? 0 : daylight * .65, sky: mode === 'global' ? 0 : daylight * .55, sun: altitude > 0 ? 3 * Math.min(1, Math.sin(altitude) * 3) : 0, background: new THREE.Color('#131b25').lerp(new THREE.Color('#dce7eb'), daylight) }
 }
 
 export function createRoomLighting(floors: FloorId[], materials: THREE.Material[], furnished = true) {

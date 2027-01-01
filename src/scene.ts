@@ -45,7 +45,7 @@ import { raffstores } from './raffstore'
 import { createRaffstore, createRoofShutter } from './raffstoreScene'
 import { flatGeometry } from './geometry'
 import { interiorAccents } from './interiorAccents'
-import { interiorSurfaces, laySurface, skirtingRuns, tileThresholds, tiledRooms, worktopTexture } from './interiorSurfaces'
+import { interiorSurfaces, layStairOak, laySurface, skirtingRuns, solidOakTexture, tileThresholds, tiledRooms, worktopTexture } from './interiorSurfaces'
 import { createSummerLawnTexture, createSurroundings } from './surroundings'
 import { makeSolarRoof } from './solarRoofScene'
 import type { ParkingId } from './parkingPaths'
@@ -108,7 +108,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const oak = oakTexture(); textures.push(oak)
   const surfaces = includeSite ? interiorSurfaces(materials, textures) : undefined
   const floorMap = includeSite ? undefined : floorTexture(); if (floorMap) textures.push(floorMap)
-  const skirtingFinish = mat('#c6ab86', .62), transitionFinish = mat('#9e8d77', .48)
+  const skirtingFinish = mat('#c8b596', .72), transitionFinish = mat('#9e8d77', .48)
   transitionFinish.metalness = .28
   const coordinates = includeSite ? new THREE.Matrix4().makeTranslation(-housePlacement.x, 0, -housePlacement.z) : new THREE.Matrix4().makeScale(-1, 1, 1).setPosition(-housePlacement.x, 0, -partner.z - housePlacement.z)
   const facadeFinish = createFacadeMaterial(oak, false, coordinates), facade = facadeFinish.material; materials.push(facade)
@@ -119,7 +119,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   facade.color.set(initialAppearance.facade)
   facadeFinish.setComposition(initialAppearance.composition, initialAppearance.woodTone, initialAppearance.woodProfile)
   canopyFinish.setComposition(initialAppearance.composition, initialAppearance.woodTone, 'boards')
-  const timber = mat('#ffffff', .75, oak), plaster = mat('#ffffff'), ceramic = mat('#f4f7f3', .28), linen = mat('#e6e5db'), sage = mat('#9fab94'), teal = mat('#687d77'), dark = mat('#343e3b'), stone = mat('#cfcec6'), plinthMaterial = mat('#858986', .9), roofMaterial = mat(initialAppearance.roof), frameMaterial = mat(initialAppearance.frame)
+  const timber = mat('#ffffff', .70, solidOakTexture(textures)), plaster = mat('#ffffff'), ceramic = mat('#f4f7f3', .28), linen = mat('#e6e5db'), sage = mat('#9fab94'), teal = mat('#687d77'), dark = mat('#343e3b'), stone = mat('#cfcec6'), plinthMaterial = mat('#858986', .9), roofMaterial = mat(initialAppearance.roof), frameMaterial = mat(initialAppearance.frame)
   const frameInsideMaterial = mat(initialAppearance.frameInside)
   const weave = upholsteryWeave(); textures.push(weave)
   const accents = includeSite && furnished ? interiorAccents(weave, materials) : undefined
@@ -592,7 +592,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const addStairSolid = (solid: Solid, base: number, material: THREE.Material, collide = true) => {
     const footprint = solid.footprint ?? [[solid.x, solid.z], [solid.x + solid.width, solid.z], [solid.x + solid.width, solid.z + solid.depth], [solid.x, solid.z + solid.depth]]
     const { vertices, indices } = stairPrism(footprint, base + solid.bottom, solid.height)
-    const mesh = new THREE.Mesh(flatGeometry(vertices, indices), material)
+    const geometry = flatGeometry(vertices, indices)
+    if (solid.kind === 'stair') layStairOak(geometry, footprint, Number(solid.id.split('-').at(-1)) || 0)
+    const mesh = new THREE.Mesh(geometry, material)
     mesh.name = solid.id === 'stair-center-wall' ? solid.id : `stair-${solid.id}`; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh)
     if (collide) triangles.push({ vertices, indices })
     return mesh
