@@ -44,11 +44,11 @@ test('borrowed daylight covers all real stair treads between floors, without lig
 test('actual bathroom band, fixed, operable and roof glass render as clear panes; profile split respects inner and outer color',()=>{
  const scene=buildScene('EG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan,galleryPlan:s.galleryPlan},'shell',true)
  try {
-  const bath=scene.group.getObjectByName('OG-o02-bath-fixed-0') as THREE.Mesh
+  const bath=scene.group.getObjectByName('OG-o02-bath-fixed-1') as THREE.Mesh
   expect(bath).toBeDefined();const material=bath.material as THREE.MeshBasicMaterial
   const hall=scene.group.getObjectByName('EG-e03-hall-fixed-fixed-0') as THREE.Mesh
   expect(hall.material).toBe(material)
-  for(const mesh of [bath,hall,scene.doors.find(d=>d.id==='OG-o02-bath-secondary')!.object]){
+  for(const mesh of [bath,hall,scene.doors.find(d=>d.id==='OG-o02-bath')!.object]){
    expect(mesh.material).toBe(material);expect(mesh.castShadow).toBe(false);expect(mesh.receiveShadow).toBe(false);expect(mesh.userData.glazing).toBe(true)
   }
   scene.setRaffstores(0,30);scene.group.updateMatrixWorld(true)

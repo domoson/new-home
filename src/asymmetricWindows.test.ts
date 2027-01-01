@@ -46,10 +46,21 @@ test('all three family variants start with the same asymmetric upper windows, an
       const markup=renderToStaticMarkup(createElement(FloorPlan,{floor:og,selected:'office',dimensions:true,showCanopy:false,furnished:true,zoom:1,onZoom:()=>{},onSelect:()=>{}}))
       for(const id of ['o03-study-east','o05-study-south','o04-sleep-south']) expect(markup.match(new RegExp('data-window-mullion="'+id+'"','g'))).toHaveLength(1)
       // Historic explicit presets and named windows remain independent from
-      // the new default; the north-facing ribbon still keeps its three fields.
+      // the new default. The north-facing ribbons have the same 54/108 axis.
       const legacy=applyFamilyStudy(s,'daenisch')
       expect(legacy.windows!['OG-o05-study-south'].windowLayout.columns).toBe(3)
-      expect(s.windows!['OG-o02-bath'].windowLayout.columns).toBe(3)
+      const northEG=eg.walls.find(w=>w.id==='north')!,northOG=og.walls.find(w=>w.id==='north')!
+      const hall=northEG.openings.find(o=>o.id==='e03-hall-fixed')!,bath=northOG.openings.find(o=>o.id==='o02-bath')!
+      expect([hall.width,hall.sill,hall.height]).toEqual([1.62,1.70,.52])
+      expect([bath.width,bath.sill,bath.height]).toEqual([1.62,1.20,1.02])
+      expect(northEG.x+hall.start).toBeCloseTo(northOG.x+bath.start,6)
+      for(const [floor,wall,o] of [[eg,northEG,hall],[og,northOG,bath]] as const) {
+        expect(windowEditError(floor,wall,o)).toBe('')
+        expect(windowMullionStarts(o).map(c=>c+windowJoint/2)).toEqual([expect.closeTo(.54)])
+        expect(windowPanels(o).map(p=>p.width)).toEqual([expect.closeTo(.43),expect.closeTo(.97)])
+      }
+      expect(windowPanels(hall).map(p=>p.fixed)).toEqual([true,true])
+      expect(windowPanels(bath).map(p=>p.fixed)).toEqual([false,true])
       expect(housePlacement).toBeDefined()
     }
   }finally{vi.unstubAllGlobals()}
@@ -66,19 +77,20 @@ test('actual 3D mullions and opening leaves match the plans, with clear sweeps p
     const scene=buildScene('OG',false,false,true,false,true,{}, {east:s.windows,bathPlan:s.bathPlan,galleryPlan:s.galleryPlan},'shell',s.entryRecess)
     try{
       scene.group.updateMatrixWorld(true)
-      for(const id of ['o03-study-east','o05-study-south','o04-sleep-south']){
+      expect(scene.doors.some(d=>d.id.startsWith('EG-e03-hall-fixed'))).toBe(false)
+      for(const id of ['o03-study-east','o05-study-south','o04-sleep-south','o02-bath']){
         const wall=og.walls.find(w=>w.openings.some(o=>o.id===id))!
         const o=wall.openings.find(o=>o.id===id)!
         const key='OG-'+id, leaf=scene.doors.find(d=>d.id===key)!
         expect(leaf).toBeTruthy()
-        expect(leaf.size.x).toBeCloseTo(id==='o04-sleep-south'?1.082:.502)
+        expect(leaf.size.x).toBeCloseTo(id==='o04-sleep-south'?1.082:id==='o02-bath'?.422:.502)
         expect(leaf.size.y).toBeCloseTo(o.height-.148)
         expect(scene.doors.filter(d=>d.id.startsWith(key))).toHaveLength(1)
         const mullion=scene.group.getObjectByName(key+'-mullion')!
         expect(mullion).toBeTruthy()
         const center=new Box3().setFromObject(mullion).getCenter(new Vector3())
         const along=wall.axis==='x'?center.x-housePlacement.x-wall.x:center.z-housePlacement.z-wall.z
-        expect(along-o.start).toBeCloseTo(id==='o04-sleep-south'?1.20:.62)
+        expect(along-o.start).toBeCloseTo(id==='o04-sleep-south'?1.20:id==='o02-bath'?.54:.62)
         expect(scene.group.getObjectByName(key+'-mullion-2')).toBeUndefined()
         expect(scene.group.getObjectByName(key+'-fixed-1')).toBeTruthy()
         if(id==='o04-sleep-south') expect(scene.group.getObjectByName(key+'-french-balcony')).toBeTruthy()

@@ -60,7 +60,9 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
         expect(o.sill+o.height,o.id).toBeCloseTo(2.22,5)
         for (const p of windowPanels(o)) if (!p.fixed) {
           const narrowOffice = study === 'paar' && ['o03-study-east','o05-study-south'].includes(o.id)
-          expect(p.width,o.id).toBeGreaterThan(narrowOffice ? .50 : o.width <= .62 ? .47 : .57)
+          // The 54 cm north bathroom field is ventilation-only, not an escape window.
+          const narrowBath = study === 'paar' && o.id === 'o02-bath'
+          expect(p.width,o.id).toBeGreaterThan(narrowBath ? .42 : narrowOffice ? .50 : o.width <= .62 ? .47 : .57)
         }
       }
     }
@@ -356,8 +358,8 @@ test('revised A is an asymmetrical two-field study with unchanged terrace and fl
   expect([bath.width,bath.height,bath.sill]).toEqual([1.62,1.02,1.20])
   expect(egNorth.x+hall.start).toBeCloseTo(ogNorth.x+bath.start,6)
   expect(windowMullionStarts(hall)).toEqual(windowMullionStarts(bath))
-  expect(windowPanels(hall).map(p=>p.fixed)).toEqual([true,true,true])
-  expect(windowPanels(bath).map(p=>p.fixed)).toEqual([true,false,true])
+  expect(windowPanels(hall).map(p=>p.fixed)).toEqual([true,true])
+  expect(windowPanels(bath).map(p=>p.fixed)).toEqual([false,true])
   expect(eg.entryRecess).toBeDefined()
   const old=applyFamilyStudy(s,'paar-alt')
   expect(makeFloor('OG','east',old.windows,true,old.bathPlan).furniture.some(f=>f.id==='gallery-window-seat')).toBe(true)
@@ -376,13 +378,19 @@ test('revised A is an asymmetrical two-field study with unchanged terrace and fl
     expect(scene.group.getObjectByName('OG-o03a-gallery-east-fixed-0')).toBeDefined()
     expect(scene.group.getObjectByName('OG-o03a-gallery-east-french-balcony')).toBeDefined()
     // The north bathroom ribbon uses the same clear glazing as the hall,
-    // including its operable middle panel. No window dimensions change.
+    // including its operable narrow panel. No window dimensions change.
     const clear=(scene.group.getObjectByName('EG-e03-hall-fixed-fixed-0') as Mesh).material
-    for(const id of ['OG-o02-bath-fixed-0','OG-o02-bath-fixed-2']){
+    expect((scene.group.getObjectByName('EG-e03-hall-fixed-fixed-1') as Mesh).material).toBe(clear)
+    expect(scene.doors.some(d=>d.id.startsWith('EG-e03-hall-fixed'))).toBe(false)
+    for(const key of ['EG-e03-hall-fixed','OG-o02-bath']){
+      expect(scene.group.getObjectByName(key+'-mullion')).toBeDefined()
+      expect(scene.group.getObjectByName(key+'-mullion-2')).toBeUndefined()
+    }
+    for(const id of ['OG-o02-bath-fixed-1']){
       const pane=scene.group.getObjectByName(id) as Mesh
       expect(pane.material).toBe(clear);expect(pane.userData.glazing).toBe(true)
     }
-    const bathLeaf=scene.doors.find(d=>d.id==='OG-o02-bath-secondary')!
+    const bathLeaf=scene.doors.find(d=>d.id==='OG-o02-bath')!
     expect(bathLeaf.object.material).toBe(clear);expect(bathLeaf.object.userData.glazing).toBe(true)
 
     for(const id of ['o03-study-east','o05-study-south','o04-sleep-south']) {

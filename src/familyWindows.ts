@@ -30,13 +30,12 @@ export function familyWindows(study: Exclude<FamilyStudy, 'daenisch'>): WindowEd
   // west-to-east on the south facade and north-to-south on the east facade.
   // The larger uninterrupted fixed lights face their shared southeast corner.
   const asymmetricOffice = (start:number, hinge:WindowField): WindowEdit => unit(start, 1.82, .90, [hinge,fixed], .62)
-  // Matching north-facing ribbon windows: identical 40 / 82 / 40 cm
-  // mullion axes. The high hall light stays fixed for privacy; the bathroom
-  // retains an opening centre field. Both heads align with the façade rhythm.
-  const ribbon = (sill: number, open: boolean): WindowEdit => ({
-    start:4.335-.348, width:1.62, sill, height:+(2.22-sill).toFixed(3),
-    windowLayout:{columns:3,fields:[fixed,open?left:fixed,fixed],split:.5,split3:[.40/1.62,1.22/1.62],frenchBalcony:0,lowerFixed:0},
-  })
+  // Matching north-facing asymmetric ribbon windows: 54 / 108 cm
+  // mullion axis from west to east, aligned on both storeys.
+  // The high hall light remains entirely fixed; the bathroom opens only
+  // its narrow field, keeping the large light and privacy wall clear.
+  const ribbon = (sill: number, open: boolean): WindowEdit =>
+    unit(4.335-.348, 1.62, sill, [open?left:fixed,fixed], .54)
   return {
     'EG-e02-wc': unit(.65-.348, .62, 1.20, [left]),
     'EG-e03-hall-fixed': revised ? ribbon(1.70,false) : unit(4.535-.348, 1.22, 1.70, [fixed]),
