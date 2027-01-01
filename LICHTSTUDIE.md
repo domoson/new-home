@@ -2,7 +2,7 @@
 
 Im 3D-Menü unter Renderqualität oder direkt über `licht.html` öffnen. Die Studie verwendet den festen Entwurf Sitznische 2 mit Sichtbalken. Die persönliche Konfiguration des Planers bleibt unberührt. WebGL 2 und ein Browser mit DecompressionStream sind erforderlich.
 
-- Zum Umschauen ziehen. Die Tasten 1 bis 5 wählen die Standpunkte. Mit dem Mausrad zoomen.
+- Zum Umschauen ziehen. Die Tasten 1 bis 5 wählen die Standpunkte. Mit dem Mausrad oder zwei Fingern zoomen. Mit WASD in kleinen Schritten gehen. Die Kollision ist vereinfacht, die Treppe ist gesperrt.
 - Tag, Abend und Nacht mischen zwei lineare Lichtbeiträge bei festem Sonnenstand. Der Lampenregler dimmt die ganze Gruppe. Die Belichtung wird in Blendenstufen korrigiert.
 - Mit G die Lichtkarten vergleichen, mit H das Menü ausblenden. Der PNG-Export enthält nur die 3D-Ansicht.
 - Der Browser leistet beim Drehen keine Pfadberechnung. Nach einer Änderung rendert er nur das neue Bild. Direktes Sonnenlicht verwendet eine statische Schattenkarte. Der Editor lädt die Lichtkarten nicht.
@@ -28,4 +28,4 @@ Der Baker berechnet vier diffuse Transportstufen mit kosinusgewichteten Strahlen
 
 ## Grenzen
 
-Die Farbwerte für den Rückwurf texturierter Oberflächen und die Abstrahlprofile sind Näherungen. Die Außenumgebung im Bake besteht aus Himmel und Boden. Das sichtbare Grundstück gehört zur Echtzeitansicht. Die Glasscheiben lassen Licht ungehindert durch. Fensterreflexe werden über vereinfachte Rechtecke angenähert. Der Sonnenwinkel ist fest, die Lichtstimmungen sind keine Simulation bestimmter Uhrzeiten. Die Treppenöffnung ist im Ausschnitt enthalten, der weitere Lichttransport in den oberen Etagen fehlt. Keine photometrische Planung.
+Die Farbwerte für den Rückwurf texturierter Oberflächen und die Abstrahlprofile sind Näherungen. Die Außenumgebung im Bake besteht aus Himmel und Boden. Das sichtbare Grundstück gehört zur Echtzeitansicht. Die Glasscheiben lassen Licht ungehindert durch. Fensterreflexe werden über vereinfachte Rechtecke angenähert. Der Sonnenwinkel ist fest, die Lichtstimmungen sind keine Simulation bestimmter Uhrzeiten. Am Treppenauge dienen die Wände und die Decke des Obergeschosses als vereinfachter Abschluss. Keine photometrische Planung.

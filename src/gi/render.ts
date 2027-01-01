@@ -4,7 +4,7 @@ import { study, width, sunDir, sunRGB } from './house'
 
 type Study=Awaited<ReturnType<typeof study>>
 async function loadMap() {
-  const res=await fetch('./eg-gi.bin')
+  const res=await fetch('./eg-gi.bin?v=2')
   if(!res.ok || !res.body) throw Error('Lichtkarten fehlen')
   return new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
@@ -68,7 +68,7 @@ const fragment=`
     vec3 F=mix(vec3(.042+.65*fresnel),diffuseColor.rgb,metalnessFactor);
     glass=(s*step(.01,R.z)+e*step(.01,R.x))*levels.x*F*vec3(2.7,3.,3.5)*pow(1.-rough,1.6);
   }
-  outgoingLight += bounce * (material.diffuseColor + metalnessFactor * diffuseColor.rgb * .55) + glass;
+  outgoingLight += bounce * (material.diffuseContribution + metalnessFactor * diffuseColor.rgb * .6) + glass;
 `
 
 export async function createView(renderer:T.WebGLRenderer){
@@ -85,7 +85,7 @@ export async function createView(renderer:T.WebGLRenderer){
   sun.castShadow=true
   Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:6,far:30})
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize,3072))
+  sun.shadow.mapSize.setScalar(Math.min(renderer.capabilities.maxTextureSize,matchMedia('(pointer:coarse)').matches?2048:3072))
   sun.shadow.bias=-.000035
   sun.shadow.normalBias=.0032
   sun.shadow.radius=2
@@ -104,7 +104,12 @@ export async function createView(renderer:T.WebGLRenderer){
     const m=source.isMeshStandardMaterial?source.clone():new T.MeshStandardMaterial({color:source.color??0x777777,map:source.map??null,side:source.side})
     if(shade)shades.push(m)
     else m.emissiveIntensity=0
-    m.roughness*=m.roughnessMap?.72:.90
+    m.roughness *= m.roughnessMap ? .7 : .89
+    m.shadowSide=T.DoubleSide
+    if(shade) m.side=T.DoubleSide
+    for(const tex of [m.map,m.normalMap,m.bumpMap,m.roughnessMap]){
+      if(tex) tex.anisotropy=Math.min(4,tex.anisotropy)
+    }
     m.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,uniforms)
       shader.vertexShader=common+'attribute vec2 irradianceUV;\n'+shader.vertexShader
@@ -150,12 +155,14 @@ export async function createView(renderer:T.WebGLRenderer){
   // Site geometry is lit separately. Do not retain the editor's room fill
   // lights or the other storeys in the close-range shadow map.
   const site=new T.Group()
+  site.renderOrder=1
   site.position.copy(model.group.position)
   for(const child of [...model.group.children])if(child.name!=='house-east')site.add(child)
   site.traverse(o=>{
     if(o instanceof T.Mesh){
       o.castShadow=false
       o.receiveShadow=true
+      o.renderOrder=1
     }
   })
   scene.add(site)
@@ -166,8 +173,25 @@ export async function createView(renderer:T.WebGLRenderer){
     sun.intensity=skyLight*Math.PI
     ambient.intensity=skyLight*5.2
     shades.forEach(m=>{m.emissiveIntensity=bulbs*5})
-    sky.setRGB(1.84*skyLight,2.4*skyLight,3.55*skyLight)
+    sky.setRGB(.77*skyLight,.86*skyLight,skyLight)
     renderer.toneMappingExposure=gain
   }
-  return {scene,setLight}
+  // Reject moves through furniture or walls at body height. Colliders in
+  // the editor are in plot coordinates, the study uses house coordinates.
+  const barriers=model.colliders.flatMap(({position,size,rotation})=>{
+    if(position.y-size.y/2>1.76 || position.y+size.y/2<.17) return []
+    const centre=position.clone().add(model.group.position)
+    const extent=size.clone().multiplyScalar(.5)
+    const inverse=rotation.clone().invert()
+    return [{centre,extent,inverse}]
+  })
+  const delta=new T.Vector3()
+  function accessible(x:number,z:number){
+    if(x<.6||x>6.61||z<.59||z>10.00|| (x<2.5&&z<6.26&&z>3.7))return false
+    return !barriers.some(({centre,extent,inverse})=>{
+      delta.set(x-centre.x,0,z-centre.z).applyQuaternion(inverse)
+      return Math.abs(delta.x)<extent.x+.19 && Math.abs(delta.z)<extent.z+.19
+    })
+  }
+  return {scene,setLight,accessible}
 }

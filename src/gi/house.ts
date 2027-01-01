@@ -32,9 +32,14 @@ export async function study(exporting = false) {
     const raw = o.geometry as T.BufferGeometry
     if (!raw.boundingBox) raw.computeBoundingBox()
     const {min,max} = raw.boundingBox!.clone().applyMatrix4(o.matrixWorld)
-    if (min.y>2.91 || max.y<-.01 || min.x>7.23 || max.x<-.02 || min.z>10.62 || max.z<-.02
+    // Continue the stairwell up to the next ceiling so it cannot see
+    // unobstructed sky at the top of the ground-floor cut.
+    const above = /^(OG-wall-|DG-slab|OG-plaster-infill|OG-ceiling-perimeter|stair-)/.test(o.name)
+    if (min.y>(above ? 5.94 : 2.91) || max.y<-.01 || min.x>7.23 || max.x<-.02 || min.z>10.62 || max.z<-.02
       || /^(timber-boards|timber-battens|solar-)/.test(o.name)) return
     const mat = o.material as T.MeshStandardMaterial
+    // Invisible hit boxes for the editor must neither render nor block rays.
+    if (mat.colorWrite===false || mat.visible===false) return
     const glass = mat.name?.startsWith('Clear ')
     if (glass) { meshes.push(o); return }
     const lamp = fixtures.find(f=>o.name===f.id+'-diffuser')
@@ -79,7 +84,7 @@ export async function study(exporting = false) {
           a.fromBufferAttribute(pos,i+1).sub(p)
           b.fromBufferAttribute(pos,i+2).sub(p)
         }
-        const hidden = o.name==='OG-slab' || (o.name==='EG-slab' && n.y<.8)
+        const hidden = o.name==='OG-slab' || (above && min.y>2.91) || (o.name==='EG-slab' && n.y<.8)
         const density = hidden ? 2 : o.name==='EG-slab' && n.y>.9 ? 56 : 30
         const count = (v:T.Vector3)=>Math.max(2,Math.round(v.length()*density+1.00001))
         const w=count(a), h=count(b)

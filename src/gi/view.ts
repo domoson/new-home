@@ -6,19 +6,19 @@ const get=<E extends HTMLElement=HTMLElement>(selector:string)=>document.querySe
 const status=get('#status'), canvas=get<HTMLCanvasElement>('canvas')
 const lamps=get<HTMLInputElement>('#lamps'), ev=get<HTMLInputElement>('#exposure'), gi=get<HTMLInputElement>('#gi')
 const views:[string, number[],number[]][]=[
-  ['Küche',[3.37,1.43,6.81],[5.00,1.32,3.55]],
-  ['Essplatz',[6.26,1.43,6.59],[4.32,1.23,8.48]],
-  ['Wohnen',[3.16,1.43,6.56],[1.84,1.19,8.76]],
+  ['Küche',[3.00,1.42,6.95],[5.28,1.26,3.92]],
+  ['Essplatz',[6.48,1.39,6.37],[4.35,1.18,8.55]],
+  ['Wohnen',[3.27,1.36,6.51],[1.72,1.09,8.66]],
   ['Kaffeebar',[5.12,1.43,4.52],[2.5,1.28,4.28]],
   ['Diele',[6.07,1.45,1.21],[3.02,1.36,1.44]],
 ]
 async function start(){
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
-  const {scene,setLight}=await createView(renderer)
+  const {scene,setLight,accessible}=await createView(renderer)
   const camera=new T.PerspectiveCamera(60,1,.025,110)
   camera.rotation.order='YXZ'
   let active=0,mode=0,request=0,zoom=1
-  const settings=[[1,0,1.6],[.093,.74,2.1],[.002,1,2.7]]
+  const settings=[[1,.065,1.73],[.095,.69,2.1],[.002,1,2.55]]
   function draw(){
     request=0
     const [day,,exposure]=settings[mode]
@@ -79,13 +79,39 @@ async function start(){
       setTimeout(()=>URL.revokeObjectURL(link.href),30000)
     })
   }
+  function step(side:number,forward:number){
+    const p=camera.position, a=camera.rotation.y
+    const dx=Math.cos(a)*side-Math.sin(a)*forward,dz=-Math.sin(a)*side-Math.cos(a)*forward
+    if(accessible(p.x+dx,p.z))p.x+=dx
+    if(accessible(p.x,p.z+dz))p.z+=dz
+    update()
+  }
+  const motion:Record<string,[number,number]>={
+    KeyW:[0,.095],KeyS:[0,-.095],KeyA:[-.095,0],KeyD:[.095,0]
+  }
   let x=0,y=0
+  const touch=new Map<number,T.Vector2>()
+  function pinch(){
+    const [a,b]=touch.values()
+    return a.distanceTo(b)
+  }
   canvas.onpointerdown=e=>{
     canvas.setPointerCapture(e.pointerId)
     x=e.clientX;y=e.clientY
+    touch.set(e.pointerId,new T.Vector2(x,y))
+  }
+  canvas.onlostpointercapture=e=>{
+    touch.delete(e.pointerId)
+    for(const p of touch.values()){x=p.x;y=p.y}
   }
   canvas.onpointermove=e=>{
     if(!canvas.hasPointerCapture(e.pointerId))return
+    const old=touch.size===2?pinch():0
+    touch.get(e.pointerId)?.set(e.clientX,e.clientY)
+    if(touch.size>1){
+      if(old>3){zoom=T.MathUtils.clamp(zoom*pinch()/old,.86,2.8);resize()}
+      return
+    }
     const speed=.0026/zoom
     camera.rotation.y+=(e.clientX-x)*speed
     camera.rotation.x=T.MathUtils.clamp(camera.rotation.x+(e.clientY-y)*speed,-1.47,1.47)
@@ -95,6 +121,7 @@ async function start(){
   canvas.onwheel=e=>{e.preventDefault();zoom=T.MathUtils.clamp(zoom*Math.exp(-e.deltaY*.001),.86,2.8);resize()}
   window.onkeydown=e=>{
     if(e.ctrlKey||e.altKey||e.metaKey)return
+    if(motion[e.code])step(...motion[e.code])
     if(e.code==='KeyH')toggle()
     if(e.code==='KeyG'){gi.checked=!gi.checked;update()}
     if(e.code==='Escape'&&get('#tools').hidden)toggle()
