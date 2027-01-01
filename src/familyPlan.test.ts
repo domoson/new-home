@@ -58,7 +58,10 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
       for (const wall of editable.walls) for (const o of wall.openings) if (o.kind==='window') {
         expect(windowEditError(editable,wall,o),o.id).toBe('')
         expect(o.sill+o.height,o.id).toBeCloseTo(2.22,5)
-        for (const p of windowPanels(o)) if (!p.fixed) expect(p.width,o.id).toBeGreaterThan(o.width <= .62 ? .47 : .57)
+        for (const p of windowPanels(o)) if (!p.fixed) {
+          const narrowOffice = study === 'paar' && ['o03-study-east','o05-study-south'].includes(o.id)
+          expect(p.width,o.id).toBeGreaterThan(narrowOffice ? .50 : o.width <= .62 ? .47 : .57)
+        }
       }
     }
     const [,og,dg] = floors
@@ -142,7 +145,7 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
           }
         }
       }
-      expect(checked.size).toBe(20) // Nine doors plus eleven operable façade leaves.
+      expect(checked.size).toBe(study==='paar'?19:20) // The asymmetric bedroom replaces two opening leaves with one.
       expect([...hits]).toEqual([])
     } finally { scene.dispose() }
   },60000)
@@ -289,7 +292,7 @@ test('B cross-shower tiled seat and screen are the same in room area, actual pla
   } finally {scene.dispose()}
 },60000)
 
-test('revised A is a true uneven three-field study with a broader terrace and floor-height child windows', async () => {
+test('revised A is an asymmetrical two-field study with unchanged terrace and floor-height child windows', async () => {
   const s = readSceneSettings(initialSettings)
   const eg = makeFloor('EG','east',s.windows,true,s.bathPlan)
   const og = makeFloor('OG','east',s.windows,true,s.bathPlan)
@@ -313,13 +316,20 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
   const bedroom=opening(og,'o04-sleep-south'), ogSouth=og.walls.find(w=>w.id==='south')!
   expect(ogSouth.x+bedroom.start+bedroom.width/2).toBeCloseTo(south.x+terrace.start,6)
   expect(og.furniture.find(f=>f.id==='sleep-wardrobe')!.x-(ogSouth.x+bedroom.start+bedroom.width)).toBeGreaterThan(.20)
+  expect([bedroom.width,bedroom.sill,bedroom.height]).toEqual([1.82,0,2.22])
+  expect(windowMullionStarts(bedroom).map(c=>c+.04)).toEqual([expect.closeTo(1.20)])
+  expect(windowPanels(bedroom).map(p=>p.fixed)).toEqual([false,true])
+  expect(windowPanels(bedroom)[0].width).toBeCloseTo(1.09)
+  expect(frenchBalconyTop(bedroom)).toBe(1.05)
   for(const id of ['o03-study-east','o05-study-south']) {
     const o=opening(og,id), p=windowPanels(o), cuts=windowMullionStarts(o)
     expect(o.width).toBeCloseTo(1.82)
-    expect(cuts.map(c=>c+.04)).toEqual([expect.closeTo(.46),expect.closeTo(1.36)])
-    expect(p.map(p=>p.fixed)).toEqual([true,false,true])
-    expect(p[1].width).toBeCloseTo(.82)
-    expect(windowDraft(o).windowLayout.split3).toEqual(o.windowLayout?.split3)
+    expect([o.sill,o.height]).toEqual([.90,1.32])
+    expect(cuts.map(c=>c+.04)).toEqual([expect.closeTo(.62)])
+    expect(p.map(p=>p.fixed)).toEqual([false,true])
+    expect(p[0].hinge).toBe(id==='o03-study-east'?'end':'start')
+    expect(p.map(p=>p.width)).toEqual([expect.closeTo(.51),expect.closeTo(1.09)])
+    expect(windowDraft(o).windowLayout.split).toBeCloseTo(.62/1.82)
   }
   for(const [id,width] of [['d01-child1-east',.82],['d02-child2-east',1.16]] as const) {
     const o=opening(dg,id)
@@ -355,10 +365,10 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
   expect(opening(oldEg,'e06-terrace').width+opening(oldEg,'e06w-living-south').width).toBeCloseTo(3.62)
   expect(oldEg.furniture.find(f=>f.id==='tv-lowboard')!.x).toBeCloseTo(.762)
   expect(readSceneSettings(old).familyStudy).toBe('paar-alt')
-  expect(readSceneSettings(s).windows!['OG-o05-study-south'].windowLayout.split3).toEqual([.46/1.82,1.36/1.82])
+  expect(readSceneSettings(s).windows!['OG-o05-study-south'].windowLayout.split).toBeCloseTo(.62/1.82)
   const markup=renderToStaticMarkup(createElement(FloorPlan,{floor:og,selected:'office',dimensions:true,showCanopy:false,furnished:true,zoom:1,onZoom:()=>{},onSelect:()=>{}}))
-  expect(markup.match(/data-window-mullion="o03-study-east"/g)).toHaveLength(2)
-  expect(markup.match(/data-window-mullion="o05-study-south"/g)).toHaveLength(2)
+  expect(markup.match(/data-window-mullion="o03-study-east"/g)).toHaveLength(1)
+  expect(markup.match(/data-window-mullion="o05-study-south"/g)).toHaveLength(1)
   const scene=buildScene('EG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
   try {
     expect(scene.doors.find(d=>d.id==='EG-e06-terrace')!.size.x).toBeGreaterThan(.95)
@@ -375,10 +385,12 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
     const bathLeaf=scene.doors.find(d=>d.id==='OG-o02-bath-secondary')!
     expect(bathLeaf.object.material).toBe(clear);expect(bathLeaf.object.userData.glazing).toBe(true)
 
-    for(const id of ['o03-study-east','o05-study-south']) {
+    for(const id of ['o03-study-east','o05-study-south','o04-sleep-south']) {
       expect(scene.group.getObjectByName('OG-'+id+'-mullion')).toBeDefined()
-      expect(scene.group.getObjectByName('OG-'+id+'-mullion-2')).toBeDefined()
-      expect(scene.doors.some(d=>d.id==='OG-'+id+'-secondary')).toBe(true)
+      expect(scene.group.getObjectByName('OG-'+id+'-mullion-2')).toBeUndefined()
+      expect(scene.doors.some(d=>d.id==='OG-'+id)).toBe(true)
+      expect(scene.doors.some(d=>d.id==='OG-'+id+'-secondary')).toBe(false)
+      expect(scene.group.getObjectByName('OG-'+id+'-fixed-1')).toBeDefined()
     }
   } finally {scene.dispose()}
 },60000)
