@@ -17,6 +17,7 @@ test('keeps the DG drempel controls in the scene menu and syncs plan and section
   await expect(scene).toBeVisible({ timeout: 90000 })
   await expect(north).toBeHidden()
   await scene.click()
+  await page.locator('[data-scene-section=view] > button').click()
   await expect(north).toBeChecked()
   await expect(south).toBeChecked()
   await expect.poll(state, { timeout: 90000 }).toEqual({ north: true, south: true })

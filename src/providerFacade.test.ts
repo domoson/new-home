@@ -44,7 +44,7 @@ describe('Fassadenfenster', () => {
       const size = (width: number, height: number) => `${Math.round(width * 1000)}x${Math.round(height * 1000)}`
       const elements = floors.flatMap(floor => floor.walls.flatMap(wall => wall.openings.filter(opening => opening.kind === 'window' && !['entrance-fixed', 'garden-fixed'].includes(opening.id)).map(opening => `${size(opening.width, opening.height)}:${opening.windowLayout?.lowerFixed ? 'underlight' : windowPanels(opening).filter(panel => !panel.fixed).length}`)))
       expect(tally(elements)).toEqual({ '605x1230:1': 1, '1730x1230:2': 3, '1980x1230:2': 1, '1105x2155:0': 2, '1105x2155:underlight': 4, '1730x730:2': 1 })
-      const blinds = floors.flatMap(raffstores)
+      const blinds = floors.flatMap(floor=>raffstores(floor))
       expect(tally(blinds.filter(blind => blind.kind === 'roller').map(blind => size(blind.width, blind.height)))).toEqual({ '605x1230': 1, '1730x1230': 2, '1980x1230': 1, '1105x2155': 3, '1730x730': 1 })
       expect(tally(blinds.filter(blind => blind.kind === 'raffstore').map(blind => size(blind.width, blind.height)))).toEqual({ '1730x1230': 1, '1105x2155': 3, '2980x2155': 1 })
     }
