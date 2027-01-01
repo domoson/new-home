@@ -34,6 +34,7 @@ import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting, type PhotoLamp } from './indirectLighting'
 import { stairPrism } from './winderStair'
 import { clearRasterGlazing,setGlazingDaylight } from './windowGlazing'
+import { skylightRafters } from './skylightRafter'
 import { roofTileGeometry } from './roofTiles'
 import { drempelSide, drempelSides } from './model'
 import type { DrempelSide, DrempelVisibility, FloorId, Furniture, Rect, Solid, WindowEdits } from './model'
@@ -1126,6 +1127,15 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       solarRoof = makeSolarRoof(materials, textures, windowEdits.bathPlan)
       solarRoof.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])exteriorMaterials.add(m)})
       group.add(solarRoof)
+    }
+    // The pair of roof windows keeps exactly its existing openings and PV.
+    // Box the central rafter on the room side, plastered like the rest of DG.
+    for (const rafter of skylightRafters(skylights)) {
+      const mesh=wedge(rafter.bounds,rafter.bottom,rafter.top,[plaster,plaster])
+      mesh.name=rafter.id;mesh.userData.mirrorOccluder=true
+      // Omit the face buried flush against the existing roof core underside.
+      // The visible bottom and four sides are real, non-overlapping surfaces.
+      mesh.geometry.clearGroups();mesh.geometry.addGroup(0,6,0);mesh.geometry.addGroup(12,24,0)
     }
     for (const skylight of skylights) {
       const southSlope = skylight.z >= house.depth / 2
