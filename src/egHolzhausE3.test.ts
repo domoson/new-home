@@ -325,9 +325,9 @@ describe('EG Holzhaus Entwurf E3 (11.12.2026)', () => {
     }
   })
 
-  it('lowers roller shutters, EG-south raffstores and both skylight rollers with the scene slider', () => {
+  it('lowers roller shutters, EG-east and south raffstores and both skylight rollers with the scene slider', () => {
     const expected = {
-      EG: ['e04-kitchen:roller', 'e05-living-fixed:roller', 'e02-wc:roller', 'e03-hall-fixed:roller', 'e06w-living-south:raffstore', 'e06-terrace:raffstore'],
+      EG: ['e04-kitchen:raffstore', 'e05-living-fixed:raffstore', 'e02-wc:roller', 'e03-hall-fixed:roller', 'e06w-living-south:raffstore', 'e06-terrace:raffstore'],
       OG: ['o03a-gallery-east:roller', 'o03-study-east:roller', 'o01-hwr:roller', 'o02-bath:roller', 'o04-sleep-south:roller', 'o05-study-south:roller'],
       DG: ['d01-child1-east:roller', 'd02-child2-east:roller'],
     } as const

@@ -6,6 +6,7 @@ import { house,elevations,makeFloor,roofWindowsFor,roofInnerElevation,roofOuterE
 import type { Floor,FloorId,Rect } from '../model'
 import type { SceneModel } from '../scene'
 import { windowPanels } from '../windowLayout'
+import { facadeShadeKind } from '../raffstore'
 import fixtures from '../photoFixtures.json'
 import type { PhotoLamp } from '../indirectLighting'
 import { roomDaylight, stairLanding } from '../roomDaylight'
@@ -180,7 +181,7 @@ function sourcesFor(d:Domain):ApertureSample[]{
       for(const o of wall.openings){
         if(o.infill||o.kind==='passage')continue
         const base=new T.Vector3(wall.x+(axis?o.start:wall.width/2),f.elevation+o.sill,wall.z+(axis?wall.depth/2:o.start))
-        const shade=o.kind==='window'||o.id==='terrace'||o.id.startsWith('garden-door')?f.id==='EG'&&wall.id==='south'?'raffstore':'roller':undefined
+        const shade=o.kind==='window'||o.id==='terrace'||o.id.startsWith('garden-door')?facadeShadeKind(f.id,wall.id,o.id,d.side):undefined
         if(o.kind==='window'){
           // Use real panel openings, not the clearances or mullion material.
           for(const panel of windowPanels(o)){

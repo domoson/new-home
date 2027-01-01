@@ -1,10 +1,18 @@
-import type { Floor, Rect } from './model'
+import type { Floor, FloorId, Rect } from './model'
 import { frenchBalconyTop } from './windowLayout'
 
 export const raffstoreDetail = { boxHeight: .24, boxDepth: .16, setback: .06, slatDepth: .08, slatPitch: .07, stackPitch: .003, guideWidth: .025 }
 export type Raffstore = { id: string; kind: 'raffstore' | 'roller'; wallId: string; axis: 'x' | 'z'; x: number; z: number; width: number; sill: number; height: number; corner: boolean; sharedEndGuide: boolean; box: Rect & { bottom: number; height: number } }
 
-export function raffstores(floor: Floor): Raffstore[] {
+// The mirrored partner house retains its original specification. Keep this
+// classification shared with the lighting solver so slat tilt changes both
+// the rendered geometry and the transmitted daylight at the actual opening.
+export function facadeShadeKind(floor:FloorId,wallId:string,openingId:string,houseSide:'east'|'west'='east'):Raffstore['kind'] {
+  const eastGroundWindow=houseSide==='east'&&wallId==='east'&&['e04-kitchen','e05-living-fixed'].includes(openingId)
+  return floor==='EG'&&(wallId==='south'||eastGroundWindow)?'raffstore':'roller'
+}
+
+export function raffstores(floor: Floor, houseSide:'east'|'west'='east'): Raffstore[] {
   if (floor.id === 'KG') return []
   return floor.walls.filter(wall => ['north', 'east', 'south'].includes(wall.id)).flatMap(wall => {
     const terrace = wall.openings.find(opening => opening.id === 'terrace')
@@ -21,7 +29,7 @@ export function raffstores(floor: Floor): Raffstore[] {
       const boxWidth = end - start + (corner ? raffstoreDetail.setback : 0)
       const boxFace = face - (north ? 0 : raffstoreDetail.boxDepth)
       const box = { x: wall.axis === 'x' ? start : boxFace, z: wall.axis === 'x' ? boxFace : start, width: wall.axis === 'x' ? boxWidth : raffstoreDetail.boxDepth, depth: wall.axis === 'x' ? raffstoreDetail.boxDepth : boxWidth, bottom: opening.sill + opening.height, height: raffstoreDetail.boxHeight }
-      return { id: `${floor.id}-${opening.id}`, kind: floor.id === 'EG' && wall.id === 'south' ? 'raffstore' as const : 'roller' as const, wallId: wall.id, axis: wall.axis, x: wall.axis === 'x' ? start : plane, z: wall.axis === 'z' ? start : plane, width: end - start, sill: opening.sill, height: opening.height, corner, sharedEndGuide: corner && wall.axis === 'x', box }
+      return { id: `${floor.id}-${opening.id}`, kind: facadeShadeKind(floor.id,wall.id,opening.id,houseSide), wallId: wall.id, axis: wall.axis, x: wall.axis === 'x' ? start : plane, z: wall.axis === 'z' ? start : plane, width: end - start, sill: opening.sill, height: opening.height, corner, sharedEndGuide: corner && wall.axis === 'x', box }
     })
   })
 }

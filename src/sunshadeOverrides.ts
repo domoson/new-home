@@ -49,7 +49,8 @@ export function shadeTargets(group: Object3D, openings: Array<{id: string; label
     for (let ancestor = object.parent; ancestor; ancestor = ancestor.parent) if (ancestor.name === 'house-west') { house = 'west'; break }
     const id = (house === 'west' ? 'west-' : '') + raw
     const location = raw.replace(/east/g, house === 'west' ? 'West' : 'Ost').replace(/west/g, house === 'west' ? 'Ost' : 'West').replace(/south/g,'Süd').replace(/north/g,'Nord').replace(/living/g,'Wohnen').replace(/corner/g,'Ecke').replace(/fixed/g,'fest').replace(/terrace/g,'Terrasse').replace(/-/g,' · ')
-    const label = openings.find(opening => opening.id === id)?.label.replace(/^West · /, '') ?? location
+    const named = house==='east' ? ({'EG-e04-kitchen':'EG · Küche / Ost (E04)','EG-e05-living-fixed':'EG · Wohnen / Ost (E05) · Festfeld'} as Record<string,string>)[raw] : undefined
+    const label = named ?? openings.find(opening => opening.id === id)?.label.replace(/^West · /, '') ?? location
     targets.push({id, house, kind, label})
   })
   return targets.sort((a,b) => a.house.localeCompare(b.house) || a.id.localeCompare(b.id))

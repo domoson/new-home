@@ -700,7 +700,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   if (party) group.add(party.group)
   for (const id of renderedFloors) {
     const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east, Boolean(recess), windowEdits.bathPlan, windowEdits.galleryPlan), base = floor.elevation
-    for (const detail of raffstores(floor)) {
+    for (const detail of raffstores(floor,includeSite?'east':'west')) {
       const blind = createRaffstore(detail, base, facade, frameMaterial)
       blinds.push(blind); group.add(blind.group)
     }

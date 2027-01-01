@@ -73,7 +73,11 @@ export function createRaffstore(blind: Raffstore, elevation: number, facade: THR
       const raised = blind.height + .04 + (count - 1 - index) * raffstoreDetail.stackPitch
       const lowered = blind.height - .045 - index * (blind.height - .115) / (count - 1)
       transform.position.set(startGap, THREE.MathUtils.lerp(raised, lowered, amount), 0)
-      transform.rotation.x = tilt * Math.min(1, amount * 10)
+      // The local curtain's +z points inward on the east/north elevations,
+      // but outward on the south. Keep the outside edge descending for a
+      // positive closing angle on all facades (same convention as GI).
+      const outwardTilt = blind.axis==='z'||north ? -tilt : tilt
+      transform.rotation.x = outwardTilt * Math.min(1, amount * 10)
       transform.updateMatrix(); lamellas.setMatrixAt(index, transform.matrix)
     }
     lamellas.instanceMatrix.needsUpdate = true; lamellas.computeBoundingBox(); lamellas.computeBoundingSphere()
