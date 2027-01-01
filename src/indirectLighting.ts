@@ -36,6 +36,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
     // budget as the old scalar array. No extra light/shadow or texture pass.
     roomLampSources: { value: volumes.map(()=>new THREE.Vector4(0,0,0,0)) },
     photoLampMode: { value: 0 },
+    previewFill:{value:0},
     bounceCoordinates: { value: coordinates },
     bounceFloor: { value: volumes.map(v=>v.floor==='DG'?2:v.floor==='EG'?1:0) },
     bounceRoof: { value: new THREE.Vector4(house.north,house.south,elevations.DG+house.knee,Math.tan(house.pitch*Math.PI/180)) },
@@ -63,8 +64,9 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         bouncePosition.x = clamp(bouncePosition.x, ${house.west+.006}, ${house.east-.006});
         bouncePosition.z = clamp(bouncePosition.z, ${house.north+.006}, ${house.south-.006});` : ''}
       `)
-      shader.fragmentShader = `varying vec3 bouncePosition; uniform vec3 bounceMin[${volumes.length}]; uniform vec3 bounceMax[${volumes.length}]; uniform vec4 roomLampSources[${volumes.length}]; uniform float photoLampMode; uniform float bounceFloor[${volumes.length}]; uniform vec4 bounceRoof; uniform vec4 bounceRecess; uniform float roomDaylightLevel; uniform vec3 roomDaylightSources[${volumes.length}];\n${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      shader.fragmentShader = `varying vec3 bouncePosition; uniform vec3 bounceMin[${volumes.length}]; uniform vec3 bounceMax[${volumes.length}]; uniform vec4 roomLampSources[${volumes.length}]; uniform float photoLampMode; uniform float previewFill; uniform float bounceFloor[${volumes.length}]; uniform vec4 bounceRoof; uniform vec4 bounceRecess; uniform float roomDaylightLevel; uniform vec3 roomDaylightSources[${volumes.length}];\n${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         float roomBounce = 0.0;
+        float roomCoverage=0.0;
         float daylightBounce = 0.0;
         for (int volume = 0; volume < ${volumes.length}; volume++) {
           vec3 inside = step(bounceMin[volume], bouncePosition) * step(bouncePosition, bounceMax[volume]);
@@ -80,6 +82,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
             vec2 inRecess = step(bounceRecess.xy, bouncePosition.xz) * step(bouncePosition.xz, bounceRecess.zw);
             volumeMask *= 1.0 - inRecess.x * inRecess.y;
           }
+          roomCoverage=max(roomCoverage,volumeMask);
           float lampFalloff = 1.0;
           if (photoLampMode > 0.5) {
             vec3 lampDelta = bouncePosition - roomLampSources[volume].xyz;
@@ -92,14 +95,16 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         }
         vec3 bounceNormal = inverseTransformDirection(normal, viewMatrix);
         float floorReflection = 0.55 + 0.45 * max(0.0, -bounceNormal.y);
+        reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.94,0.96,1.0) * roomCoverage * previewFill;
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(1.0, 0.82, 0.62) * roomBounce * floorReflection;
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.94, 0.97, 1.0) * daylightBounce * roomDaylightLevel * (0.8 + 0.2 * max(0.0, -bounceNormal.y));
       `)
     }
-    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v4${inset?'-inset':''}`
+    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v5${inset?'-inset':''}`
     material.needsUpdate = true
   }
   return { volumes, uniforms, contains: (volume:typeof volumes[number],point:THREE.Vector3)=>insideIndoorBounce(point,volume,recess), setDaylight(strength: number) { uniforms.roomDaylightLevel.value = strength },
+    setPreviewFill(strength:number) {uniforms.previewFill.value=strength},
     // Every visible fixture contributes to its actual room, independent of the
     // viewer. Aggregate lumens and a weighted source centre once per draw.
     // Restore preview values afterwards, including nested mirror renders.

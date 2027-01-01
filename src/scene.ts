@@ -34,7 +34,7 @@ import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting, type PhotoLamp } from './indirectLighting'
 import { stairPrism } from './winderStair'
 import { clearRasterGlazing,setGlazingDaylight } from './windowGlazing'
-import { skylightRafters } from './skylightRafter'
+import { pairedRoofOpenings } from './skylightRafter'
 import { roofTileGeometry } from './roofTiles'
 import { drempelSide, drempelSides } from './model'
 import type { DrempelSide, DrempelVisibility, FloorId, Furniture, Rect, Solid, WindowEdits } from './model'
@@ -54,7 +54,7 @@ import type { ParkingId } from './parkingPaths'
 
 export type ColliderShape = { position: THREE.Vector3; size: THREE.Vector3; rotation: THREE.Quaternion }
 export type DoorModel = { id: string; label: string; kind: 'door' | 'window'; pivot: THREE.Group; closedAngle: number; closedPitch?: number; direction?: number; amount: number; open: boolean; size: THREE.Vector3; center: THREE.Vector3; position: THREE.Vector3; object: THREE.Mesh; sliding: boolean }
-export type SceneModel = { setPlasterProfile: (profile: PlasterProfile, house?: 'east' | 'west') => void; setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; activateVehicleId: (id: ParkingId) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; beginPhotoLamps: (lamps:readonly PhotoLamp[]) => ()=>void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number) => void; setInteriorCeiling: (finish: CeilingFinish, upper?: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
+export type SceneModel = { setPlasterProfile: (profile: PlasterProfile, house?: 'east' | 'west') => void; setSolarVisible: (visible: boolean) => void; setMirrorReflections: (enabled: boolean) => void; activateVehicle: (object: THREE.Object3D) => boolean; activateVehicleId: (id: ParkingId) => boolean; updateVehicle: (delta: number, reducedMotion?: boolean) => boolean; setDaylight: (strength: number) => void; setPreviewFill: (strength:number)=>void; beginPhotoLamps: (lamps:readonly PhotoLamp[]) => ()=>void; group: THREE.Group; colliders: ColliderShape[]; triangles: { vertices: Float32Array; indices: Uint32Array; drempel?: DrempelSide }[]; setDrempel: (setting: DrempelVisibility) => void; doors: DoorModel[]; setLighting: (states: Record<string, boolean>, activeFloor: FloorId) => void; updateAnimations: (seconds: number) => boolean; setOpening: (id: string, amount: number) => boolean; toggleOpening: (id: string) => boolean; setFinish: (key: FinishKey, color: string, house?: 'east' | 'west') => void; setCladding: (composition: FacadeComposition, tone: number, profile?: WoodProfile, house?: 'east' | 'west', options?: TimberOptions) => void; setRaffstores: (extension: number, tilt: number) => void; setInteriorCeiling: (finish: CeilingFinish, upper?: CeilingFinish) => void; setGroundOpacity: (value: number) => void; dispose: () => void }
 
 function oakTexture() {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 512
@@ -1068,11 +1068,18 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const roofAt = roofInnerElevation
     const skylights = includeSite ? roofWindowsFor(windowEdits.bathPlan) : []
     const panels = roofPanels(skylights)
+    const paired=pairedRoofOpenings(skylights)
+    // Outside remains two openings and the original weatherproof gap. Inside
+    // cut a single shared opening through the thick roof core.
+    const pairedIds=new Set(paired.flatMap(p=>[p.left.id,p.right.id]))
+    const coreOpenings=[...skylights.filter(w=>!pairedIds.has(w.id)),...paired.map(p=>({...p.left,...p.bounds}))]
     const outline = roofEnvelope(), outerEast = outline.x + outline.width
     for (const part of panels) {
       const top: [number, number] = [roofOuterElevation(part.z), roofOuterElevation(part.z + part.depth)]
       const panel = wedge(part, [top[0] - roofEdgeDetail.thickness, top[1] - roofEdgeDetail.thickness], top, [roofTrimMaterial, roofMaterial, roofTrimMaterial, roofTrimMaterial, roofTrimMaterial, roofTrimMaterial])
       panel.name = 'main-roof-panel'
+    }
+    for (const part of roofPanels(coreOpenings)) {
       const left = Math.max(part.x, envelope.x), right = Math.min(part.x + part.width, envelope.x + envelope.width)
       const north = Math.max(part.z, envelope.z), south = Math.min(part.z + part.depth, envelope.z + envelope.depth)
       if (right > left && south > north) {
@@ -1129,21 +1136,23 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       solarRoof.traverse(o=>{if(o instanceof THREE.Mesh)for(const m of Array.isArray(o.material)?o.material:[o.material])exteriorMaterials.add(m)})
       group.add(solarRoof)
     }
-    // The pair of roof windows keeps exactly its existing openings and PV.
-    // Box the central rafter on the room side, plastered like the rest of DG.
-    for (const rafter of skylightRafters(skylights)) {
-      const mesh=wedge(rafter.bounds,rafter.bottom,rafter.top,[plaster,plaster])
-      mesh.name=rafter.id;mesh.userData.mirrorOccluder=true
-      // Omit the face buried flush against the existing roof core underside.
-      // The visible bottom and four sides are real, non-overlapping surfaces.
-      mesh.geometry.clearGroups();mesh.geometry.addGroup(0,6,0);mesh.geometry.addGroup(12,24,0)
+    // Continuous top and bottom reveal through the centre gap, stopping at
+    // the underside of the outer weatherproof skin. No lowered middle rafter.
+    const border=.04
+    for(const pair of paired)for(const z of [pair.gap.z,pair.gap.z+pair.gap.depth-border]){
+      const part=rect(pair.gap.x,z,pair.gap.width,border)
+      wedge(part,[roofAt(part.z),roofAt(part.z+part.depth)],[roofOuterElevation(part.z)-roofEdgeDetail.thickness,roofOuterElevation(part.z+part.depth)-roofEdgeDetail.thickness],frameInsideMaterial).name='paired-skylight-shared-header'
     }
     for (const skylight of skylights) {
       const southSlope = skylight.z >= house.depth / 2
-      const border = .04, end = skylight.z + skylight.depth
-      for (const part of [rect(skylight.x, skylight.z, border, skylight.depth), rect(skylight.x + skylight.width - border, skylight.z, border, skylight.depth), rect(skylight.x + border, skylight.z, skylight.width - 2 * border, border), rect(skylight.x + border, end - border, skylight.width - 2 * border, border)]) {
-        const frame = wedge(part, [roofAt(part.z), roofAt(part.z + part.depth)], [roofOuterElevation(part.z) + .02, roofOuterElevation(part.z + part.depth) + .02], frameInsideMaterial)
-        frame.name = `${skylight.id}-lining`
+      const end = skylight.z + skylight.depth, pair=paired.find(p=>p.left.id===skylight.id||p.right.id===skylight.id)
+      const sides=[{part:rect(skylight.x,skylight.z+(pair?border:0),border,skylight.depth-(pair?2*border:0)),inner:pair?.right.id===skylight.id},
+        {part:rect(skylight.x+skylight.width-border,skylight.z+(pair?border:0),border,skylight.depth-(pair?2*border:0)),inner:pair?.left.id===skylight.id}]
+      const headers=[rect(skylight.x+(pair?0:border),skylight.z,skylight.width-(pair?0:2*border),border),rect(skylight.x+(pair?0:border),end-border,skylight.width-(pair?0:2*border),border)]
+      for(const {part,inner} of [...sides,...headers.map(part=>({part,inner:false}))]){
+        const bottom=(z:number)=>inner?roofOuterElevation(z)-roofEdgeDetail.thickness:roofAt(z)
+        const frame=wedge(part,[bottom(part.z),bottom(part.z+part.depth)],[roofOuterElevation(part.z)+.02,roofOuterElevation(part.z+part.depth)+.02],inner?frameMaterial:frameInsideMaterial)
+        frame.name=inner?`${skylight.id}-outer-connector`:`${skylight.id}-lining`
       }
       const centerZ = skylight.z + skylight.depth / 2
       const pivot = new THREE.Group(); pivot.name = skylight.id; pivot.position.set(skylight.x, roofOuterElevation(centerZ) + .055, centerZ); const pitch = Math.PI / 2 + (southSlope ? 1 : -1) * house.pitch * Math.PI / 180; pivot.rotation.x = pitch; group.add(pivot)
@@ -1279,11 +1288,12 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     shell.name = 'house-west-shell'
     if (walk || showRoof) {
       const half = bounds.depth / 2, base: [number, number] = [construction.terrain, construction.terrain]
-      const finish = [plaster, mat('#eeefeb')]
+      const finish = [mat('#ffffff'), mat('#eeefeb')];finish.forEach(m=>exteriorMaterials.add(m))
       for (const offset of [0, half]) shell.add(wedge({ ...bounds, z: bounds.z + offset, depth: half }, base, [roofOuterElevationFor(bounds.depth, offset), roofOuterElevationFor(bounds.depth, offset + half)], finish, walk))
     } else {
       // In an isolated storey the outline is enough; don't block the view into the east house.
-      addBox(bounds, elevations[floorId] - .08, .08, plaster, false, false, shell)
+      const shellFinish=mat('#ffffff');exteriorMaterials.add(shellFinish)
+      addBox(bounds, elevations[floorId] - .08, .08, shellFinish, false, false, shell)
     }
     group.add(shell)
   }
@@ -1326,7 +1336,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         material.needsUpdate = true
       }
     }
-  }, setInteriorCeiling(finish,upper) { setCeilingMeshes(finish,upper) }, setRaffstores(extension, tilt) { if (Number.isFinite(extension) && extension > 0) for (const door of doors.filter(door => door.closedPitch !== undefined)) model.setOpening(door.id, 0); for (const blind of blinds) blind.set(extension, tilt); west?.setRaffstores(extension, tilt) }, activateVehicle(object) { return surroundings?.activateVehicle(object) ?? false }, activateVehicleId(id) { return surroundings?.activateVehicleId(id) ?? false }, updateVehicle(delta, reducedMotion = false) { return surroundings?.updateVehicle(delta, reducedMotion) ?? false }, setDaylight(strength) { indirectLighting.setDaylight(strength); setGlazingDaylight(windowGlass,strength); setGlazingDaylight(balconyGlass,strength,true); west?.setDaylight(strength) }, beginPhotoLamps(lamps) { return indirectLighting.beginPhotoLamps(lamps) }, group, colliders, triangles, doors, setLighting(states, activeFloor) { roomLighting.update(states, activeFloor); indirectLighting.update(states, activeFloor); party?.setEnabled(states['KG-party-effects'] ?? true, activeFloor === 'KG'); west?.setLighting(Object.fromEntries(Object.entries(states).filter(([id]) => id.startsWith('west-')).map(([id, value]) => [id.slice(5), value])), activeFloor) }, updateAnimations(seconds) { party?.update(seconds); const westActive = west?.updateAnimations(seconds); return !!party || !!westActive }, setCladding(composition, tone, profile = 'boards', house = 'east', options) { surroundings?.setWoodTone(house, tone); if (house === 'west') { west?.setCladding(composition, tone, profile, 'east', options); return } facadeFinish.setComposition('plaster', tone, profile); cladding.set(composition, tone, profile, options); canopyFinish.setComposition(composition, tone, 'boards') }, toggleOpening(id) {
+  }, setInteriorCeiling(finish,upper) { setCeilingMeshes(finish,upper) }, setRaffstores(extension, tilt) { if (Number.isFinite(extension) && extension > 0) for (const door of doors.filter(door => door.closedPitch !== undefined)) model.setOpening(door.id, 0); for (const blind of blinds) blind.set(extension, tilt); west?.setRaffstores(extension, tilt) }, activateVehicle(object) { return surroundings?.activateVehicle(object) ?? false }, activateVehicleId(id) { return surroundings?.activateVehicleId(id) ?? false }, updateVehicle(delta, reducedMotion = false) { return surroundings?.updateVehicle(delta, reducedMotion) ?? false }, setDaylight(strength) { indirectLighting.setDaylight(strength); setGlazingDaylight(windowGlass,strength); setGlazingDaylight(balconyGlass,strength,true); west?.setDaylight(strength) }, setPreviewFill(strength) { indirectLighting.setPreviewFill(strength) }, beginPhotoLamps(lamps) { return indirectLighting.beginPhotoLamps(lamps) }, group, colliders, triangles, doors, setLighting(states, activeFloor) { roomLighting.update(states, activeFloor); indirectLighting.update(states, activeFloor); party?.setEnabled(states['KG-party-effects'] ?? true, activeFloor === 'KG'); west?.setLighting(Object.fromEntries(Object.entries(states).filter(([id]) => id.startsWith('west-')).map(([id, value]) => [id.slice(5), value])), activeFloor) }, updateAnimations(seconds) { party?.update(seconds); const westActive = west?.updateAnimations(seconds); return !!party || !!westActive }, setCladding(composition, tone, profile = 'boards', house = 'east', options) { surroundings?.setWoodTone(house, tone); if (house === 'west') { west?.setCladding(composition, tone, profile, 'east', options); return } facadeFinish.setComposition('plaster', tone, profile); cladding.set(composition, tone, profile, options); canopyFinish.setComposition(composition, tone, 'boards') }, toggleOpening(id) {
     const door = doors.find(door => door.id === id); if (!door) return false
     return model.setOpening(id, door.amount > 0 ? 0 : 1)
   }, setOpening(id, value) {

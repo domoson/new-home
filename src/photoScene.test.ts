@@ -14,7 +14,7 @@ test('E3: 33 Leuchten ohne Einbauspots, nur die eigene Etage im Innenraum, kontr
   expect(visible().filter(({ light }) => light.name.startsWith('EG-kitchen'))).toHaveLength(2)
   expect(visible().every(({ light }) => light.intensity > 0 && Number.isFinite(light.intensity))).toBe(true)
   expect(visible().some(({ spec }) => spec.floor === 'DG')).toBe(false)
-  expect(rig.preview.children.filter(child => child instanceof THREE.PointLight && child.intensity > 0)).toHaveLength(4)
+  expect(rig.preview.children.filter(child => child instanceof THREE.PointLight)).toHaveLength(0)
   rig.update(-.3, 'off', camera, null)
   expect(visible()).toHaveLength(0)
   rig.update(.6, 'on', camera, null)

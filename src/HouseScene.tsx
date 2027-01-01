@@ -347,16 +347,11 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const outdoorLighting = createOutdoorLighting(model.group)
       const globalFill = new THREE.Group(); scene.add(globalFill)
-      if (mode === 'walk') for (const level of floorIds) for (const west of [false, true]) {
-        const fillX = level === 'KG' ? 2.6 : 4.3
-        const light = new THREE.PointLight('#f7f5f0', west ? 17 : level === 'DG' ? 10 : 13, west ? 12 : 9, 1.8)
-        light.position.set(west ? -fillX : fillX + housePlacement.x, elevations[level] + (west ? 2.5 : level === 'DG' ? 2.03 : 1.55), 5 + (west ? 1.2 : housePlacement.z)); globalFill.add(light)
-        if (!west) {
-          const southBounce = new THREE.PointLight('#f5f2e9', level === 'DG' ? 6 : 9, 6, 2)
-          southBounce.position.set(3.55 + housePlacement.x, elevations[level] + 1.36, 8.15 + housePlacement.z)
-          globalFill.add(southBounce)
-        }
-      }
+      // Preserve the readable global walkthrough but keep fill within actual
+      // room surfaces. The old point lights reached through opaque walls.
+      const normalPreviewFill=()=>mode==='walk' && latestSettings.current.lightingMode==='global' ? .85 : 0
+      const photoLighting={ ambient,sky,sun,globalFill,setDaylight:model.setDaylight,beginPhotoLamps:model.beginPhotoLamps,setPreviewFill:model.setPreviewFill,normalPreviewFill,
+        normalDaylight:()=>{const latest=latestSettings.current;return daylightLevels(sunPosition(latest.hour,latest.season).altitude,latest.lightingMode).interior} }
       const lightsOff = Object.fromEntries(lightingCircuits.flatMap(circuit => [[circuit.id, false], [`west-${circuit.id}`, false]]))
       let lightingFloor = floorId
       const applyRoomLights = (value: SceneSettings) => model.setLighting(value.lightingMode === 'global' ? lightsOff : value.lights, lightingFloor)
@@ -371,8 +366,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const value = latestSettings.current
         const floors = (mode === 'walk' || roof ? floorIds : [floorId]).map(id=>makeFloor(id,'east',value.windows,value.entryRecess,value.bathPlan,value.galleryPlan))
         const fallback = createRasterStudio(renderer, scene, camera, [model.group, people.group], sun, mode === 'walk' || roof ? null : floorId, furnished, isMobileMirrorDevice(), setPhotoStatus, {
-          kind, floors, lighting: { ambient, sky, sun, globalFill, setDaylight: model.setDaylight, beginPhotoLamps: model.beginPhotoLamps,
-            normalDaylight: ()=>{ const latest=latestSettings.current;return daylightLevels(sunPosition(latest.hour,latest.season).altitude,latest.lightingMode).interior } }
+          kind, floors, lighting: photoLighting
         })
         studio = fallback
         fallback.setCeiling(value.interiorCeiling,value.interiorCeilingOG)
@@ -426,7 +420,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         outdoorLighting.update(levels.exterior)
         model.setDaylight(levels.interior)
         renderer.toneMappingExposure = value.lightingMode === 'global' ? 1.12 : 1
-        globalFill.visible = value.lightingMode === 'global'
+        globalFill.visible = value.lightingMode === 'global'; model.setPreviewFill(mode==='walk' && value.lightingMode==='global' ? .85 : 0)
         sun.position.set(-Math.sin(solar.azimuth) * Math.cos(solar.altitude) * 45 + 1, Math.sin(solar.altitude) * 45, Math.cos(solar.azimuth) * Math.cos(solar.altitude) * 45 + 6)
         sun.intensity = levels.sun; sky.intensity = levels.sky
         sun.color.set(solar.altitude < .25 ? '#ffd2a3' : '#fff7e9'); ambient.intensity = levels.ambient
@@ -864,7 +858,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
               people.freeze()
               const values=latestSettings.current
               const plans=(walker||roof?floorIds:[floorId]).map(id=>makeFloor(id,'east',values.windows,values.entryRecess,values.bathPlan,values.galleryPlan))
-              studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure,{plans,ceilingVisible:Boolean(walker||roof)})
+              studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure,{plans,ceilingVisible:Boolean(walker||roof)},photoLighting)
               studio.setCeiling(latestSettings.current.interiorCeiling,latestSettings.current.interiorCeilingOG)
             }).catch(reason=>{if(serial===photoSerial)photoFailure(reason)}).finally(() => { if(serial===photoSerial)importing=false })
           }

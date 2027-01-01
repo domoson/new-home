@@ -5,6 +5,7 @@ import type { FloorId } from './model'
 import { createFixtureModels } from './fixtureModels'
 import type { FixtureGeometry } from './fixtureModels'
 import type { CeilingFinish } from './interiorCeiling'
+import type { PhotoLamp } from './indirectLighting'
 
 export function halfFloatPixels(pixels: ArrayLike<number>) {
   const result = new Uint16Array(pixels.length)
@@ -27,12 +28,12 @@ export function photoRig(floor: FloorId | null, furnished: boolean, geometry:Fix
     const area = spec.width * spec.depth * (strip ? 1 : Math.PI / 4)
     return { ...model, light, nominalY: model.position.y, power: spec.lumens / (160 * Math.PI * (globe ? 4 : area)) }
   })
-  // Keep the interactive preview cheap: fixed light count, short reach, no
-  // extra shadow maps. The traced view never includes these approximations.
+  // No point lights in the raster scene: unshadowed lights illuminate through
+  // the party wall. The preview gets room-local light from the shader; the
+  // actual tracing scene keeps its physical emitters and ray occlusion.
   const preview = new THREE.Group()
   preview.add(group)
-  const pool = Array.from({ length: 4 }, () => new THREE.PointLight(0xffffff,0,3.8,2))
-  preview.add(...pool)
+  const factorAt=(up:number,mode:'auto'|'off'|'on',evening:number)=>mode==='on'?1:mode==='off'?0:(1-THREE.MathUtils.smoothstep(up,-.065,.12))*evening
   return {
     preview, group, lamps,
     setCeiling(next: CeilingFinish, upper?: CeilingFinish) {
@@ -40,28 +41,23 @@ export function photoRig(floor: FloorId | null, furnished: boolean, geometry:Fix
       for (const lamp of lamps) lamp.light.position.y = lamp.nominalY + lamp.fixture.position.y
       return true
     },
-    update(up: number, mode: 'auto' | 'off' | 'on', camera: THREE.Camera, level: FloorId | null) {
-      const evening = 1 - THREE.MathUtils.smoothstep(up, -.065, .12)
+    update(up: number, mode: 'auto' | 'off' | 'on', _camera: THREE.Camera, level: FloorId | null) {
       for (const { spec, light, diffuser, power } of lamps) {
-        const factor = mode === 'on' ? 1 : mode === 'off' ? 0 : evening * spec.evening
+        const factor=factorAt(up,mode,spec.evening)
         light.visible = factor > .001 && (!level || spec.floor === level || spec.type === 'sconce')
         light.intensity = power * factor
         diffuser.emissiveIntensity = 3 * factor
       }
-      const near = lamps.filter(lamp => lamp.light.visible)
-      near.sort((a,b) => a.light.position.distanceToSquared(camera.position) - b.light.position.distanceToSquared(camera.position))
-      pool.forEach((source, i) => {
-        const lamp = near[i]
-        source.intensity = lamp ? lamp.diffuser.emissiveIntensity * lamp.spec.lumens / 780 : 0
-        if (!lamp) return
-        source.position.copy(lamp.light.position)
-        source.color.copy(lamp.light.color)
+    },
+    previewLamps(up:number,mode:'auto'|'off'|'on'):PhotoLamp[] {
+      return lamps.map(({spec,light,diffuser})=>{
+        const factor=factorAt(up,mode,spec.evening);diffuser.emissiveIntensity=3*factor
+        return {floor:spec.floor as FloorId,room:spec.room,x:light.position.x-housePlacement.x,y:light.position.y,z:light.position.z-housePlacement.z,lumens:spec.lumens*factor}
       })
     },
     dispose() {
       preview.removeFromParent()
       models.dispose()
-      for (const resource of pool) resource.dispose()
       for (const { light } of lamps) light.dispose()
     },
   }

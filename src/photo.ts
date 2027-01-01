@@ -7,7 +7,8 @@ import { GenerateMeshBVHWorker } from 'three-mesh-bvh/worker'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { photoScene, photoRig, halfFloatPixels } from './photoScene'
 import type { FloorId } from './model'
-import { house } from './model'
+import { house,housePlacement } from './model'
+import { drawClippedPhotoPreview,type BeautyLighting } from './beautyLighting'
 import type { makePhotoDenoiser } from './photoDenoise'
 import { assertPhotoFloatTarget, photoGpuBlocker, photoGpuSupport } from './rasterPhoto'
 import { isMobileMirrorDevice } from './planarMirror'
@@ -51,7 +52,7 @@ function disposeTracer(tracer:WebGLPathTracer) {
 export function createStudio(
   renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, roots: THREE.Group[],
   sun: THREE.DirectionalLight, floor: FloorId | null, furnished: boolean,
-  report: (message: string) => void, fail: (reason: unknown) => void, geometry:FixtureGeometry={},
+  report: (message: string) => void, fail: (reason: unknown) => void, geometry:FixtureGeometry={}, previewLighting?:BeautyLighting,
 ): PhotoStudio {
   const caps = photoGpuSupport(renderer)
   if (!caps.pathtracing) throw new Error(photoGpuBlocker(renderer))
@@ -184,9 +185,10 @@ export function createStudio(
       // Only repaint the moving raster preview when necessary. In particular
       // the walk renderer must not run in parallel with a pending trace tile.
       const preview = (moving = false) => {
-        if (!mobile) return false
-        if (moving || previewDirty || redraw) { previewDirty = false; return false }
-        return true
+        if (mobile && !moving && !previewDirty && !redraw) return true
+        previewDirty = false
+        if (!previewLighting) return false
+        return drawClippedPhotoPreview(renderer,scene,camera,previewLighting,rig.previewLamps(sun.position.y/45,options.lamps),options.ev)
       }
       if (renderer.getContext().isContextLost()) throw new Error('WebGL-Kontext verloren')
       if (shaderFailed) throw new Error('Pathtracing-Shader: '+shaderFailed)
@@ -223,7 +225,7 @@ export function createStudio(
         tracer.updateCamera()
         reset()
       }
-      const { x,y,z } = camera.position
+      const { y }=camera.position,x=camera.position.x-housePlacement.x,z=camera.position.z-housePlacement.z
       const inside = x > 0 && x < house.width && z > 0 && z < house.depth && y < 9
       const light = [sun.position.toArray(), sun.intensity, options.lamps, inside ? level : 'outside'].join()
       if (!shown || light !== lightKey) rig.update(sun.position.y / 45, options.lamps, camera, inside ? level : null)
@@ -304,7 +306,7 @@ export function createStudio(
         }
         status(done)
       }
-      return mobile ? true : shown
+      return mobile ? true : shown || preview(true)
     },
     dispose() {
       disposed = true

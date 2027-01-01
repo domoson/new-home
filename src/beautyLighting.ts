@@ -13,6 +13,8 @@ export type BeautyLighting = {
   globalFill: THREE.Group
   setDaylight: (strength:number)=>void
   normalDaylight: ()=>number
+  setPreviewFill?: (strength:number)=>void
+  normalPreviewFill?: ()=>number
   beginPhotoLamps?: (lamps:readonly PhotoLamp[])=>()=>void
 }
 export function beautyLightLevels(up: number, indoors: boolean) {
@@ -28,21 +30,33 @@ export function withBeautyLighting<T>(lights: BeautyLighting, camera: THREE.Came
   const x = camera.position.x-housePlacement.x, z=camera.position.z-housePlacement.z
   const inside = x>0 && x<house.width && z>0 && z<house.depth && camera.position.y<9
   const levels=beautyLightLevels(sun.position.y/45,inside)
-  const previous={ambient:ambient.intensity, ambientColor:ambient.color.clone(), ground:ambient.groundColor.clone(), sky:sky.intensity, skyShadow:sky.castShadow, sun:sun.intensity, sunShadow:sun.castShadow, radius:sun.shadow.radius, fill:globalFill.visible, daylight:lights.normalDaylight()}
+  const previous={ambient:ambient.intensity, ambientColor:ambient.color.clone(), ground:ambient.groundColor.clone(), sky:sky.intensity, skyShadow:sky.castShadow, sun:sun.intensity, sunShadow:sun.castShadow, radius:sun.shadow.radius, fill:globalFill.visible, daylight:lights.normalDaylight(),previewFill:lights.normalPreviewFill?.()??0}
   try {
     ambient.intensity=levels.ambient
     ambient.color.set('#e5edf6'); ambient.groundColor.set(inside?'#b8a58d':'#9da58f')
     sky.intensity=levels.sky; sky.castShadow=false
     sun.intensity=levels.sun; sun.castShadow=levels.sun>.001; sun.shadow.radius=2.2
-    globalFill.visible=false
+    globalFill.visible=false; lights.setPreviewFill?.(0)
     lights.setDaylight(levels.bounce)
     return draw(levels)
   } finally {
     ambient.intensity=previous.ambient; ambient.color.copy(previous.ambientColor); ambient.groundColor.copy(previous.ground)
     sky.intensity=previous.sky; sky.castShadow=previous.skyShadow
     sun.intensity=previous.sun; sun.castShadow=previous.sunShadow; sun.shadow.radius=previous.radius
-    globalFill.visible=previous.fill; lights.setDaylight(previous.daylight)
+    globalFill.visible=previous.fill; lights.setPreviewFill?.(previous.previewFill); lights.setDaylight(previous.daylight)
   }
+}
+
+// Moving pathtrace preview uses exactly the same bounded lighting as
+// Schönrender. No unshadowed point light can light an opaque neighbour wall.
+export function drawClippedPhotoPreview(renderer:THREE.WebGLRenderer,scene:THREE.Scene,camera:THREE.Camera,lights:BeautyLighting,lamps:readonly PhotoLamp[],ev:number) {
+  const restore=lights.beginPhotoLamps?.(lamps)
+  const oldTone=renderer.toneMapping,oldExposure=renderer.toneMappingExposure
+  try {
+    renderer.toneMapping=THREE.AgXToneMapping
+    withBeautyLighting(lights,camera,levels=>{renderer.toneMappingExposure=levels.exposure*2**ev;renderer.render(scene,camera)})
+  }finally{restore?.();renderer.toneMapping=oldTone;renderer.toneMappingExposure=oldExposure}
+  return true
 }
 
 const contactKinds = new Set(['bed','sofa','chaise','bookcase','table','chair','bench','cabinet','counter','wc','bath','desk','plant','machine'])
