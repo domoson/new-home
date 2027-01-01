@@ -156,3 +156,8 @@ test('gallery has one continuous fixed pane, aligned with the upper gable window
   const above=makeFloor('DG').walls.find(w=>w.id==='east')!.openings[0]
   expect(gallery).toMatchObject({start:above.start,width:above.width,windowLayout:{columns:1,fixed:true}})
 })
+
+test('second architect attic lamp supports follow the actual rooms and furniture',async()=>{
+  const {checkDgFixtureSupport}=await import('./fixtureSupportChecks')
+  checkDgFixtureSupport()
+})

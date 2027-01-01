@@ -851,7 +851,9 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
               if (cancelled || serial!==photoSerial || !photoOptions.current.enabled || photoOptions.current.backend==='beauty') return
               renderRequested = true
               people.freeze()
-              studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure)
+              const values=latestSettings.current
+              const plans=(walker||roof?floorIds:[floorId]).map(id=>makeFloor(id,'east',values.windows,values.entryRecess,values.bathPlan,values.galleryPlan))
+              studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure,{plans,ceilingVisible:Boolean(walker||roof)})
               studio.setCeiling(latestSettings.current.interiorCeiling,latestSettings.current.interiorCeilingOG)
             }).catch(reason=>{if(serial===photoSerial)photoFailure(reason)}).finally(() => { if(serial===photoSerial)importing=false })
           }

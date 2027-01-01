@@ -87,3 +87,13 @@ test('all E3.1 ground ceiling lamps attach to board bays, never intersecting joi
   const {checkEgCeilingMounts}=await import('./fixtureBoardMountChecks')
   checkEgCeilingMounts()
 })
+
+test('DG slope and furniture lamps are anchored in the legacy and current family layouts',async()=>{
+  const {checkDgFixtureSupport,checkFurnitureLightSupport}=await import('./fixtureSupportChecks')
+  const {makeFloor}=await import('./model')
+  checkDgFixtureSupport()
+  for(const plan of ['quer','ost'] as const) {
+    checkDgFixtureSupport(plan)
+    for (const gallery of [undefined,'flurnische'] as const) checkFurnitureLightSupport(['EG','OG','DG'].map(id=>makeFloor(id as 'EG'|'OG'|'DG','east',{},true,plan,gallery)))
+  }
+})

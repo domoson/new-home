@@ -65,7 +65,7 @@ export function createRasterStudio(
   mobile: boolean, report: (message: string) => void,
   beauty?: { kind:'beauty'|'raster'; lighting:BeautyLighting; floors:Floor[] },
 ): PhotoStudio {
-  const models = createFixtureModels(floor ? [floor] : null, furnished, housePlacement.x, housePlacement.z)
+  const models = createFixtureModels(floor ? [floor] : null, furnished, housePlacement.x, housePlacement.z,{plans:beauty?.floors,ceilingVisible:floor===null})
   const originalFixtures = roots.map(root => root.getObjectByName(fixtureModelGroupName)).filter(o => o != null)
   const priorVisibility = originalFixtures.map(o => o.visible)
   originalFixtures.forEach(o => { o.visible = false })

@@ -113,7 +113,7 @@ test('real dimensions: 270 cm four-seat sofa, 65 cm shelf space, 90/115 cm divid
 })
 test('furnished 3D, wood ceiling junction, true walk routes and inward terrace sweep',async()=>{
   await initializePhysics()
-  const floor=eg(),model=buildScene('EG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
+  const floor=eg(),model=buildScene('EG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan,galleryPlan:s.galleryPlan},'shell',true)
   try {
     model.setInteriorCeiling('beams','plaster')
     model.group.updateMatrixWorld(true)
@@ -129,6 +129,16 @@ test('furnished 3D, wood ceiling junction, true walk routes and inward terrace s
       expect(size.x*size.y*size.z).toBeLessThan(1e-7)
     }
     expect(model.group.getObjectByName('dining-bench-upholstered-back')).toBeTruthy()
+    // Actual walk-mode geometry uses the moved modern DG desk; the old
+    // eastern desk lamp must not remain in the room.
+    const desk=makeFloor('DG','east',s.windows,true,s.bathPlan).furniture.find(f=>f.id==='child1-desk')!
+    const lamp=model.group.getObjectByName('DG-north-desk-physical')!
+    const bounds=new THREE.Box3().setFromObject(lamp)
+    expect(bounds.min.y).toBeCloseTo(6.03+desk.height,5)
+    expect(bounds.min.x-housePlacement.x).toBeGreaterThan(desk.x)
+    expect(bounds.max.x-housePlacement.x).toBeLessThan(desk.x+desk.width)
+    for(const id of ['DG-north','DG-south','DG-hall']) expect(model.group.getObjectByName(id+'-ceiling-mount')).toBeTruthy()
+
     const door=model.doors.find(d=>d.id==='EG-e06-terrace')!
     expect(door).toBeTruthy()
     const obstacles=[...floor.furniture.flatMap(f=>furnitureVolumes(f).map(r=>({...r,id:f.id}))),...floor.walls.filter(w=>w.id!=='south').flatMap(w=>wallSolids(w,floor.height))]
@@ -166,3 +176,19 @@ test('Sitznische ceiling lamps all mount to the board bays, including dining tab
   const {checkEgCeilingMounts}=await import('./fixtureBoardMountChecks')
   checkEgCeilingMounts()
 })
+
+test('Sitznische shares supported DG lamps and furniture-following fixtures',async()=>{
+  const {checkDgFixtureSupport,checkFurnitureLightSupport}=await import('./fixtureSupportChecks')
+  checkDgFixtureSupport('quer')
+  checkFurnitureLightSupport(['EG','OG','DG'].map(id=>makeFloor(id as 'EG'|'OG'|'DG','east',s.windows,true,s.bathPlan,s.galleryPlan)))
+})
+
+test('actual roofless 3D cutaway omits floating ceiling lights but keeps attached DG desk lamps',()=>{
+  const model=buildScene('DG',false,false,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan,galleryPlan:s.galleryPlan},'hidden',true)
+  try {
+    expect(model.group.getObjectByName('main-roof-core')).toBeUndefined()
+    for(const id of ['DG-north','DG-south','DG-hall']) expect(model.group.getObjectByName(id+'-physical')).toBeUndefined()
+    expect(model.group.getObjectByName('DG-north-desk-physical')).toBeTruthy()
+    expect(model.group.getObjectByName('DG-south-desk-physical')).toBeTruthy()
+  } finally {model.dispose()}
+},30000)

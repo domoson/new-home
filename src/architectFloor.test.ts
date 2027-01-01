@@ -115,3 +115,8 @@ test('north facade uses matching upright windows with vertically aligned centers
   }
   for(let i=0;i<3;i++) expect(lower[i].start+lower[i].width/2).toBeCloseTo(upper[i].start+upper[i].width/2,8)
 })
+
+test('architect attic ceiling mounts follow the sloping roof and real desks',async()=>{
+  const {checkDgFixtureSupport}=await import('./fixtureSupportChecks')
+  checkDgFixtureSupport()
+})

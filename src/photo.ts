@@ -1,4 +1,5 @@
 import { fixtureModelGroupName } from './fixtureModels'
+import type { FixtureGeometry } from './fixtureModels'
 import type { CeilingFinish } from './interiorCeiling'
 import * as THREE from 'three'
 import { DenoiseMaterial, WebGLPathTracer } from 'three-gpu-pathtracer'
@@ -25,7 +26,7 @@ export type PhotoStudio = {
 export function createStudio(
   renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, roots: THREE.Group[],
   sun: THREE.DirectionalLight, floor: FloorId | null, furnished: boolean,
-  report: (message: string) => void, fail: (reason: unknown) => void,
+  report: (message: string) => void, fail: (reason: unknown) => void, geometry:FixtureGeometry={},
 ): PhotoStudio {
   const caps = photoGpuSupport(renderer)
   if (!caps.pathtracing) throw new Error(photoGpuBlocker(renderer))
@@ -50,7 +51,7 @@ export function createStudio(
   tracer.bounces = mobile ? 4 : 5
   tracer.transmissiveBounces = mobile ? 5 : 8
   tracer.filterGlossyFactor = .45
-  const rig = photoRig(floor, furnished)
+  const rig = photoRig(floor, furnished,geometry)
   scene.add(rig.preview)
   const rasterFixtures = roots.map(root => root.getObjectByName(fixtureModelGroupName)).filter(o => o != null)
   const priorVisibility = rasterFixtures.map(o => o.visible)

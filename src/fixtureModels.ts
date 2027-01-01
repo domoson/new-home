@@ -2,8 +2,8 @@ import { seatNicheStudy } from './seatNicheStudy'
 import { architectStudy, architectV2 } from './architectStair'
 import * as THREE from 'three'
 import fixtures from './photoFixtures.json'
-import { roofInnerElevation } from './model'
-import type { FloorId } from './model'
+import { floorSlabs, house, makeFloor, roofInnerElevation, roofWindowsFor } from './model'
+import type { Floor, FloorId, Rect } from './model'
 import { ceilingBeams, ceilingForFloor, exposedMountRise, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 
@@ -31,7 +31,7 @@ const feedbackMounts: Record<string,[number,number,string]> = {
 }
 const lamps = architectStudy ? fixtures.flatMap(light => {
   const mount = (architectV2 ? feedbackMounts : studyMounts)[light.id]
-  if (!mount) return []
+  if (!mount) return ['DG-north-desk','DG-south-desk'].includes(light.id) ? [light] : []
   const [x,z,room] = mount
   return [{...light, ...(architectV2 && light.id==='EG-kitchen-peninsula' ? {width:.16,depth:1.04}:{}), room, position:[x,light.position[1],z], target:[x+light.target[0]-light.position[0],light.target[1],z+light.target[2]-light.position[2]]}]
 }) : seatNicheStudy ? fixtures.map(light=>{
@@ -60,8 +60,78 @@ function nearestBoardZ(beams: ReturnType<typeof ceilingBeams>, x: number, z: num
   return z
 }
 
+export type FixtureGeometry = { plans?: Floor[]; ceilingVisible?: boolean }
+const furnitureSupport: Record<string,string> = {
+  'DG-north-desk':'child1-desk', 'DG-south-desk':'child2-desk',
+  'DG-north-bed':'child1-nightstand', 'DG-south-bed':'child2-nightstand',
+  'OG-study':'study-desk', 'OG-bed-n':'nightstand-n', 'OG-bed-s':'nightstand-s',
+}
+const inside = (r:Rect,x:number,z:number,margin=0)=>x>=r.x+margin && x<=r.x+r.width-margin && z>=r.z+margin && z<=r.z+r.depth-margin
+const intersects = (r:Rect,x:number,z:number,rx:number,rz:number)=>x+rx>r.x && x-rx<r.x+r.width && z+rz>r.z && z-rz<r.z+r.depth
+const ceilingType = (type:string)=>['flush','pendant','linear-pendant','linear'].includes(type)
+
+// Lamps are tied to the furniture that actually exists in this plan. A desk
+// can move across the room between variants; a copied world position cannot.
+function supportedFixture(spec:Fixture,plan:Floor):Fixture|undefined {
+  const supportId=furnitureSupport[spec.id]
+  if(supportId) {
+    const item=plan.furniture.find(f=>f.id===supportId)
+    if(!item) return
+    const baseY=plan.elevation+(item.bottom??0)+item.height
+    const [oldX,oldY,oldZ]=spec.position
+    const radius=spec.width*.36+.012
+    let x=oldX,z=oldZ
+    const task=spec.type==='task'
+    if(!inside(item,x,z,radius)) {
+      // Keep task lamps out of the main working area and head space.
+      x=item.x+Math.min(.20,item.width*.25)
+      z=item.z+Math.min(.20,item.depth*.25)
+    }
+    const y=baseY+oldY-spec.baseY!
+    const target=task ? [item.x+item.width/2,baseY,item.z+item.depth/2] : [x,plan.elevation,z]
+    return {...spec,baseY,position:[x,y,z],target}
+  }
+  if(spec.id==='EG-coffee-niche' || spec.id==='EG-coat-bench') {
+    const coffee=spec.id==='EG-coffee-niche'
+    const item=plan.furniture.find(f=>f.id===(coffee?'string-pocket-coffee':'entry-overhead'))
+    if(!item || item.bottom==null) return
+    const x=item.x+item.width/2,z=item.z+item.depth/2,bottom=plan.elevation+item.bottom
+    // Coffee shelf faces east; the bar runs along its long north/south axis.
+    return {...spec,width:coffee ? .017 : Math.min(.73,item.width-.04),depth:coffee ? Math.min(.495,item.depth-.04) : .02,
+      ceilingY:bottom,position:[x,bottom-.014,z],target:[x,plan.elevation,z]}
+  }
+  if(spec.id==='OG-vanity') {
+    const item=plan.furniture.find(f=>f.id==='bath-vanity')
+    if(!item) return
+    const wallZ=item.z-.01,x=item.x+item.width/2,y=plan.elevation+2.095,z=wallZ+.035
+    return {...spec,wallZ,width:Math.min(spec.width,item.width-.1),position:[x,y,z],target:[x,plan.elevation+item.height,item.z+item.depth/2]}
+  }
+  return spec
+}
+
+// The sloped roof has true openings at its roof windows and a crease at the
+// ridge. Select the nearest solid patch over the room and actual walkable
+// slab, rather than hanging a lamp over a stair opening or glazing.
+function dgCeilingAnchor(spec:Fixture,plan:Floor):[number,number]|undefined {
+  const [x,,z]=spec.position, radius=Math.max(spec.width,spec.depth)/2+.035
+  const room=plan.rooms.find(r=>r.id===spec.room)
+  if(!room) return
+  const slabs=floorSlabs('DG'),windows=roofWindowsFor(plan.bathPlan)
+  const acceptable=(px:number,pz:number)=>{
+    const points=[[px,pz],...[1,-1].flatMap(a=>[1,-1].map(b=>[px+a*radius,pz+b*radius]))]
+    return Math.abs(pz-house.depth/2)>radius && points.every(([u,v])=>room.parts.some(p=>inside(p,u,v)) && slabs.some(p=>inside(p,u,v)))
+      && !windows.some(w=>intersects(w,px,pz,radius,radius))
+      && roofInnerElevation(pz)-plan.elevation>2.10+(spec.id==='DG-hall' ? .34 : .49)+spec.width/2
+  }
+  if(acceptable(x,z))return [x,z]
+  const candidates: [number,number][]=[]
+  for(const part of room.parts) for(let u=part.x;u<=part.x+part.width;u+=.05) for(let v=part.z;v<=part.z+part.depth;v+=.05)
+    if(acceptable(u,v)) candidates.push([u,v])
+  return candidates.sort((a,b)=>(a[0]-x)**2+(a[1]-z)**2-(b[0]-x)**2-(b[1]-z)**2)[0]
+}
+
 export const fixtureModelGroupName = 'house-east-physical-lamps'
-export function createFixtureModels(floors: FloorId[] | null, furnished: boolean, offsetX = 0, offsetZ = 0) {
+export function createFixtureModels(floors: FloorId[] | null, furnished: boolean, offsetX = 0, offsetZ = 0, geometry:FixtureGeometry={}) {
   const group = new THREE.Group()
   group.name = fixtureModelGroupName
   const brass = new THREE.MeshStandardMaterial({ color: '#8b7157', metalness: .56, roughness: .38 })
@@ -77,16 +147,33 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
   const beams = { EG: ceilingBeams('EG'), OG: ceilingBeams('OG') }
   const adjustCables: {floor:FloorId; adjust:(exposed:boolean)=>void}[] = []
   let groundFinish: CeilingFinish = 'plaster', upperFinish: CeilingFinish = 'plaster'
-  for (const original of lamps) {
-    const id = original.id, south = original.position[2]
+  const plans=new Map((geometry.plans??(floors??['EG','OG','DG']).map(f=>makeFloor(f as FloorId))).map(f=>[f.id,f]))
+  for (const source of lamps) {
+    const id = source.id,floor=source.floor as FloorId,plan=plans.get(floor)
+    if(!plan || (floors && !floors.includes(floor))) continue
+    const original=supportedFixture(source,plan)
+    if(!original)continue
+    if(geometry.ceilingVisible===false && ceilingType(original.type))continue
     const openDg = id === 'DG-north' || id === 'DG-south' || id === 'DG-hall'
     const dgPendant = openDg && (id === 'DG-hall' || furnished)
     const drop = id === 'DG-hall' ? .34 : .49
-    const roofMount = openDg ? roofInnerElevation(south) : undefined
+    const anchor=openDg?dgCeilingAnchor(original,plan):undefined
+    if(openDg&&!anchor)continue
+    const south=anchor?.[1]??original.position[2]
+    const roofMount = anchor ? roofInnerElevation(south) : undefined
+    const roofPoint=anchor&&new THREE.Vector3(anchor[0]+offsetX,roofMount!,south+offsetZ)
+    // The local upward axis must be the actual roof normal. A +z rising
+    // plane has a north-facing normal, not a +z normal.
+    const slope=anchor?(roofInnerElevation(south+.001)-roofInnerElevation(south-.001))/.002:0
+    const roofNormal=new THREE.Vector3(0,1,-slope).normalize()
+    const flushPoint=roofPoint?.clone().addScaledVector(roofNormal,-.070)
     let spec: Fixture = roofMount === undefined ? original : {
       ...original, type: dgPendant ? 'pendant' : 'flush',
       beam: dgPendant ? 285 : original.beam,
-      ceilingY: roofMount, position: [original.position[0], roofMount - (dgPendant ? drop : .14), south],
+      ceilingY: roofMount, position: dgPendant?[anchor![0],roofMount-drop,south]:
+        [flushPoint!.x-offsetX,flushPoint!.y,flushPoint!.z-offsetZ],
+      target:dgPendant?[anchor![0],plan.elevation,south]:
+        [flushPoint!.x-offsetX-roofNormal.x,flushPoint!.y-roofNormal.y,flushPoint!.z-offsetZ-roofNormal.z],
     }
     // Current E3.1 and Sitznische: fixtures attach to the boards at the top
     // of the bays. Keep suspended lamp bodies at their authored task height;
@@ -137,8 +224,23 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     shade.name = id + '-diffuser'
     shade.position.copy(aim.position)
     fixture.add(shade)
-    if (!globe) {
-      aim.lookAt(new THREE.Vector3(spec.target[0] + offsetX, spec.target[1], spec.target[2] + offsetZ))
+    if (opal && openDg && roofPoint) {
+      // Flush versions seat directly against the sloped lining, not at a
+      // guessed horizontal height below it. The analytical emitter remains
+      // just below the physical diffuser.
+      aim.lookAt(aim.position.clone().sub(roofNormal))
+      shade.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),roofNormal)
+      shade.scale.set(width/2,.016,depth/2)
+      shade.position.copy(roofPoint).addScaledVector(roofNormal,-.052)
+      const mount=new THREE.Mesh(cylinder,brass)
+      mount.scale.set(width*.495,.05,depth*.495)
+      mount.quaternion.copy(shade.quaternion)
+      mount.position.copy(roofPoint).addScaledVector(roofNormal,-.025)
+      mount.name=id+'-ceiling-mount'
+      fixture.add(mount)
+    } else if (!globe) {
+      if(type==='strip'&&spec.floor==='EG'&&spec.ceilingY!==undefined) aim.rotation.set(Math.PI/2,0,0)
+      else aim.lookAt(new THREE.Vector3(spec.target[0] + offsetX, spec.target[1], spec.target[2] + offsetZ))
       shade.quaternion.copy(aim.quaternion)
       shade.rotateY(Math.PI)
       shade.scale.set(width,depth,1)
@@ -190,6 +292,16 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
             }
           }
         }
+      } else if (type === 'strip' && spec.ceilingY !== undefined && spec.floor==='EG') {
+        // Thin fixed housing meets its own shelf/overhead cupboard underside.
+        housing(width+.005,depth+.005,.012,.008,trim)
+      } else if (type === 'strip' && spec.wallZ !== undefined) {
+        housing(width+.025,depth+.022,.025,.02,trim)
+        const mount=new THREE.Mesh(box,trim)
+        const gap=z-(spec.wallZ+offsetZ)
+        mount.scale.set(width+.025,.045,gap)
+        mount.position.set(x,y,z-gap/2)
+        fixture.add(mount)
       } else if (type === 'task') {
         const hood = new THREE.Mesh(taskHood, brass)
         hood.position.copy(aim.position).add(new THREE.Vector3(0,0,-.045).applyQuaternion(aim.quaternion))
@@ -211,15 +323,14 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     } else shade.scale.setScalar(width / 2)
     if (type === 'pendant' && ceilingY) {
       stem(y + width * .47, y + width * .6, .031, brass)
-      const wire = stem(y + width * .6, ceilingY, .004, cable)
+      const wire = stem(y + width * .6, openDg ? ceilingY-.025/roofNormal.y : ceilingY, .004, cable)
       const canopy = new THREE.Mesh(cylinder, brass)
       canopy.scale.set(.048,.025,.048)
-      if (openDg) {
-        const slope = (roofInnerElevation(south + .01) - roofInnerElevation(south - .01)) / .02
-        canopy.rotation.x = Math.atan(slope)
-      }
       canopy.name = id + '-ceiling-mount'
-      canopy.position.set(x, ceilingY - (boardMount ? .0125 : .012), z)
+      if(openDg&&roofPoint) {
+        canopy.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),roofNormal)
+        canopy.position.copy(roofPoint).addScaledVector(roofNormal,-.0125)
+      } else canopy.position.set(x, ceilingY - (boardMount ? .0125 : .012), z)
       fixture.add(canopy)
       if (wire && !openDg) cableMounts.push({ wire, canopy, reach: riseAt(localX,localZ,.048,.048) - beamRise })
     }

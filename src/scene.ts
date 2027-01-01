@@ -601,7 +601,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   }
   const drempelMeshes: Record<DrempelSide, THREE.Mesh[]> = { north: [], south: [] }
   const renderedFloors = walk || showRoof ? floorIds : [floorId]
-  const physicalLamps = includeSite ? createFixtureModels(renderedFloors, furnished) : undefined
+  const physicalLamps = includeSite ? createFixtureModels(renderedFloors, furnished,0,0,{ceilingVisible:walk||showRoof,plans:renderedFloors.map(id=>makeFloor(id,'east',windowEdits.east,entryRecess,windowEdits.bathPlan,windowEdits.galleryPlan))}) : undefined
   if (physicalLamps) {
     // Geometry only: no extra light or shadows passes in the ordinary view.
     physicalLamps.group.traverse(o => { if (o instanceof THREE.Mesh) o.userData.rasterFixture = true })

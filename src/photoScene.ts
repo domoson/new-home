@@ -3,6 +3,7 @@ import { ProceduralEquirectTexture, ShapedAreaLight } from 'three-gpu-pathtracer
 import { housePlacement } from './model'
 import type { FloorId } from './model'
 import { createFixtureModels } from './fixtureModels'
+import type { FixtureGeometry } from './fixtureModels'
 import type { CeilingFinish } from './interiorCeiling'
 
 export function halfFloatPixels(pixels: ArrayLike<number>) {
@@ -13,8 +14,8 @@ export function halfFloatPixels(pixels: ArrayLike<number>) {
 
 // E3 proposal, fixtures authored in house-local metres. Photometric values are
 // scaled together for the viewer's working exposure, not for lux measurements.
-export function photoRig(floor: FloorId | null, furnished: boolean) {
-  const models = createFixtureModels(floor ? [floor] : null, furnished, housePlacement.x, housePlacement.z)
+export function photoRig(floor: FloorId | null, furnished: boolean, geometry:FixtureGeometry={}) {
+  const models = createFixtureModels(floor ? [floor] : null, furnished, housePlacement.x, housePlacement.z,geometry)
   const { group } = models
   const lamps = models.models.map(model => {
     const { spec, globe, strip } = model
