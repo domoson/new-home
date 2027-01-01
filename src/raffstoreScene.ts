@@ -87,7 +87,7 @@ export function createRaffstore(blind: Raffstore, elevation: number, facade: THR
 
 export function createRoofShutter(id: string, width: number, length: number, southSlope: boolean, material: THREE.Material) {
   const group = new THREE.Group()
-  group.name = `${id}-roller`; group.userData.sunshadeKind = 'roof-roller'
+  group.name = `${id}-roller`; group.userData.raffstore = id; group.userData.sunshadeKind = 'roof-roller'
   const direction = southSlope ? -1 : 1
   const box = (name: string, x: number, y: number, width: number, height: number, depth: number) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material)
@@ -111,7 +111,7 @@ export function createRoofShutter(id: string, width: number, length: number, sou
     }
     slats.visible = amount > 0; slats.instanceMatrix.needsUpdate = true; slats.computeBoundingBox(); slats.computeBoundingSphere()
     rail.position.y = direction * length * (.5 - amount)
-    group.userData.extension = amount; group.updateMatrixWorld(true)
+    group.userData.extension = amount; group.userData.tilt = 0; group.updateMatrixWorld(true)
   }
   set(0)
   return { group, set, dispose: () => slats.dispose() }

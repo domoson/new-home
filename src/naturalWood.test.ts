@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { oakFinishPixels, solidOakTexture, layStairOak, solidOakSpan } from './interiorSurfaces'
+import { oakFinishPixels, solidOakTexture, layStairOak, solidOakSpan, stairOakFinishPixels, createStairOakMaterials, layStairHandrailOak } from './interiorSurfaces'
 import { flatGeometry } from './geometry'
 import { stairPrism } from './winderStair'
 import { stairSolids, storeyRise } from './model'
@@ -45,6 +45,66 @@ describe('Natural spruce and oak finish in the ordinary raster model',()=>{
       expect((max-min)*solidOakSpan.z).toBeGreaterThanOrEqual(length-.00001)
       g.dispose()
     }
+  })
+  it('uses independent physically sized stair and end-grain maps with compatible linear relief and matte oil roughness',()=>{
+    const source=solidOakTexture([])
+    const data=(source.image as {data:Uint8Array,width:number,height:number})
+    const pixels=stairOakFinishPixels(data.data,data.width,data.height)
+    expect(pixels.width).toBe(data.width);expect(pixels.height).toBe(data.height)
+    const sd=(rgba:Uint8Array)=>{
+      const [m]=average(rgba)
+      let sum=0;for(let i=0;i<rgba.length;i+=4)sum+=(rgba[i]-m)**2
+      return Math.sqrt(sum/(rgba.length/4))
+    }
+    expect(sd(pixels.color)/sd(data.data)).toBeCloseTo(.72,1)
+    expect(average(pixels.color)[0]).toBeCloseTo(193,0)
+    expect(pixels.roughness.filter((_,i)=>i%4===0).every(v=>v>=.53*255&&v<=Math.ceil(.64*255))).toBe(true)
+    expect(pixels.normal.filter((_,i)=>i%4===2).every(v=>v>240)).toBe(true)
+    expect(new Set(pixels.roughness.filter((_,i)=>i%4===0)).size).toBeGreaterThan(1)
+    expect(new Set(pixels.normal.filter((_,i)=>i%4===0)).size).toBeGreaterThan(1)
+    const materials:THREE.Material[]=[],textures:THREE.Texture[]=[],finish=createStairOakMaterials(materials,textures)
+    expect(materials).toHaveLength(2);expect(textures).toHaveLength(6)
+    for(const material of finish.faces){
+      expect(material.metalness).toBe(0);expect(material.roughness).toBe(1)
+      expect(material.map?.colorSpace).toBe(THREE.SRGBColorSpace)
+      expect(material.normalMap?.colorSpace).toBe(THREE.NoColorSpace)
+      expect(material.roughnessMap?.colorSpace).toBe(THREE.NoColorSpace)
+      expect(material.normalScale.x).toBeLessThan(1)
+    }
+    expect(finish.body.map).not.toBe(finish.end.map)
+    materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());source.dispose()
+  },30000)
+  it('keeps collider vertices and original winding geometry exactly unchanged; UV area remains nondegenerate on every triangle',()=>{
+    for(const floor of ['EG','OG'] as const)for(const step of stairSolids(storeyRise(floor),floor)){
+      const footprint=step.footprint!,prism=stairPrism(footprint,step.bottom,step.height),g=flatGeometry(prism.vertices,prism.indices)
+      const before=Array.from(g.getAttribute('position').array)
+      layStairOak(g,footprint,Number(step.id.split('-').at(-1)),true)
+      const pos=g.getAttribute('position'),uv=g.getAttribute('uv')
+      expect(Array.from(pos.array)).toEqual(before)
+      let count=0
+      for(const group of g.groups){
+        expect(group.start).toBe(count);expect(group.count%3).toBe(0)
+        expect([0,1]).toContain(group.materialIndex)
+        count+=group.count
+      }
+      expect(count).toBe(pos.count)
+      expect(g.groups.some(v=>v.materialIndex===1)).toBe(true)
+      const cross=new THREE.Vector3(),e1=new THREE.Vector3(),e2=new THREE.Vector3()
+      for(let i=0;i<pos.count;i+=3){
+        e1.set(pos.getX(i+1)-pos.getX(i),pos.getY(i+1)-pos.getY(i),pos.getZ(i+1)-pos.getZ(i))
+        e2.set(pos.getX(i+2)-pos.getX(i),pos.getY(i+2)-pos.getY(i),pos.getZ(i+2)-pos.getZ(i))
+        if(cross.crossVectors(e1,e2).lengthSq()<1e-12)continue
+        const uvArea=(uv.getX(i+1)-uv.getX(i))*(uv.getY(i+2)-uv.getY(i))-(uv.getY(i+1)-uv.getY(i))*(uv.getX(i+2)-uv.getX(i))
+        expect(Math.abs(uvArea),floor+' '+step.id+' triangle '+i/3).toBeGreaterThan(1e-9)
+      }
+      g.dispose()
+    }
+    const rail=new THREE.CylinderGeometry(.025,.025,.32,8)
+    layStairHandrailOak(rail,.025,.32)
+    const uv=rail.getAttribute('uv')
+    const values=Array.from({length:uv.count},(_,i)=>uv.getY(i))
+    expect(Math.max(...values)-Math.min(...values)).toBeCloseTo(.32/solidOakSpan.z,6)
+    rail.dispose()
   })
   it('uses the existing window-bounce shader volume all the way to the raised spruce board lining',()=>{
     const model=createIndirectLighting(['EG'],[]),bay=timberCeilingLevels('EG')!.bay

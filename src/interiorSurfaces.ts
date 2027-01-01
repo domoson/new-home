@@ -155,24 +155,153 @@ export function calmOakTexture(textures:THREE.Texture[]) {
   map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;map.anisotropy=8;map.needsUpdate=true;textures.push(map);return map
 }
 
-// Non-indexed stair prisms previously had no UV attribute at all. Project in
-// the individual tread's own outer–inner direction so winding steps, their
-// risers and upper/lower runs share the correct solid-oak grain direction.
-export function layStairOak(geometry: THREE.BufferGeometry, footprint: readonly (readonly number[])[], phase = 0) {
+// A dedicated, matte-oiled stair finish. The dining table remains on calm oak:
+// it should not inherit the greater definition required for close stair views.
+// Contrast grading uses the full decoded scan instead of reducing to 256x512.
+// The relief/roughness are restrained approximations based on this same scan,
+// not invented large grooves or an unrelated normal-map photograph.
+type StairOakMaps = {width: number; height: number; color: Uint8Array; normal: Uint8Array; roughness: Uint8Array}
+export const stairOakEndSpan = .36
+
+export function stairOakFinishPixels(source: Uint8Array | Uint8ClampedArray, width: number, height: number): StairOakMaps {
+  const count = width * height, color = new Uint8Array(count * 4), normal = new Uint8Array(count * 4), roughness = new Uint8Array(count * 4)
+  const mean = [0,0,0], luminance = new Float32Array(count), relief = new Float32Array(count)
+  for(let i=0;i<count;i++){
+    const at=i*4
+    for(let k=0;k<3;k++)mean[k]+=source[at+k]/count
+    luminance[i]=.2126*source[at]+.7152*source[at+1]+.0722*source[at+2]
+  }
+  // Diffuse albedo (sRGB) remains neutral natural oak even under warm lamps.
+  // Leave 72% of the actual photograph's deviations: readable grain close
+  // up, but substantially quieter than an untreated, dark raw scan.
+  const base=[193,173,145]
+  const at=(x:number,y:number)=>((y+height)%height)*width+(x+width)%width
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const i=at(x,y), j=i*4
+    for(let k=0;k<3;k++)color[j+k]=Math.round(THREE.MathUtils.clamp(base[k]+.72*(source[j+k]-mean[k]),0,255))
+    color[j+3]=255
+    // Fine pore/growth-line relief only: subtract a small local mean,
+    // suppress JPEG/chromatic noise, and cap grooves to tens of microns.
+    let low=0
+    for(const dy of [-3,0,3])for(const dx of [-3,0,3])low+=luminance[at(x+dx,y+dy)]/9
+    relief[i]=THREE.MathUtils.clamp((luminance[i]-low)/255,-.12,.12)*.00035
+    const r=Math.round(THREE.MathUtils.clamp(.57+Math.abs(luminance[i]-low)*.0018,.53,.64)*255)
+    roughness.set([r,r,r,255],j)
+  }
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+    const j=4*at(x,y)
+    const dx=(relief[at(x+1,y)]-relief[at(x-1,y)])*width/(2*solidOakSpan.x)
+    const dy=(relief[at(x,y+1)]-relief[at(x,y-1)])*height/(2*solidOakSpan.z)
+    const n=Math.hypot(dx,dy,1)
+    // OpenGL tangent-space normal, positive Z. Both axes are sampled in
+    // true metres; this avoids the stretched/ridged texture on a tread.
+    normal.set([127.5-127.5*dx/n,127.5-127.5*dy/n,127.5+127.5/n,255],j)
+  }
+  return {width,height,color,normal,roughness}
+}
+
+let stairMaps: StairOakMaps | undefined, stairPhotoSource: HTMLImageElement | undefined
+let endMaps: Pixels | undefined
+function oakEndFinish(){
+  const span={x:stairOakEndSpan,z:stairOakEndSpan}
+  // Subtle end-grain proxy: irregular annual-ring arcs and tiny vessel
+  // pores across the cut, rather than a stretched stripe down the end.
+  return buildPixels(256,256,span,1,(u,v,dust)=>{
+    const x=u-.69,y=v+.18,r=Math.hypot(x*.94,y*.82)+.011*Math.sin(u*19+v*15)+.007*Math.cos(v*37-u*8)
+    const bands=Math.pow(.5+.5*Math.sin(r*180+Math.sin(r*15)),8)
+    const pores=Math.pow(.5+.5*Math.sin(u*347+Math.cos(v*186)),8)*Math.pow(.5+.5*Math.sin(v*311),8)
+    const value=-7*bands-5*pores+dust*3+1.6*Math.sin(r*27)
+    return [190+value,170+value,141+value,-.000013*bands-.000025*pores,158+5*bands+5*pores]
+  })
+}
+export function createStairOakMaterials(materials: THREE.Material[], textures: THREE.Texture[]) {
+  const photo=woodPhoto('oak-solid-color')
+  if(!stairMaps||stairPhotoSource!==photo){
+    let source: Uint8Array | Uint8ClampedArray | undefined, width=0, height=0
+    if(photo&&typeof document!=='undefined'){
+      try{
+        const c=document.createElement('canvas');width=c.width=photo.naturalWidth;height=c.height=photo.naturalHeight
+        const ctx=c.getContext('2d')
+        if(ctx&&width&&height){ctx.drawImage(photo,0,0,width,height);source=ctx.getImageData(0,0,width,height).data}
+      }catch{ /* gracefully keep the offline procedural fallback */ }
+    }
+    if(!source || source.length!==4*width*height || !width || !height){
+      const board=oakBoard(rng(9106),solidOakSpan.z)
+      board.cut=.65;board.knotSize=.032;board.tone=0
+      solidOakPixels??=buildPixels(256,512,solidOakSpan,1,(u,v,dust)=>oakShade(board,u,v*solidOakSpan.z,dust,solidOakSpan.x,false))
+      source=solidOakPixels.color;width=solidOakPixels.width;height=solidOakPixels.height
+    }
+    stairMaps=stairOakFinishPixels(source,width,height);stairPhotoSource=photo
+  }
+  function finish(data: StairOakMaps, name: string) {
+    const make=(bytes:Uint8Array, channel:string, srgb=false)=>{
+      const map=new THREE.DataTexture(bytes,data.width,data.height,THREE.RGBAFormat)
+      map.name=name+' · '+channel;map.wrapS=map.wrapT=THREE.RepeatWrapping
+      map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter
+      map.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;map.anisotropy=8;map.needsUpdate=true
+      textures.push(map);return map
+    }
+    const material=new THREE.MeshStandardMaterial({name:'Eichentreppe · '+name, color:'#ffffff',
+      metalness:0,roughness:1,map:make(data.color,'Farbe',true),
+      normalMap:make(data.normal,'Poren'),roughnessMap:make(data.roughness,'Naturöl Glanz')})
+    material.normalScale.set(.66,.66)
+    materials.push(material)
+    return material
+  }
+  const body=finish(stairMaps,photo?'CC0 oak wood · naturmatt geölt':'oak wood · naturmatt geölt (prozedural)')
+  const end=finish(endMaps??=oakEndFinish(),'oak wood · ruhiges Stirnholz')
+  return {body,end,faces:[body,end]}
+}
+
+// Non-indexed tread prisms: preserve geometry and original collider exactly.
+// The model's first and last points are the actual front outer-/inner ends.
+// Horizontal grain follows this long front edge; vertical risers follow the
+// actual edge tangent (not a planar projection that collapses the other
+// sides of a winder). End faces project across the board and use a separate
+// restrained end-grain finish. UV phases are deterministic by step/flight.
+export function layStairOak(geometry: THREE.BufferGeometry, footprint: readonly (readonly number[])[], phase = 0, endGrain = false) {
   const outer = footprint[0], inner = footprint[footprint.length - 1]
   const axis = new THREE.Vector2(inner[0] - outer[0], inner[1] - outer[1]).normalize()
   const perpendicular = new THREE.Vector2(-axis.y, axis.x)
   const pos = geometry.getAttribute('position'), normal = geometry.getAttribute('normal')
   const uv = new THREE.BufferAttribute(new Float32Array(pos.count * 2), 2)
+  geometry.computeBoundingBox()
+  const bottom=geometry.boundingBox!.min.y
+  let materialIndex=-1, groupStart=0
+  if(endGrain)geometry.clearGroups()
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) - outer[0], z = pos.getZ(i) - outer[1]
     const along = x * axis.x + z * axis.y
     const across = x * perpendicular.x + z * perpendicular.y
     const horizontal = Math.abs(normal.getY(i)) > .7
-    uv.setXY(i, (horizontal ? across : pos.getY(i)) / solidOakSpan.x + phase * .173,
-      along / solidOakSpan.z + phase * .247)
+    const nx=normal.getX(i), nz=normal.getZ(i)
+    const faceEnd = !horizontal && Math.abs(nx*axis.x+nz*axis.y)>.68 && endGrain
+    const nextMaterial=faceEnd?1:0
+    if(endGrain&&i%3===0&&nextMaterial!==materialIndex){
+      if(materialIndex!==-1)geometry.addGroup(groupStart,i-groupStart,materialIndex)
+      materialIndex=nextMaterial;groupStart=i
+    }
+    // Side/end faces use their own actual horizontal tangent, oriented
+    // consistently with grain. This guarantees a finite metric UV area
+    // even on tiny corner segments of the winding treads.
+    const tangentX=-nz,tangentZ=nx
+    const sign=tangentX*axis.x+tangentZ*axis.y<0?-1:1
+    const tangent=(x*tangentX+z*tangentZ)*sign
+    if(faceEnd)uv.setXY(i,tangent/stairOakEndSpan+phase*.131,(pos.getY(i)-bottom)/stairOakEndSpan+phase*.217)
+    else uv.setXY(i,(horizontal?across:pos.getY(i)-bottom)/solidOakSpan.x+phase*.173,
+      (horizontal?along:tangent)/solidOakSpan.z+phase*.247)
   }
+  if(endGrain&&materialIndex!==-1)geometry.addGroup(groupStart,pos.count-groupStart,materialIndex)
   geometry.setAttribute('uv', uv)
+}
+
+// Three's cylinder V follows height. Scale both axes in metres so a short
+// baluster/handrail span does not contain two metres of squeezed fibres.
+export function layStairHandrailOak(geometry: THREE.BufferGeometry, radius: number, length: number, phase=0){
+  const uv=geometry.getAttribute('uv')
+  for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*2*Math.PI*radius/solidOakSpan.x+phase*.173,
+    uv.getY(i)*length/solidOakSpan.z+phase*.247)
+  uv.needsUpdate=true
 }
 
 export function limestonePixels(width = 512, height = 384) {

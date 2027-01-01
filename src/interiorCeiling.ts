@@ -227,15 +227,28 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
     const photoLining=photographicCeilingTexture('spruce-lining-color')
     const liningNatural = photoLining ?? liningTexture(natural), liningWashed = photoLining ? washableGrain(photoLining) : liningTexture(washed), liningWhite = liningTexture(null)
     textures.push(natural, washed, liningNatural, liningWashed, liningWhite)
+    const reliefMaps = new Map<THREE.CanvasTexture, THREE.CanvasTexture>()
     const material = (color: string, map: THREE.CanvasTexture | null, roughness: number, bumpScale: number) => {
-      const owned = new THREE.MeshStandardMaterial({ color, map, roughness, bumpMap: map, bumpScale })
+      // The decoded colour scan remains sRGB. Use an independently owned
+      // linear view of the matching grain for tiny relief only. No deep
+      // softwood gouges; the original board grooves are actual geometry.
+      let relief:THREE.CanvasTexture|undefined
+      if(map&&bumpScale){
+        relief=reliefMaps.get(map)
+        if(!relief){
+          relief=map.clone() as THREE.CanvasTexture;relief.colorSpace=THREE.NoColorSpace;relief.needsUpdate=true
+          relief.name=(map.name||'Fichte')+' · passende lineare Mikrostruktur'
+          reliefMaps.set(map,relief);textures.push(relief)
+        }
+      }
+      const owned = new THREE.MeshStandardMaterial({ color, map, roughness, bumpMap: relief??null, bumpScale })
       materials.push(owned)
       return owned
     }
     return {
-      beams: { joist: material('#fffdf8', natural, .78, .00055), bay: material('#ffffff', liningNatural, .83, .00040) },
-      'beams-whitewashed': { joist: material('#f8f6f0', washed, .78, .0004), bay: material('#fffdf7', liningWashed, .82, .0003) },
-      'beams-white': { joist: material('#f6f4ee', null, .68, 0), bay: material('#ffffff', liningWhite, .73, .00055) },
+      beams: { joist: material('#fffdf8', natural, .74, .00025), bay: material('#ffffff', liningNatural, .80, .00022) },
+      'beams-whitewashed': { joist: material('#f8f6f0', washed, .77, .00020), bay: material('#fffdf7', liningWashed, .82, .00018) },
+      'beams-white': { joist: material('#f6f4ee', null, .68, 0), bay: material('#ffffff', liningWhite, .80, .00025) },
     } satisfies Record<TimberFinish, { joist: THREE.MeshStandardMaterial; bay: THREE.MeshStandardMaterial }>
   })() : undefined
   const joists: THREE.Mesh[] = [], bays: THREE.Mesh[] = []

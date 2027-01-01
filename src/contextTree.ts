@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
+import { createLeafLobe, foliageFinish } from './outdoorFoliage'
 
 export function createContextTree(height: number, radius: number, trunk: THREE.Material, foliage: THREE.MeshStandardMaterial, seed: number) {
   const tree = new THREE.Group()
@@ -24,17 +24,10 @@ export function createContextTree(height: number, radius: number, trunk: THREE.M
   }
   branches.geometry.computeVertexNormals()
   branch(0, new THREE.Vector3(), new THREE.Vector3(radius * .08, height * .74, 0), Math.max(.065, radius * .075))
-  const source = new THREE.IcosahedronGeometry(1, 2), crownGeometry = mergeVertices(source)
-  source.dispose()
-  const canopy = new THREE.InstancedMesh(crownGeometry, foliage, 56)
+  const crownGeometry = createLeafLobe(seed)
+  const canopy = new THREE.InstancedMesh(crownGeometry, foliageFinish(foliage), 56)
   canopy.name = 'context-tree-foliage'
-  const positions = canopy.geometry.getAttribute('position')
-  for (let index = 0; index < positions.count; index++) {
-    const east = positions.getX(index), up = positions.getY(index), south = positions.getZ(index)
-    const irregularity = 1 + .09 * Math.sin(east * 13 + south * 7) * Math.cos(up * 11 - east * 5)
-    positions.setXYZ(index, east * irregularity, up * irregularity, south * irregularity)
-  }
-  canopy.geometry.computeVertexNormals()
+  canopy.userData.vegetation = true
   for (let limb = 0; limb < 7; limb++) {
     const angle = limb * Math.PI * 2 / 7 + (random() - .5) * .55
     const spread = limb === 6 ? .16 : .48 + random() * .13
@@ -49,7 +42,7 @@ export function createContextTree(height: number, radius: number, trunk: THREE.M
       transform.scale.set(radius * size, height * size * .43, radius * size * .85)
       transform.updateMatrix()
       canopy.setMatrixAt(limb * 8 + cluster, transform.matrix)
-      canopy.setColorAt(limb * 8 + cluster, new THREE.Color().setHSL(.04 + random() * .08, .06 + random() * .12, .72 + random() * .22))
+      canopy.setColorAt(limb * 8 + cluster, new THREE.Color().setRGB(.78+random()*.28,.83+random()*.22,.76+random()*.23))
     }
   }
   for (const mesh of [branches, canopy]) {

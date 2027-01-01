@@ -1,3 +1,4 @@
+import { readSunshadeOverrides } from './sunshadeOverrides'
 import { seatNicheStudy, seatNicheWindowDefaults, framelessSeatNicheStudy } from './seatNicheStudy'
 import { architectStudy, architectV2 } from './architectStair'
 import { danishStandard, facadeCompositions, initialSettings, woodProfiles, woodTones } from './context'
@@ -125,8 +126,12 @@ export function readSceneSettings(value: unknown): SceneSettings {
     westHouseView: settings.westHouseView !== undefined ? choice(settings.westHouseView, ['shell', 'detailed', 'hidden'])
       : settings.showWestHouse === undefined ? initialSettings.westHouseView : boolean(settings.showWestHouse) ? 'detailed' : 'hidden',
     people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: boolean(settings.landscaping), transparentGround: boolean(settings.transparentGround),
-    hour: number(settings.hour, 0, 23.75), season: choice(settings.season, ['summer', 'spring', 'winter']), lightingMode: choice(settings.lightingMode, ['room', 'global']),
+    hour: number(settings.hour, 0, 23.75), season: choice(settings.season, ['summer', 'spring', 'winter']),
+    // Retain the old saved field for compatibility. It no longer selects a renderer.
+    lightingMode: settings.lightingMode === undefined ? 'room' : choice(settings.lightingMode, ['room', 'global']),
+    lampMode: settings.lampMode === undefined ? 'auto' : choice(settings.lampMode, ['auto', 'on', 'off']),
     raffstoreExtension: number(settings.raffstoreExtension, 0, 1), raffstoreTilt: number(settings.raffstoreTilt, 0, 75),
+    ...(settings.raffstoreOverrides === undefined ? {} : {raffstoreOverrides: readSunshadeOverrides(settings.raffstoreOverrides)}),
     terraceShade: settings.terraceShade === undefined ? 'none' : choice(settings.terraceShade, terraceShadeIds),
     lights: Object.fromEntries(Object.entries(lights).sort(([left], [right]) => left.localeCompare(right)).map(([key, enabled]) => [text(key), boolean(enabled)])),
   }

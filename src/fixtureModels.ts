@@ -358,6 +358,11 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
         canopy.position.y += step
       }
     }})
+    // Photometry follows the actual supported fixture (including shifted
+    // cupboard, roof and seat-niche mounts). The renderer samples this mesh
+    // after its current world transform rather than inventing a second lamp.
+    shade.userData.giFixture = { id:spec.id,floor:spec.floor,room:spec.room,lumens:spec.lumens,kelvin:spec.kelvin,evening:spec.evening,day:spec.day,
+      beam:spec.beam,type:spec.type,width:spec.width,depth:spec.depth,direction:new THREE.Vector3(0,0,1).applyQuaternion(aim.quaternion).toArray() }
     models.push({ spec, fixture, diffuser, beamRise, position: aim.position, rotation: aim.quaternion, color, globe, strip })
   }
   return {

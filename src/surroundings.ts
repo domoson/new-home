@@ -14,6 +14,8 @@ import { parkingVehicleNames } from './parkingPaths'
 import type { ParkingId } from './parkingPaths'
 import { addEastBicycles, addEastBinCabinet } from './carportAccessories'
 import { createContextTree } from './contextTree'
+import { createHedge, createShrub } from './outdoorFoliage'
+import { improveNeighborhoodSurfaces, createHedgeTexture, metricUV } from './outdoorSurfaces'
 import { contextVegetation, frontGardenBeds } from './contextVegetation'
 import { splashStripLevel, splashStripParts } from './splashStrip'
 import { contextAnnexes, contextBuildings, contextRoofRise, drivewayEnd, footprintPlacement, mapPolygon, neighborhoodParcels, neighborhoodRoads, placementMatrix, polylineZ, reshapePlanMesh } from './neighborhoodLayout'
@@ -50,9 +52,14 @@ export function createSummerLawnTexture() {
     const length = .6 + random() * 3
     context.strokeStyle = ['#c1ab7c80', '#d0bc9260', '#68713f70', '#66573c50'][Math.floor(random() * 4)]
     context.lineWidth = .4 + random() * .5
-    for (const offsetEast of [-size, 0, size]) for (const offsetSouth of [-size, 0, size]) {
+    // Most blades are far from an atlas edge. Only duplicate those that
+    // actually cross an edge, instead of nine canvas draws per blade.
+    const dx=Math.cos(angle)*length, dy=Math.sin(angle)*length
+    const ox=[0],oy=[0];if(east+dx<1||east<1)ox.push(size);if(east+dx>size-1||east>size-1)ox.push(-size)
+    if(south+dy<1||south<1)oy.push(size);if(south+dy>size-1||south>size-1)oy.push(-size)
+    for (const offsetEast of ox) for (const offsetSouth of oy) {
       context.beginPath(); context.moveTo(east + offsetEast, south + offsetSouth)
-      context.lineTo(east + offsetEast + Math.cos(angle) * length, south + offsetSouth + Math.sin(angle) * length); context.stroke()
+      context.lineTo(east + offsetEast + dx, south + offsetSouth + dy); context.stroke()
     }
   }
   const texture = new THREE.CanvasTexture(canvas)
@@ -81,6 +88,10 @@ export function createSurroundings() {
   const eastBeam = material(woodTones[initialAppearance.woodTone].color, eastWoodCrossgrain)
   const roofEdge = material('#535c58'), roofMetal = material('#69716f'), grassPaving = material('#e1dfc4', lawnTexture)
   const foliage = ['#546333', '#74833d', '#3f5737'].map(color => material(color))
+  const hedgeTexture=createHedgeTexture();textures.push(hedgeTexture)
+  const hedgeMaterial=material('#546333',hedgeTexture)
+  const hedgeRelief=hedgeTexture.clone();hedgeRelief.colorSpace=THREE.NoColorSpace;hedgeRelief.name='context-clipped-leaves-relief';textures.push(hedgeRelief)
+  hedgeMaterial.bumpMap=hedgeRelief;hedgeMaterial.bumpScale=.0045
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 128
   const context = canvas.getContext('2d')!
   let seed = 7401
@@ -175,7 +186,7 @@ export function createSurroundings() {
     for (const level of [1.1, 3.6]) for (let offset = 1.1; offset < width - 1; offset += 2.6) {
       for (const south of [depth, -.07]) {
         box(parent, x + offset - .07, level - .07, south, 1.14, 1.34, .07, trim)
-        box(parent, x + offset, level, south < 0 ? south - .015 : south + .07, 1, 1.2, .025, glass)
+        box(parent, x + offset, level, south < 0 ? south - .015 : south + .07, 1, 1.2, .025, glass).name = 'context-window-glass'
       }
     }
     box(parent, width / 2 - .45, -.14, -.04, .9, 2.1, .04, fence).name = 'context-entrance'
@@ -262,6 +273,7 @@ export function createSurroundings() {
     box(annex, 0, -.14, 0, 1, 2.55, 1, walls)
     box(annex, 0, 2.41, 0, 1, .12, 1, roof)
   }
+  improveNeighborhoodSurfaces(neighborhood, materials, textures)
   const vegetation = new THREE.Group(); vegetation.name = 'context-vegetation'; neighborhood.add(vegetation)
   const copperFoliage = material('#624039'), darkFoliage = material('#354b30'), silverFoliage = material('#959b70'), bedSoil = material('#756144', groundTexture)
   for (const bed of frontGardenBeds) band(vegetation, bed.points, -.12, bedSoil, `front-garden-bed-${bed.id}`)
@@ -319,7 +331,8 @@ export function createSurroundings() {
   const plantBed = siteHouseRect(terracePlantBed)
   band(garden, rectCorners(plantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed')
   for (let idx = 0; idx < 4; idx++) {
-    box(garden, plantBed.x + .45 + (idx % 2) * .8, construction.terrain, plantBed.z + .4 + idx * (compactTerrace ? Math.min(.62,(plantBed.depth-.4-.55)/3) : .62), .55, .42 + (idx % 3) * .14, .55, foliage[idx % foliage.length]).name = 'terrace-bed-shrub'
+    const shrub=createShrub({x:plantBed.x+.45+(idx%2)*.8,y:construction.terrain,z:plantBed.z+.4+idx*(compactTerrace?Math.min(.62,(plantBed.depth-.4-.55)/3):.62),width:.55,height:.42+(idx%3)*.14,depth:.55},foliage[idx%foliage.length],56201+idx*350,idx===1||idx===3)
+    shrub.name='terrace-bed-shrub';garden.add(shrub)
   }
 
   for (const { side, carport, roof: canopy, bikeBay, bikeAccess, open, openPoint, openApron, bins, binAccess, gardenEdge, angle, origin, point, passagePoints, approach } of siteParking) {
@@ -468,12 +481,15 @@ export function createSurroundings() {
   }
   const eastBounds = siteHouseEnvelope(), westBounds = partnerEnvelope()
   for (const [start, end] of [[Math.max(boundaryZ(-.225, 0), boundaryZ(.225, 0)), Math.min(eastBounds.z, westBounds.z)], [Math.max(eastBounds.z + eastBounds.depth, westBounds.z + westBounds.depth), Math.min(boundaryZ(-.225, 2), boundaryZ(.225, 2))]]) {
-    const hedge = box(garden, -.225, construction.terrain, start, .45, 1.45, end - start, foliage[0]); hedge.name = 'division-hedge'
+    if(end>start) {
+      const hedge=createHedge({x:-.225,y:construction.terrain,z:start,width:.45,height:1.45,depth:end-start},hedgeMaterial,Math.round(start*10000)+6723)
+      metricUV(hedge,.68,.68);garden.add(hedge)
+    }
   }
   for (const side of [1, 3] as const) for (let south = 13.8; south < 20; south += 1.1) {
     const east = boundaryX(south, side) + (side === 3 ? .65 : -1.25)
     if (side === 1) continue
-    box(garden, east, construction.terrain, south, .6, .45 + random() * .35, .8, foliage[Math.floor(random() * foliage.length)])
+    const shrub=createShrub({x:east,y:construction.terrain,z:south,width:.6,height:.45+random()*.35,depth:.8},foliage[Math.floor(random()*foliage.length)],Math.round(south*1000)+87201);shrub.name='boundary-shrub';garden.add(shrub)
   }
   const fenceMatrices: THREE.Matrix4[] = []
   for (let side = 0; side < siteBoundary.length; side++) {

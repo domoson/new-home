@@ -323,3 +323,11 @@
   .scene-quick-row select { font-size: 11px; }
   .scene-section-toggle { min-height: 44px; padding: 5px 4px; }
 }
+.scene-light-fallback {
+  position:absolute; top:122px; left:18px; z-index:6;
+  padding:7px 10px; border-radius:4px; background:#294435ed;
+  color:#fff; font-size:11px; pointer-events:none;
+}
+@media (max-width: 700px) {
+  .scene-light-fallback {top:70px;left:8px;max-width:calc(100% - 16px)}
+}

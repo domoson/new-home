@@ -1,6 +1,6 @@
 # Lichtstudie im Erdgeschoss
 
-Im 3D-Menü unter Renderqualität oder direkt über `licht.html` öffnen. Die Studie verwendet den festen Entwurf Sitznische 2 mit Sichtbalken. Die persönliche Konfiguration des Planers bleibt unberührt. WebGL 2 und ein Browser mit DecompressionStream sind erforderlich.
+Die feste Referenzstudie direkt über `licht.html` öffnen. Die Studie verwendet den festen Entwurf Sitznische 2 mit Sichtbalken. Die persönliche Konfiguration des Planers bleibt unberührt. WebGL 2 und ein Browser mit DecompressionStream sind erforderlich.
 
 - Zum Umschauen ziehen. Die Tasten 1 bis 5 wählen die Standpunkte. Mit dem Mausrad oder zwei Fingern zoomen. Mit WASD in kleinen Schritten gehen. Die Kollision ist vereinfacht, die Treppe ist gesperrt.
 - Tag, Abend und Nacht mischen zwei lineare Lichtbeiträge bei festem Sonnenstand. Der Lampenregler dimmt die ganze Gruppe. Die Belichtung wird in Blendenstufen korrigiert.

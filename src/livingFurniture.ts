@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { tableLegs, type Furniture } from './model'
-import { solidOakSpan } from './interiorSurfaces'
+import { layStairHandrailOak, solidOakSpan } from './interiorSurfaces'
 import { sofaSeating } from './livingSofaLayout'
 
 type Finishes = { oak: THREE.Material; legs: THREE.Material; frame: THREE.Material; linen: THREE.Material; moss: THREE.Material; ochre: THREE.Material; metal: THREE.Material; throw?: THREE.Material }
@@ -90,6 +90,11 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
   const leg = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, foot: number, head: number, material = finish.legs, name = '') => {
     const direction = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0)
     const geometry = new THREE.CylinderGeometry(head, foot, direction.y || direction.length(), 12)
+    if(material.userData.oakRod){
+      // Wood follows the turned axis or stretcher length, never the default
+      // one-whole-board wrap on every leg. The metric phase is stable by part.
+      layStairHandrailOak(geometry,(head+foot)/2,direction.length(),Math.abs(x0*7.31+z0*5.2+y0*13.7))
+    }
     // Splayed legs are cut level at the floor and seat, not perpendicular to their axis.
     if (direction.y) geometry.applyMatrix4(new THREE.Matrix4().makeShear(0, 0, direction.x / direction.y, direction.z / direction.y, 0, 0))
     const mesh = part(geometry, material, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, name)

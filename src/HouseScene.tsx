@@ -1,3 +1,5 @@
+import {SunshadeControls} from './SunshadeControls'
+import {shadeTargets, type SunshadeTarget} from './sunshadeOverrides'
 import { solarCount, solarKwFor } from './solarRoof'
 import { architectStudy, architectV2 } from './architectStair'
 import {doubleCarport,doubleBikes} from './doubleStudy'
@@ -18,16 +20,20 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
 import { elevations, floorIds, houseEnvelope, housePlacement, makeFloor } from './model'
 import type { FloorId, WindowEdit } from './model'
-import type { PhotoBackend, PhotoOptions, PhotoStudio } from './photo'
 import { buildScene } from './scene'
 import { supportsTerraceShade, terraceShadeOptions } from './terraceShade'
 import type { TerraceShade } from './terraceShade'
 import { parkingVehicleNames } from './parkingPaths'
 import type { ParkingId } from './parkingPaths'
 import { isMobileMirrorDevice, readMirrorPreference, saveMirrorPreference } from './planarMirror'
-import { createRasterStudio, defaultPhotoBackend, photoGpuBlocker, photoGpuDescription, supportsPhotoPathtracing } from './rasterPhoto'
+import { automaticRoomLamp, changedCamera, createRealtimeFallback, realtimePixelRatio } from './realtimeView'
+import type { createRealtimeGi } from './gi/realtime'
+import type { createContactAtlas } from './gi/referenceAtlas'
+import type { createStaticBatches } from './gi/staticBatch'
+import { createBeautyContacts } from './beautyLighting'
+import type { RealtimeViewPose } from './variantView'
 import { createScalePeople, familySizes } from './scalePeople'
-import { daylightLevels, lightingCircuits } from './lighting'
+import { daylightLevels } from './lighting'
 import { createOutdoorLighting } from './outdoorLighting'
 import { facadeCompositions, finishes, initialSettings, siteBoundary, sunPosition, woodProfiles, woodTones } from './context'
 import { applyFacadeStudy, facadeStudies, facadeStudyAppearance, facadeStudyById, facadeStudyId } from './facadeStudies'
@@ -52,7 +58,7 @@ type FacadeHandle = 'from' | 'to' | 'bottom' | 'top' | 'move'
 type FacadePick = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; along: number; height: number }
 type FacadeTarget = FacadePick & { overlay: boolean }
 type FacadeFrame = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; profile: WoodProfile; area?: TimberArea; window?: WindowTarget }
-type SceneDebug = { drempel?: () => Record<'north' | 'south', boolean>; people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: (id?: ParkingId) => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; cameraView?: () => WalkView; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
+type SceneDebug = { drempel?: () => Record<'north' | 'south', boolean>; people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: (id?: ParkingId) => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; cameraView?: () => WalkView; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; lookAt?: (x:number,y:number,z:number)=>void; setOpening?: (id:string,amount:number)=>number|false; lightStats?: ()=>Record<string,unknown>; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; amount: number; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
 declare global { interface Window { __house?: SceneDebug } }
 
 const fullWood = (area: TimberArea) => area.enabled !== false && area.material === 'wood' && area.from === 0 && area.to === 100 && area.bottom === 0 && area.top === 100
@@ -278,7 +284,7 @@ const portraitViews: Record<LivingView, [number, number, number, number]> = {
   Essplatz: [5.96, 9.78, .22, -.23],
 }
 
-export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, priorFacadeStudy, captureImage, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; priorFacadeStudy: RefObject<{ designId: string; appearance: FacadeStudyAppearance } | null>; captureImage: RefObject<(() => Promise<Blob>) | null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
+export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, priorFacadeStudy, captureImage, captureView, carryView, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; priorFacadeStudy: RefObject<{ designId: string; appearance: FacadeStudyAppearance } | null>; captureImage: RefObject<(() => Promise<Blob>) | null>; captureView?: RefObject<(() => RealtimeViewPose) | null>; carryView?:RefObject<RealtimeViewPose|null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
   const commands = useRef<{ captureImage: () => Promise<Blob>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; resetZoom: () => void; home: () => void; livingView: (name: LivingView) => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
   const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
@@ -321,7 +327,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   useEffect(() => { comparisonRef.current = comparison; compareCommands.current?.apply(comparison) },[comparison])
   const facadeEditing = useRef<{ pick: (pick: FacadePick) => void; drag: (house: House, id: string, patch: Partial<TimberArea>) => void } | null>(null)
   const windowEditing = useRef<{ active: boolean; pick: (target: WindowTarget) => void; drag: (target: WindowTarget, area: TimberArea, kind: FacadeHandle) => void } | null>(null)
-  const savedView = useRef<{ identity: string; position: THREE.Vector3; target: THREE.Vector3; windows: string; openings: { id: string; amount: number }[] } | null>(null)
+  const savedView = useRef<{ identity: string; position: THREE.Vector3; target: THREE.Vector3; walkView?: WalkView; feet?: THREE.Vector3; windows: string; openings: { id: string; amount: number }[] } | null>(null)
   const focusWindow = useRef<((target: WindowTarget) => void) | null>(null)
   const [editingWindows, setEditingWindows] = useState(false), [windowTarget, setWindowTarget] = useState<WindowTarget | null>(null), [windowError, setWindowError] = useState('')
   const viewIdentity = JSON.stringify([floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.westHouseView])
@@ -331,19 +337,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     if (!commands.current) throw new Error('Die Ansicht ist noch nicht bereit. Bitte erneut versuchen.')
     return commands.current.captureImage()
   }, [])
-  const mobilePhotoDevice = isMobileMirrorDevice()
-  const [photo, setPhoto] = useState<PhotoOptions>(()=>({ enabled: false, backend: defaultPhotoBackend(isMobileMirrorDevice()), lamps: 'auto', high: false, denoise: true, ev: 0 }))
-  const photoOptions = useRef(photo)
+  const mobileDevice = isMobileMirrorDevice()
   const [familyStatus, setFamilyStatus] = useState<'loading' | 'ready' | 'error'>('loading')
-  const [photoStatus, setPhotoStatus] = useState(''), [photoError, setPhotoError] = useState('')
-  const [photoKind, setPhotoKind] = useState<PhotoStudio['kind']>(()=>defaultPhotoBackend(isMobileMirrorDevice()))
-  const [photoDiagnostic, setPhotoDiagnostic] = useState('')
-  useEffect(() => { photoOptions.current = photo }, [photo])
+  const [realtimeStatus, setRealtimeStatus] = useState<'loading' | 'ready' | 'fallback'>('loading')
   const latestSettings = useRef(settings)
   const [materialHouse, setMaterialHouse] = useState<'east' | 'west'>('east')
   const [facadeTarget, setFacadeTarget] = useState<FacadeTarget | null>(null)
   const [selectedAreas, setSelectedAreas] = useState<Record<House, string>>({ east: '', west: '' })
-  const [lightHouse, setLightHouse] = useState<'east' | 'west'>('east')
   const [lightFloor, setLightFloor] = useState<FloorId>(floorId)
   const [error, setError] = useState(''), [loading, setLoading] = useState(true), [currentFloor, setCurrentFloor] = useState<string>(floorId)
   useEffect(() => { latestSettings.current = settings; commands.current?.settings(settings) }, [settings])
@@ -355,8 +355,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       if (physics) await physics.initializePhysics()
       await preloadPhotographicWood()
       if (cancelled) return
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: import.meta.env.DEV })
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor('#f1f4eb'); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1
+      setLoading(true); setRealtimeStatus('loading')
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.DEV })
+      renderer.setPixelRatio(realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false))
+      renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor('#f1f4eb'); renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.15
       host.appendChild(renderer.domElement); renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('aria-label', 'Interaktives Raummodell')
       const scene = new THREE.Scene(); scene.background = new THREE.Color('#f1f4eb')
       renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true
@@ -375,7 +377,20 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const sky = new THREE.DirectionalLight('#e5efff', .55); sky.position.set(-8, 35, -12); sky.target.position.set(0, 0, 5)
       sky.castShadow = true; sky.shadow.mapSize.set(2048, 2048); sky.shadow.camera.left = -18; sky.shadow.camera.right = 18; sky.shadow.camera.top = 18; sky.shadow.camera.bottom = -18; sky.shadow.camera.far = 70; sky.shadow.normalBias = .015; sky.shadow.bias = -.0001; scene.add(sky, sky.target)
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
+      // Keep direct shadows useful in an entire site view while concentrating
+      // precision around the actual closed envelope in the walkthrough.
+      const shadowSpan = mode==='walk' ? 13 : 25
+      sun.shadow.camera.left = -shadowSpan; sun.shadow.camera.right = shadowSpan
+      sun.shadow.camera.top = shadowSpan; sun.shadow.camera.bottom = -shadowSpan
+      sun.shadow.camera.updateProjectionMatrix()
+      sun.shadow.mapSize.set(mobileDevice ? 1536 : 2048,mobileDevice ? 1536 : 2048)
+      sky.castShadow = false
+      let renderRequested=true
+      let gi: ReturnType<typeof createRealtimeGi> | undefined
+      let atlas: ReturnType<typeof createContactAtlas> | undefined
+      let batches: ReturnType<typeof createStaticBatches> | undefined
       const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows, bathPlan: latestSettings.current.bathPlan, galleryPlan: latestSettings.current.galleryPlan }, latestSettings.current.westHouseView, latestSettings.current.entryRecess); scene.add(model.group)
+      if (!cancelled) setSunshadeTargets(shadeTargets(model.group, model.doors))
       model.setMirrorReflections(latestReflections.current)
       model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
@@ -384,7 +399,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if (state === 'ready') {
           renderRequested = true
           renderer.shadowMap.needsUpdate = true
-          studio?.invalidate()
+          gi?.invalidate('moving')
         }
       }, latestSettings.current.bathPlan, latestSettings.current.galleryPlan)
       people.setFloor(floorId)
@@ -393,54 +408,49 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const outdoorLighting = createOutdoorLighting(model.group)
       const globalFill = new THREE.Group(); scene.add(globalFill)
-      // Preserve the readable global walkthrough but keep fill within actual
-      // room surfaces. The old point lights reached through opaque walls.
-      const normalPreviewFill=()=>mode==='walk' && latestSettings.current.lightingMode==='global' ? .85 : 0
-      const photoLighting={ ambient,sky,sun,globalFill,setDaylight:model.setDaylight,beginPhotoLamps:model.beginPhotoLamps,setPreviewFill:model.setPreviewFill,normalPreviewFill,
-        normalDaylight:()=>{const latest=latestSettings.current;return daylightLevels(sunPosition(latest.hour,latest.season).altitude,latest.lightingMode).interior} }
-      const lightsOff = Object.fromEntries(lightingCircuits.flatMap(circuit => [[circuit.id, false], [`west-${circuit.id}`, false]]))
-      let lightingFloor = floorId
-      const applyRoomLights = (value: SceneSettings) => model.setLighting(value.lightingMode === 'global' ? lightsOff : value.lights, lightingFloor)
-      let renderRequested = true, importing = false, geometryKey = ''
-      let studio: PhotoStudio | undefined, rasterAttempted = false, studioRequest: PhotoBackend | undefined, photoSerial = 0
-      const startRasterPhoto = (reason: string, selectedBeauty = false) => {
-        if (cancelled || !photoOptions.current.enabled) return
-        rasterAttempted = true
-        const kind = selectedBeauty ? 'beauty' : 'raster'
-        setPhotoDiagnostic(selectedBeauty ? 'WebGL-Schönrender · keine Float-Renderziele oder Pathtracing nötig' : `${reason} · ${photoGpuDescription(renderer)}`)
-        people.freeze()
-        const value = latestSettings.current
-        const floors = (mode === 'walk' || roof ? floorIds : [floorId]).map(id=>makeFloor(id,'east',value.windows,value.entryRecess,value.bathPlan,value.galleryPlan))
-        const fallback = createRasterStudio(renderer, scene, camera, [model.group, people.group], sun, mode === 'walk' || roof ? null : floorId, furnished, isMobileMirrorDevice(), setPhotoStatus, {
-          kind, floors, lighting: photoLighting
-        })
-        studio = fallback
-        fallback.setCeiling(value.interiorCeiling,value.interiorCeilingOG)
-        setPhotoKind(kind); setPhotoError(''); setPhotoStatus((selectedBeauty ? 'Schönrender' : 'Kompatibel')+' · Vorbereitung …'); renderRequested = true
+      // There is always exactly one renderer, one camera, and one frame loop.
+      // Keep the existing clipped-room illumination as a short-lived warm start
+      // and contingency. Never build a second scene or pause people/physics.
+      const fallbackLighting={ambient,sky,sun,globalFill,setDaylight:model.setDaylight,beginPhotoLamps:model.beginPhotoLamps,setPreviewFill:model.setPreviewFill,
+        normalPreviewFill:()=>0, normalDaylight:()=>daylightLevels(sunPosition(latestSettings.current.hour,latestSettings.current.season).altitude,'room').interior}
+      const plans=(mode==='walk'||roof ? floorIds : [floorId]).map(id=>makeFloor(id,'east',latestSettings.current.windows,latestSettings.current.entryRecess,latestSettings.current.bathPlan,latestSettings.current.galleryPlan))
+      const contacts=furnished ? createBeautyContacts(plans) : undefined
+      if(contacts)scene.add(contacts.mesh)
+      let fallback: ReturnType<typeof createRealtimeFallback> | undefined=createRealtimeFallback(model,plans,fallbackLighting)
+      let lightingFloor = floorId, geometryKey = '', contextLost=false
+      const applyRoomLights=(value:SceneSettings)=>model.setLighting(value.lights,lightingFloor)
+      const reportEngine=(status:'loading'|'ready'|'fallback')=>{
+        if(cancelled)return
+        renderer.domElement.dataset.realtimeLighting=status
+        setRealtimeStatus(status)
       }
-      const photoFailure = (reason: unknown) => {
-        if (cancelled || !photoOptions.current.enabled) return
-        console.warn('Fotomodus', reason)
-        const wasRaster = studio?.kind === 'raster' || studio?.kind === 'beauty'
-        try { studio?.dispose() } catch (disposeError) { console.warn('Fotomodus aufräumen', disposeError) }
-        studio = undefined; renderRequested = true
-        const contextLost = renderer.getContext().isContextLost()
-        if (!contextLost && !wasRaster && !rasterAttempted) {
-          try { startRasterPhoto(reason instanceof Error ? reason.message.slice(0,180) : String(reason).slice(0,180)); return } catch (fallbackError) { console.warn('Kompatibler Fotomodus', fallbackError) }
-        }
-        photoOptions.current = { ...photoOptions.current, enabled: false }
-        setPhoto(photoOptions.current)
-        setPhotoError(contextLost ? 'Grafikkontext überlastet. Der Fotomodus wurde beendet, die 3D-Vorschau wird wiederhergestellt.' : 'Fotomodus konnte auch im kompatiblen WebGL-Modus nicht gestartet werden. Die Vorschau bleibt aktiv.')
+      reportEngine('loading')
+      const failRealtime=(reason:unknown)=>{
+        console.warn('Echtzeitlicht: kompatibles Raumlicht wird verwendet',reason)
+        try{batches?.dispose();batches=undefined}catch(disposeError){console.warn(disposeError)}
+        try{atlas?.dispose();atlas=undefined}catch(disposeError){console.warn(disposeError)}
+        try{gi?.dispose()}catch(disposeError){console.warn(disposeError)}
+        gi=undefined
+        fallback ??=createRealtimeFallback(model,plans,fallbackLighting)
+        fallback.update(latestSettings.current)
+        reportEngine('fallback');renderer.shadowMap.needsUpdate=true;renderRequested=true
       }
-      const onPhotoContextLost = (event:Event) => {
-        if (!photoOptions.current.enabled) return
-        event.preventDefault()
-        photoSerial++; importing=false
-        photoFailure(new Error('WebGL-Kontext verloren'))
-      }
-      const onPhotoContextRestored = () => { if(!photoOptions.current.enabled)renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderRequested=true; renderer.shadowMap.needsUpdate=true }
+      const onPhotoContextLost = (event:Event) => { event.preventDefault(); contextLost=true; renderRequested=true }
+      const onPhotoContextRestored = () => { contextLost=false; gi?.invalidate('geometry'); atlas?.invalidate(); renderer.shadowMap.needsUpdate=true; renderRequested=true }
       renderer.domElement.addEventListener('webglcontextlost',onPhotoContextLost)
       renderer.domElement.addEventListener('webglcontextrestored',onPhotoContextRestored)
+      const draw=(now:number)=>{
+        if(contextLost||renderer.getContext().isContextLost())return
+        if(gi){
+          renderer.render(scene,camera)
+          const info=gi.diagnostics(),status=info.ready?'ready':info.error?'fallback':'loading'
+          if(renderer.domElement.dataset.realtimeLighting!==status)reportEngine(status)
+        }
+        else if(fallback)fallback.draw(camera,()=>renderer.render(scene,camera))
+        else renderer.render(scene,camera)
+        lastDraw=now
+      }
+      let lastDraw=0
       let siteLayer: ReturnType<typeof createSiteComparison> | undefined
       const compareSite = (next: SiteComparison | null) => {
         if (next && !siteLayer) siteLayer = createSiteComparison(scene,model.group,people.group,latestSettings.current, status => {
@@ -456,17 +466,19 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       let walker: ReturnType<typeof import('./walk').createWalker> | null = null
       const applySettings = (value: SceneSettings) => {
         renderRequested = true
-        const key = JSON.stringify({ ...value, hour: undefined, season: undefined, lightingMode: undefined })
-        if (geometryKey !== key) studio?.invalidate()
+        // Actual geometry/material options invalidate cached visibility; lamp/time
+        // changes and blinds use the cheaper dynamic update.
+        const key = JSON.stringify({...value,hour:undefined,season:undefined,lightingMode:undefined,lampMode:undefined,lights:undefined,people:undefined,peopleMoving:undefined,raffstoreExtension:undefined,raffstoreTilt:undefined,raffstoreOverrides:undefined})
+        const changedGeometry = geometryKey !== key
         geometryKey = key
         people.set(value.people, value.peopleMoving && !reducedMotion)
         renderer.shadowMap.needsUpdate = true
         const solar = sunPosition(value.hour, value.season)
-        const levels = daylightLevels(solar.altitude, value.lightingMode)
+        const levels = daylightLevels(solar.altitude, 'room')
         outdoorLighting.update(levels.exterior)
         model.setDaylight(levels.interior)
-        renderer.toneMappingExposure = value.lightingMode === 'global' ? 1.12 : 1
-        globalFill.visible = value.lightingMode === 'global'; model.setPreviewFill(mode==='walk' && value.lightingMode==='global' ? .85 : 0)
+        renderer.toneMappingExposure=mode==='walk'?1.3:1.15
+        globalFill.visible=false; model.setPreviewFill(0)
         sun.position.set(-Math.sin(solar.azimuth) * Math.cos(solar.altitude) * 45 + 1, Math.sin(solar.altitude) * 45, Math.cos(solar.azimuth) * Math.cos(solar.altitude) * 45 + 6)
         sun.intensity = levels.sun; sky.intensity = levels.sky
         sun.color.set(solar.altitude < .25 ? '#ffd2a3' : '#fff7e9'); ambient.intensity = levels.ambient
@@ -483,23 +495,32 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         model.setDrempel(value.dgDrempel)
         walker?.setDrempel(value.dgDrempel)
         model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG)
-        studio?.setCeiling(value.interiorCeiling,value.interiorCeilingOG)
-        model.setRaffstores(value.raffstoreExtension, value.raffstoreTilt)
+        model.setRaffstores(value.raffstoreExtension, value.raffstoreTilt, value.raffstoreOverrides)
         model.setGroundOpacity(value.transparentGround ? .2 : 1)
         const neighborhood = model.group.getObjectByName('neighborhood'), garden = model.group.getObjectByName('landscaping')
         if (neighborhood) neighborhood.visible = value.surroundings
         if (garden) garden.visible = value.landscaping
         scene.background = levels.background
         scene.fog = value.surroundings ? new THREE.Fog(levels.background, 48, 115) : null
+        // Update only after the actual model has received EVERY setter and
+        // after matrices are current (including newly fitted fixtures).
+        model.group.updateMatrixWorld(true)
+        if(gi){
+          // Retire changed static draw proxies before updating irradiance.
+          if(batches?.sync())renderer.shadowMap.needsUpdate=true
+          gi.update(value,lightingFloor)
+          if(changedGeometry)gi.invalidate('geometry')
+          atlas?.update(value)
+        }else fallback?.update(value)
       }
       applySettings(latestSettings.current)
-      const updateOpenings = () => { renderer.shadowMap.needsUpdate = true; studio?.invalidate() }
+      const updateOpenings = () => { renderer.shadowMap.needsUpdate=true; renderRequested=true; gi?.invalidate('opening') }
       updateOpenings()
       const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true; controls.enabled = mode === 'orbit'; controls.maxPolarAngle = Math.PI * .48; controls.minDistance = 3; controls.maxDistance = 100
       const neighborhoodGroup = model.group.getObjectByName('neighborhood')
       controls.addEventListener('start', () => {
         if (neighborhoodGroup && neighborhoodGroup.visible !== latestSettings.current.surroundings) {
-          studio?.invalidate()
+          gi?.invalidate('geometry')
           neighborhoodGroup.visible = latestSettings.current.surroundings
           renderRequested = true
         }
@@ -516,7 +537,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       const presetView = (preset: 'se' | 'ne' | 'east' | 'site') => {
         renderRequested = true
-        if (neighborhoodGroup && neighborhoodGroup.visible !== (preset !== 'east' && latestSettings.current.surroundings)) studio?.invalidate()
+        if (neighborhoodGroup && neighborhoodGroup.visible !== (preset !== 'east' && latestSettings.current.surroundings)) gi?.invalidate('geometry')
         if (neighborhoodGroup) neighborhoodGroup.visible = preset === 'east' ? false : latestSettings.current.surroundings
         if (preset === 'se') {
           controls.target.set(4, 4.1, 6)
@@ -546,7 +567,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         controls.update()
         controls.enableDamping = damping
         renderer.shadowMap.needsUpdate = true
-        if (renderer.getSize(new THREE.Vector2()).x > 10) renderer.render(scene, camera)
+
       }
       const livingView = (name: LivingView) => {
         if (!walker) return
@@ -573,18 +594,25 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         }
       }
       home()
-      if (mode === 'orbit' && savedView.current?.identity === viewIdentity) {
-        camera.position.copy(savedView.current.position); controls.target.copy(savedView.current.target); controls.update()
+      if (savedView.current?.identity === viewIdentity) {
+        if(mode==='orbit'){
+          camera.position.copy(savedView.current.position); controls.target.copy(savedView.current.target); controls.update()
+        }
         const previous = JSON.parse(savedView.current.windows), current = JSON.parse(windowSignature)
         for (const opening of savedView.current.openings) {
           const side = opening.id.startsWith('west-') ? 1 : 0, key = opening.id.replace(/^west-/, '').replace(/-(secondary|tertiary)$/, '')
           if (JSON.stringify(previous[side]?.[key]) === JSON.stringify(current[side]?.[key])) model.setOpening(opening.id, opening.amount)
         }
+        if(walker && savedView.current.feet && savedView.current.walkView && walker.tryTeleport(savedView.current.feet)){
+          applyWalkView(savedView.current.walkView)
+        }
+        updateOpenings()
       }
       let viewInset = insetRef.current
       const applyView = () => { if (viewInset > 0 && mode === 'orbit') camera.setViewOffset(host.clientWidth, host.clientHeight, 0, viewInset / 2, host.clientWidth, host.clientHeight); else camera.clearViewOffset() }
       const resize = () => {
         renderRequested = true
+        renderer.setPixelRatio(realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false))
         renderer.setSize(host.clientWidth, host.clientHeight)
         camera.aspect = host.clientWidth / Math.max(1, host.clientHeight)
         if (mode === 'orbit' && camera.aspect < .75) camera.fov = 67
@@ -597,6 +625,18 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         applyView()
       }
       const observer = new ResizeObserver(resize); observer.observe(host); resize()
+      const carried=carryView?.current
+      if(carryView)carryView.current=null
+      if(carried?.mode===mode){
+        if(walker&&carried.feet&&carried.walk&&walker.tryTeleport(new THREE.Vector3().fromArray(carried.feet))){
+          applyWalkView(carried.walk)
+        }else if(mode==='orbit'){
+          camera.position.fromArray(carried.position);controls.target.fromArray(carried.target);controls.update();renderRequested=true
+        }
+      }
+      if(captureView)captureView.current=()=>({mode,floor:lightingFloor,roof,position:camera.position.toArray() as [number,number,number],target:controls.target.toArray() as [number,number,number],
+         ...(walker?{feet:[walker.position().x,walker.position().y-.9,walker.position().z] as [number,number,number],walk:cameraView()}: {})})
+
       if (comparisonRef.current) compareSite(comparisonRef.current)
       compareCommands.current = { apply: compareSite, view(view) {
         const aspect = Math.max(.25,camera.aspect)
@@ -832,7 +872,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const result = walker.setOpening(opening.id, THREE.MathUtils.clamp(opening.amount - delta * .001, 0, 1))
         updateOpenings(); return result
       }
-      const keydown = (event: KeyboardEvent) => { if (!walker || (event.target instanceof HTMLElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(event.target.tagName))) return; if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) { event.preventDefault(); walker.keys.add(event.code) } if (event.code === 'KeyE' && !event.repeat) toggleOpening(); if (event.code === 'Escape') clear() }
+      const keydown = (event: KeyboardEvent) => { if (!walker || (event.target instanceof HTMLElement && (event.target.closest('button,input,select,textarea,[contenteditable=true],[role=slider],.scene-settings,.window-editor')!==null))) return; if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) { event.preventDefault(); walker.keys.add(event.code) } if (event.code === 'KeyE' && !event.repeat) toggleOpening(); if (event.code === 'Escape') clear() }
       const keyup = (event: KeyboardEvent) => walker?.keys.delete(event.code)
       window.addEventListener('keydown', keydown); window.addEventListener('keyup', keyup); window.addEventListener('blur', clear); document.addEventListener('visibilitychange', clear)
       renderer.domElement.addEventListener('pointerdown', down); renderer.domElement.addEventListener('pointermove', move); renderer.domElement.addEventListener('pointerup', up); renderer.domElement.addEventListener('pointercancel', up); renderer.domElement.addEventListener('lostpointercapture', up)
@@ -857,65 +897,102 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const distance = Math.max(5, (opening.width + 2) / (2 * Math.tan(camera.fov * Math.PI / 360) * camera.aspect))
         camera.position.copy(controls.target).addScaledVector(direction, distance); controls.update(); renderRequested = true
       }
-      commands.current = { captureImage() { const visible = editor.visible; editor.visible = false; if (!studio?.display()) renderer.render(scene, camera); const image = canvasPng(renderer.domElement); editor.visible = visible; renderRequested = true; return image }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, resetZoom, home, livingView, facade: facadeView, presetView, settings: applySettings, reflections(enabled) { model.setMirrorReflections(enabled); renderRequested = true }, park(id) { if (model.activateVehicleId(id)) { if(mode==='orbit')presetView('site'); renderRequested = true } }, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
+      commands.current = { captureImage() {
+        const visible=editor.visible; editor.visible=false
+        try{
+          if(contextLost||renderer.getContext().isContextLost())throw new Error('Grafik wird gerade wiederhergestellt.')
+          renderer.setPixelRatio(realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false))
+          const now=performance.now();gi?.beforeRender(now);atlas?.beforeRender(now);draw(now)
+          return canvasPng(renderer.domElement)
+        }finally{editor.visible=visible;renderRequested=true}
+      }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, resetZoom, home, livingView, facade: facadeView, presetView, settings: applySettings, reflections(enabled) { model.setMirrorReflections(enabled); renderRequested = true }, park(id) { if (model.activateVehicleId(id)) { if(mode==='orbit')presetView('site'); renderRequested = true } }, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
       showFrame(frameRef.current)
-      let last = performance.now(), accumulator = 0, lastFloor = floorId as string
-      renderer.setAnimationLoop(() => {
-        const now = performance.now(), delta = Math.min((now - last) / 1000, .1); accumulator += delta; last = now
-        while (accumulator >= 1 / 60) { walker?.tick(photoOptions.current.enabled); accumulator -= 1 / 60 }
-        if (walker) { const elevation = walker.position().y - .9; const found = elevation > 5.75 ? 'DG' : elevation > 2.8 ? 'OG' : 'EG'; if (found !== lastFloor) { lastFloor = found; lightingFloor = found; if (people.setFloor(found)) studio?.invalidate(); applyRoomLights(latestSettings.current); renderer.shadowMap.needsUpdate = true; setCurrentFloor(found); setLightFloor(found) } }
-        const moved = mode === 'orbit' && controls.update()
-        if (editor.visible && (moved || renderRequested)) scaleHandles()
-        const animated = model.updateAnimations(reducedMotion ? 0 : now / 1000) && !reducedMotion && (floorId === 'KG' || mode === 'walk')
-        const showNew = !comparisonRef.current || comparisonRef.current.mode === 'planned'
-        const peopleAnimated = showNew && !photoOptions.current.enabled && people.update(now / 1000)
-        if (peopleAnimated) renderer.shadowMap.needsUpdate = true
-        if (!comparisonRef.current && model.updateVehicle(delta, reducedMotion)) {
-          studio?.invalidate()
-          renderer.shadowMap.needsUpdate = true
-          const car = Object.values(parkingVehicleNames).map(name=>model.group.getObjectByName(name)).find(vehicle=>vehicle?.userData.parkingMoving)
-          if (car && mode === 'orbit') {
-            for (let adjustment = 0; adjustment < (reducedMotion ? 24 : 1); adjustment++) {
-              const corners = [-1, 1].flatMap(east => [0, 1.45].flatMap(height => [-2.33, 2.33].map(south => car.localToWorld(new THREE.Vector3(east, height, south)).project(camera))))
-              if (corners.every(point => Math.max(Math.abs(point.x), Math.abs(point.y)) <= .86)) break
-              camera.position.sub(controls.target).multiplyScalar(1.04).add(controls.target); controls.update()
+      // Load the new lighting engine without ever replacing the live canvas,
+      // camera, model or its input listeners. Geometry changes cancel pending
+      // work by disposing this lifecycle; late imports cannot revive it.
+      import('./gi/realtime').then(({createRealtimeGi})=>{
+        if(cancelled)return
+        try {
+          fallback?.dispose(); fallback=undefined
+          gi=createRealtimeGi({renderer,scene,camera,model,people,sun,sky,ambient,outdoorLighting,settings:latestSettings.current,floors:plans,mobile:mobileDevice})
+          gi.update(latestSettings.current,lightingFloor)
+          renderer.shadowMap.needsUpdate=true;renderRequested=true
+          // The high-frequency contact atlas and static draw batching are
+          // optional refinements. They never delay the first lit frame.
+          const installed=gi
+          import('./gi/referenceAtlas').then(({createContactAtlas})=>{
+            if(cancelled||gi!==installed)return
+            try{atlas=createContactAtlas({model,settings:latestSettings.current,renderer,mobile:mobileDevice,onReady:()=>{if(cancelled)return;if(batches?.sync())renderer.shadowMap.needsUpdate=true;renderRequested=true}})}
+            catch(reason){console.warn('Kontaktlicht nicht verfügbar',reason)}
+          }).catch(reason=>console.warn('Kontaktlicht nicht verfügbar',reason))
+          import('./gi/staticBatch').then(({createStaticBatches})=>{
+            if(cancelled||gi!==installed)return
+            try{batches=createStaticBatches(model.group,{progressive:true,onChange:()=>{if(cancelled)return;renderRequested=true;renderer.shadowMap.needsUpdate=true}});renderer.shadowMap.needsUpdate=true;renderRequested=true}
+            catch(reason){console.warn('Statische Zeichenoptimierung nicht verfügbar',reason)}
+          }).catch(reason=>console.warn('Statische Zeichenoptimierung nicht verfügbar',reason))
+        } catch(reason){failRealtime(reason)}
+      }).catch(reason=>{if(!cancelled)failRealtime(reason)})
+      let last = performance.now(), accumulator=0, lastFloor=floorId as string
+      const drawnView=new THREE.Matrix4().makeScale(0,0,0), drawnProjection=new THREE.Matrix4()
+      let lastMotion=0
+      renderer.setAnimationLoop(()=>{
+        if(contextLost)return
+        const now=performance.now(),delta=Math.min((now-last)/1000,.1);accumulator+=delta;last=now
+        while(accumulator>=1/60){walker?.tick(true);accumulator-=1/60}
+        if(walker){
+          const elevation=walker.position().y-.9
+          const found=elevation>5.75?'DG':elevation>2.8?'OG':'EG'
+          if(found!==lastFloor){
+            lastFloor=found;lightingFloor=found
+            if(people.setFloor(found))gi?.invalidate('moving')
+            applyRoomLights(latestSettings.current)
+            gi?.update(latestSettings.current,lightingFloor)
+            renderer.shadowMap.needsUpdate=true;setCurrentFloor(found);setLightFloor(found);renderRequested=true
+          }
+        }
+        const moved=mode==='orbit'&&controls.update()
+        const viewMoved=changedCamera(camera,drawnView,drawnProjection)
+        if(viewMoved || moved)lastMotion=now
+        if(editor.visible&&(moved||renderRequested))scaleHandles()
+        const animated=model.updateAnimations(reducedMotion?0:now/1000)&&!reducedMotion&&(floorId==='KG'||mode==='walk')
+        const showNew=!comparisonRef.current||comparisonRef.current.mode==='planned'
+        const peopleAnimated=showNew&&people.update(now/1000)
+        if(peopleAnimated||animated){renderer.shadowMap.needsUpdate=true;gi?.invalidate('moving')}
+        let vehicleAnimated=false
+        if(!comparisonRef.current&&model.updateVehicle(delta,reducedMotion)){
+          vehicleAnimated=true;gi?.invalidate('moving');renderer.shadowMap.needsUpdate=true
+          const car=Object.values(parkingVehicleNames).map(name=>model.group.getObjectByName(name)).find(vehicle=>vehicle?.userData.parkingMoving)
+          if(car&&mode==='orbit'){
+            for(let adjustment=0;adjustment<(reducedMotion?24:1);adjustment++){
+              const corners=[-1,1].flatMap(east=>[0,1.45].flatMap(height=>[-2.33,2.33].map(south=>car.localToWorld(new THREE.Vector3(east,height,south)).project(camera))))
+              if(corners.every(point=>Math.max(Math.abs(point.x),Math.abs(point.y))<=.86))break
+              camera.position.sub(controls.target).multiplyScalar(1.04).add(controls.target);controls.update()
             }
           }
         }
-        const photo = photoOptions.current
-        const backend = photo.backend ?? defaultPhotoBackend(isMobileMirrorDevice())
-        if ((!photo.enabled || backend !== studioRequest) && (studio || importing)) {
-          photoSerial++; importing=false; studio?.dispose(); studio=undefined; renderRequested=true
-        }
-        if (photo.enabled && !studio && !importing) {
-          importing=true; rasterAttempted=false; studioRequest=backend
-          const serial=++photoSerial
-          setPhotoStatus('Fotomodus lädt …'); setPhotoKind(backend)
-          if (backend === 'beauty') {
-            try { startRasterPhoto('',true) } catch (reason) { photoFailure(reason) }
-            finally { importing=false }
-          } else if (!supportsPhotoPathtracing(renderer)) {
-            try { startRasterPhoto(photoGpuBlocker(renderer)) } catch (reason) { photoFailure(reason) }
-            finally { importing=false }
-          } else {
-            setPhotoDiagnostic(photoGpuDescription(renderer))
-            import('./photo').then(({ createStudio }) => {
-              if (cancelled || serial!==photoSerial || !photoOptions.current.enabled || photoOptions.current.backend==='beauty') return
-              renderRequested = true
-              people.freeze()
-              const values=latestSettings.current
-              const plans=(walker||roof?floorIds:[floorId]).map(id=>makeFloor(id,'east',values.windows,values.entryRecess,values.bathPlan,values.galleryPlan))
-              studio = createStudio(renderer, scene, camera, [model.group, people.group], sun, walker || roof ? null : floorId, furnished, setPhotoStatus, photoFailure,{plans,ceilingVisible:Boolean(walker||roof)},photoLighting)
-              studio.setCeiling(latestSettings.current.interiorCeiling,latestSettings.current.interiorCeilingOG)
-            }).catch(reason=>{if(serial===photoSerial)photoFailure(reason)}).finally(() => { if(serial===photoSerial)importing=false })
+        // No per-frame work for stationary views other than bounded refinement.
+        const moving=now-lastMotion<160||orbitPointer!==null||walkGesture.active()||!!walker?.keys.size||!!walker?.moveVector.x||!!walker?.moveVector.y
+        const ratio=realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,moving)
+        if(Math.abs(renderer.getPixelRatio()-ratio)>.001){renderer.setPixelRatio(ratio);renderRequested=true}
+        let refined=false
+        try{refined=!!gi?.beforeRender(now)}catch(reason){failRealtime(reason)}
+        try{refined=!!atlas?.beforeRender(now)||refined}catch(reason){console.warn(reason);atlas?.dispose();atlas=undefined}
+
+        if(viewMoved||moved||animated||peopleAnimated||vehicleAnimated||renderRequested||refined||renderer.shadowMap.needsUpdate){
+          try{draw(now)}
+          catch(reason){
+            if(gi){failRealtime(reason);draw(now)}
+            else throw reason
           }
+          drawnView.copy(camera.matrixWorld);drawnProjection.copy(camera.projectionMatrix);renderRequested=false
         }
-        try {
-          if (studio?.frame(now, photo, editor.visible, lightingFloor, renderRequested || renderer.shadowMap.needsUpdate, mobilePhotoDevice && (orbitPointer !== null || walkGesture.active() || !!walker?.keys.size || !!walker?.moveVector.x || !!walker?.moveVector.y))) { renderRequested = false; return }
-        } catch (reason) { photoFailure(reason) }
-        if (walker || moved || animated || peopleAnimated || renderRequested || renderer.shadowMap.needsUpdate) { renderer.render(scene, camera); renderRequested = false }
       })
-      if (import.meta.env.DEV) { let meshes = 0; model.group.traverse(object => { if (object instanceof THREE.Mesh) meshes++ }); window.__house = { position: () => walker?.position() ?? camera.position, cameraView, teleport: (x, y, z) => walker?.teleport(new THREE.Vector3(x, y, z)), look: yaw => { camera.rotation.set(0, yaw, 0, 'YXZ') }, door: toggleOpening, mode, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
+      if (import.meta.env.DEV) { let meshes = 0; model.group.traverse(object => { if (object instanceof THREE.Mesh) meshes++ }); window.__house = { position: () => walker?.position() ?? camera.position, cameraView, teleport: (x, y, z) => {walker?.teleport(new THREE.Vector3(x,y,z));renderRequested=true}, look: yaw => { camera.rotation.set(0,yaw,0,'YXZ');renderRequested=true },
+        lookAt:(x,y,z)=>{camera.lookAt(x,y,z);renderRequested=true},
+        setOpening:(id,amount)=>{const ok=walker?walker.setOpening(id,amount):model.setOpening(id,amount);updateOpenings();return ok?(model.doors.find(d=>d.id===id)?.amount??false):false},
+        lightStats:()=>({engine:renderer.domElement.dataset.realtimeLighting,ratio:renderer.getPixelRatio(),drawAt:lastDraw,shadowNeedsUpdate:renderer.shadowMap.needsUpdate,
+          renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,actualLampMode:latestSettings.current.lampMode??'auto',gi:gi?.diagnostics(),contactAtlas:atlas?.stats(),staticBatches:batches?.stats(),refined:!!gi?.diagnostics().ready}),
+        door: toggleOpening, mode, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, amount:door.amount, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
       setLoading(false)
       if (import.meta.env.DEV && window.__house) {
         window.__house.drempel = () => ({
@@ -941,14 +1018,16 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       cleanup = () => {
         compareCommands.current = null
+        if(captureView)captureView.current=null
         siteLayer?.dispose()
-        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); studio?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
   }, [floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, settings.bathPlan, settings.galleryPlan, windowSignature, viewIdentity])
-  const update = (patch: Partial<SceneSettings>) => onSettings({ ...settings, ...patch, ...(patch.lights ? { lightingMode: 'room' as const } : {}) })
+  const update = (patch: Partial<SceneSettings>) => onSettings({ ...settings, ...patch })
   const [compareTimber, setCompareTimber] = useState(false)
+  const [sunshadeTargets, setSunshadeTargets] = useState<SunshadeTarget[]>([])
   const selectedFacadeStudy = facadeStudyById(facadeStudyId(settings))
   const canEntryRecess = Boolean(makeFloor('EG', 'east', settings.windows, true).entryRecess)
   const hasEntryRecess = canEntryRecess && Boolean(settings.entryRecess)
@@ -964,8 +1043,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     update(previous?.designId === designs.selectedId ? previous.appearance : facadeStudyAppearance(original))
     priorFacadeStudy.current = null
   }
-  const lightPrefix = lightHouse === 'west' ? 'west-' : ''
-  const setFloorLights = (on: boolean) => update({ lights: { ...settings.lights, ...Object.fromEntries(lightingCircuits.filter(circuit => circuit.floor === lightFloor).map(circuit => [lightPrefix + circuit.id, on])) } })
+  const roomCircuits=[...makeFloor(lightFloor,'east',settings.windows,settings.entryRecess,settings.bathPlan,settings.galleryPlan).rooms.map(room=>({id:`${lightFloor}-${room.id}`,label:room.name})),{id:`${lightFloor}-stairs`,label:'Treppe'}]
+  const setFloorLights=(on:boolean)=>update({lights:{...settings.lights,...Object.fromEntries(roomCircuits.map(circuit=>[circuit.id,on]))}})
   const appearance = materialHouse === 'east' ? settings : settings.west
   const updateAppearance = (patch: Partial<HouseAppearance>) => update(materialHouse === 'east' ? patch : { west: { ...settings.west, ...patch } })
   const houseSettings = (house: House) => house === 'east' ? settings : settings.west
@@ -1091,13 +1170,15 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </SceneSettingsGroup>
   )
   const lightSettings = (
-      <SceneSettingsGroup id="light" title="Licht & Sonnenschutz" description={lightingCircuits.length ? "Jahreszeit, Raffstores, Raumlicht" : "Jahreszeit, Sonnenstand, Raffstores"} active={activeSettingsSection} onChange={setActiveSettingsSection}>
-        {photo.enabled && <fieldset className="finish-settings"><legend>Licht in der 3D-Vorschau</legend>
-      <div className="lighting-mode" role="group" aria-label="Beleuchtungsmodus"><button aria-pressed={settings.lightingMode === 'room'} onClick={() => update({ lightingMode: 'room' })}>{lightingCircuits.length ? 'Raumlicht' : 'Tageslicht'}</button><button aria-pressed={settings.lightingMode === 'global'} onClick={() => update({ lightingMode: 'global' })} title="Helle Vorschau mit zusätzlichem Umgebungslicht">Global</button></div>
-        </fieldset>}
+      <SceneSettingsGroup id="light" title="Licht & Sonnenschutz" description="Datum, Raffstores, Raumlicht" active={activeSettingsSection} onChange={setActiveSettingsSection}>
         <fieldset className="sun-settings"><legend>Sonnenlicht</legend><label htmlFor="sun-season">Datum</label><select id="sun-season" value={settings.season} onChange={event => update({ season: event.target.value as SceneSettings['season'] })}><option value="spring">20. März · MEZ</option><option value="summer">21. Juni · MESZ</option><option value="winter">21. Dezember · MEZ</option></select><output className="sun-altitude">{solar.altitude > 0 ? `Sonnenhöhe ${Math.round(solar.altitude * 180 / Math.PI)}°` : 'Sonne unter dem Horizont'}</output></fieldset>
-      {lightingCircuits.length > 0 && settings.lightingMode === 'room' && <fieldset className="finish-settings"><legend>Raumbeleuchtung</legend><label htmlFor="light-house">Licht · Haushälfte</label><select id="light-house" value={lightHouse} onChange={event => setLightHouse(event.target.value as 'east' | 'west')}><option value="east">Haus Ost</option><option value="west">Haus West</option></select><label htmlFor="light-floor">Licht · Geschoss</label><select id="light-floor" value={lightFloor} onChange={event => setLightFloor(event.target.value as FloorId)}>{['KG', 'EG', 'OG', 'DG'].map(level => <option key={level} value={level}>{level}</option>)}</select><div className="settings-heading"><strong>{lightFloor} · {lightHouse === 'east' ? 'Ost' : 'West'}</strong><button className="icon-button" aria-label="Geschosslicht einschalten" title="Alle Leuchten dieses Geschosses einschalten" onClick={() => setFloorLights(true)}><Lightbulb size={18} /></button><button className="icon-button" aria-label="Geschosslicht ausschalten" title="Alle Leuchten dieses Geschosses ausschalten" onClick={() => setFloorLights(false)}><LightbulbOff size={18} /></button></div>{lightingCircuits.filter(circuit => circuit.floor === lightFloor).map(circuit => <label className="check-setting" key={circuit.id}><input type="checkbox" checked={settings.lights[lightPrefix + circuit.id] ?? circuit.defaultOn} onChange={event => update({ lights: { ...settings.lights, [lightPrefix + circuit.id]: event.target.checked } })} />{circuit.label}</label>)}</fieldset>}
-      <fieldset className="finish-settings"><legend>Sonnenschutz · beide Häuser</legend><label htmlFor="raffstore-extension">Absenkung <output>{Math.round(settings.raffstoreExtension * 100)} %</output></label><input id="raffstore-extension" type="range" min="0" max="1" step=".01" value={settings.raffstoreExtension} onChange={event => update({ raffstoreExtension: Number(event.target.value) })} /><label htmlFor="raffstore-tilt">Raffstore-Lamellenwinkel <output>{settings.raffstoreTilt}°</output></label><input id="raffstore-tilt" type="range" min="0" max="75" step="5" value={settings.raffstoreTilt} onChange={event => update({ raffstoreTilt: Number(event.target.value) })} /></fieldset>
+        <fieldset className="finish-settings"><legend>Raumbeleuchtung · Haus Ost</legend>
+          <label htmlFor="light-floor">Geschoss</label><select id="light-floor" value={lightFloor} onChange={event=>setLightFloor(event.target.value as FloorId)}>{floorIds.map(level=><option key={level} value={level}>{level}</option>)}</select>
+          <div className="settings-heading"><strong>{lightFloor}</strong><button className="icon-button" aria-label="Geschosslicht einschalten" title="Alle Leuchten dieses Geschosses einschalten" onClick={()=>setFloorLights(true)}><Lightbulb size={18}/></button><button className="icon-button" aria-label="Geschosslicht ausschalten" title="Alle Leuchten dieses Geschosses ausschalten" onClick={()=>setFloorLights(false)}><LightbulbOff size={18}/></button></div>
+          {roomCircuits.map(circuit=><label className="check-setting" key={circuit.id}><input type="checkbox" checked={automaticRoomLamp(settings,circuit.id)} onChange={event=>update({lights:{...settings.lights,[circuit.id]:event.target.checked}})}/>{circuit.label}</label>)}
+          <output>Einzelschalter überschreiben Automatik; „Alle an/aus“ setzt die Einzelwahl zurück.</output>
+        </fieldset>
+      <SunshadeControls settings={settings} targets={sunshadeTargets} onChange={update}/>
       </SceneSettingsGroup>
   )
   const groundsSettings = (
@@ -1114,14 +1195,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </SceneSettingsGroup>
   )
   return <><div ref={container} className="scene-container" />
-    {mode === 'orbit' && roof && !loading && !error && !photo.enabled && !editingWindows && !facadeTarget?.overlay &&
+    {mode === 'orbit' && roof && !loading && !error && !editingWindows && !facadeTarget?.overlay &&
       <SiteComparisonPanel value={comparison} west={settings.westHouseView} aerialStatus={aerialStatus} onChange={next => {
         setFacadeTarget(null)
         setComparison(next)
       }} onView={view => compareCommands.current?.view(view)} />}
-    {photo.enabled && !loading && !error && <button className="photo-status" aria-label={`Foto · ${photoStatus} · Fotomodus beenden`} title="Fotomodus beenden" onClick={() => setPhoto({ ...photo, enabled: false })}>Foto · {photoStatus} <X size={13} /></button>}
+    {realtimeStatus==='fallback' && !loading && !error && <div className="scene-light-fallback" role="status">Echtzeitlicht · kompatible Beleuchtung</div>}
     {!comparison && mode === 'orbit' && !loading && !error && <button className="window-edit-toggle" aria-label="Fenstermodus" aria-pressed={editingWindows} title="Fenster bearbeiten" onClick={() => { setEditingWindows(value => !value); setFacadeTarget(null); setWindowError(''); closeSettingsMenu() }}><PanelsTopLeft size={17} /><span>Fenster</span></button>}
-    {architectStudy && mode === 'walk' && currentFloor === 'EG' && !loading && !error && !photo.enabled &&
+    {architectStudy && mode === 'walk' && currentFloor === 'EG' && !loading && !error &&
       <LivingViewPresets views={Object.keys(livingViews) as LivingView[]} onView={name=>commands.current?.livingView(name)}/>}
     {!comparison && mode === 'orbit' && roof && !loading && !error &&
       <ExteriorViewPresets onView={view=>commands.current?.presetView(view)}/>}
@@ -1139,30 +1220,11 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           <button type="button" aria-pressed={settings.hour === 23} onClick={() => update({ hour: 23 })}>Nacht</button>
         </div>
         <div className="scene-quick-row">
-          {photo.enabled ? <>
-            <label htmlFor="photo-lamps">Licht · Haus Ost</label>
-            <select id="photo-lamps" value={photo.lamps} onChange={event => setPhoto({ ...photo, lamps: event.target.value as PhotoOptions['lamps'] })}>
-              <option value="auto">Automatisch</option><option value="on">Alle an</option><option value="off">Alle aus</option>
-            </select>
-          </> : <>
-            <span className="scene-quick-label">Licht</span>
-            <div className="lighting-mode" role="group" aria-label="Beleuchtungsmodus"><button aria-pressed={settings.lightingMode === 'room'} onClick={() => update({ lightingMode: 'room' })}>{lightingCircuits.length ? 'Raumlicht' : 'Tageslicht'}</button><button aria-pressed={settings.lightingMode === 'global'} onClick={() => update({ lightingMode: 'global' })} title="Helle Vorschau mit zusätzlichem Umgebungslicht">Global</button></div>
-          </>}
-        </div>
-        <div className="scene-quick-row">
-          <label htmlFor="photo-backend">Renderqualität</label>
-          <select id="photo-backend" value={photo.enabled ? photo.backend ?? defaultPhotoBackend(mobilePhotoDevice) : 'preview'} onChange={event=>{
-            setPhotoError('')
-            const value=event.target.value
-            setPhoto(previous=>value==='preview' ? {...previous,enabled:false} : {...previous,enabled:true,backend:value as PhotoBackend})
-          }}>
-            <option value="preview">3D-Vorschau · schnell</option>
-            <option value="beauty">Schönrender</option>
-            <option value="pathtracing">{mobilePhotoDevice ? 'Pathtracing · Sparmodus' : 'Pathtracing'}</option>
+          <label htmlFor="lamp-mode">Licht · Haus Ost</label>
+          <select id="lamp-mode" value={settings.lampMode??'auto'} onChange={event=>update({lampMode:event.target.value as SceneSettings['lampMode'], lights:{}})}>
+            <option value="auto">Automatisch</option><option value="on">Alle an</option><option value="off">Alle aus</option>
           </select>
         </div>
-        <a href="./licht.html?variante=sitznische2" target="_blank" rel="noopener" style={{color:'inherit',fontSize:13}}>Lichtstudie öffnen · EG mit Sitznische 2 ↗</a>
-        {photoError && <p className="scene-design-error" role="alert">{photoError}</p>}
       </section>
       <div className="scene-settings-groups">
       {mode === 'walk' || !roof ? <>{interiorSettings}{lightSettings}{facadeSettings}{groundsSettings}</> : <>{facadeSettings}{groundsSettings}{lightSettings}{interiorSettings}</>}
@@ -1190,16 +1252,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       </fieldset>
       <label className="check-setting"><input type="checkbox" checked={settings.transparentGround} onChange={event => update({ transparentGround: event.target.checked })} />Gelände transparent</label>
       </SceneSettingsGroup>
-      <SceneSettingsGroup id="graphics" title="Grafikdetails" description="Belichtung, Spiegel, Renderdiagnose" active={activeSettingsSection} onChange={setActiveSettingsSection}>
-      <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
-        {photo.enabled ? <div className="photo-panel">
-          <p>{photoKind === 'beauty' ? 'Schneller Schönrender: weiches Tageslicht, Raumreflexion und dezente Kontaktschatten. Gleiche 3D-Geometrie, kein Pathtracing. PNG speichert den aktuellen Blick.' : photoKind === 'raster' ? 'Pathtracing nicht verfügbar: kompatibler Schönrender mit optimierter Beleuchtung. PNG speichert den aktuellen Blick.' : mobilePhotoDevice ? 'Echtes Pathtracing im Handy-Sparmodus: Beim Bewegen nur Vorschau. Im Stand wenige kleine Rechenpakete mit GPU-Pausen und begrenzter Auflösung. Nach spätestens 8 bzw. 12 Samples oder Zeitlimit stoppt die Berechnung. Für feinere Bilder bitte Desktop verwenden.' : 'Echtes Pathtracing: Beim Bewegen siehst du die Vorschau. Im Stand verfeinert sich das Bild automatisch. PNG speichert den aktuellen Stand.'}</p>
-          {photoKind !== 'beauty' && <div className="photo-diagnostics"><strong>Grafikdiagnose</strong><p>{photoDiagnostic}</p></div>}
-          <label htmlFor="photo-ev">Belichtung · {photo.ev.toFixed(2)} EV</label>
-          <input id="photo-ev" type="range" min="-3" max="3" step=".25" value={photo.ev} onChange={event => setPhoto({ ...photo, ev: Number(event.target.value) })} />
-          {photoKind === 'pathtracing' && <label className="check-setting"><input type="checkbox" checked={photo.denoise} onChange={event => setPhoto({ ...photo, denoise: event.target.checked })} />{mobilePhotoDevice ? 'Rauschen reduzieren (kleiner Basisfilter)' : 'Rauschen reduzieren (OIDN, wenn verfügbar)'}</label>}
-          <label className="check-setting"><input type="checkbox" checked={photo.high} onChange={event => setPhoto({ ...photo, high: event.target.checked })} />{mobilePhotoDevice && photoKind === 'pathtracing' ? 'Fein · höheres, weiterhin begrenztes Handy-Budget' : 'Fein · höhere Auflösung'}</label>
-        </div> : <p className="scene-advanced-note">Für Belichtung und Foto-Details zuerst Schönrender oder Pathtracing wählen.</p>}
+      <SceneSettingsGroup id="graphics" title="Spiegel" description="Echtzeit-Spiegelungen" active={activeSettingsSection} onChange={setActiveSettingsSection}>
+        <fieldset className="finish-settings"><legend>Darstellung</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
       </SceneSettingsGroup>
       </div>
     </div></details>}

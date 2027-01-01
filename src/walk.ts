@@ -46,6 +46,19 @@ export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera,
   let falling = 0, stopped = false
   const teleport = (point: THREE.Vector3) => { body.setTranslation({ x: point.x, y: point.y + .9, z: point.z }, true); body.setNextKinematicTranslation({ x: point.x, y: point.y + .9, z: point.z }); falling = 0; world.step(); camera.position.set(point.x, point.y + 1.65, point.z) }
   world.step(); teleport(spawn)
+  // Reusing a position across a changed window, ceiling or plan is safe
+  // only if the new physical scene still contains free air and solid support.
+  // Leave the valid spawn untouched on any failure.
+  const tryTeleport=(point:THREE.Vector3)=>{
+    if(![point.x,point.y,point.z].every(Number.isFinite))return false
+    syncOpenings();world.step()
+    const position={x:point.x,y:point.y+.9,z:point.z}
+    const shape=new RAPIER.Capsule(.60,.245)
+    if(world.intersectionWithShape(position,{x:0,y:0,z:0,w:1},shape,undefined,undefined,capsule,body))return false
+    const support=world.castRay(new RAPIER.Ray({x:point.x,y:point.y+.15,z:point.z},{x:0,y:-1,z:0}),.45,true,undefined,undefined,capsule,body)
+    if(!support)return false
+    teleport(point);return true
+  }
   const tick = (steady = false) => {
     if (stopped) return
     // Rest on the floor between inputs: tiny Rapier corrections would otherwise
@@ -77,7 +90,9 @@ export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera,
     const original = door.amount, target = THREE.MathUtils.clamp(amount, 0, 1), position = body.translation()
     const count = Math.max(1, Math.ceil(Math.abs(target - original) * 40))
     for (let index = 1; index <= count; index++) {
-      model.setOpening(id, original + (target - original) * index / count)
+      if (!model.setOpening(id, original + (target - original) * index / count)) {
+        model.setOpening(id, original); syncOpenings(); world.step(); return false
+      }
       const center = door.center.clone().applyMatrix4(door.pivot.matrixWorld)
       const localPlayer = new THREE.Vector3(position.x, position.y, position.z).sub(center).applyQuaternion(door.pivot.getWorldQuaternion(new THREE.Quaternion()).invert())
       if (Math.abs(localPlayer.x) < door.size.x / 2 + .3 && Math.abs(localPlayer.z) < .35 && Math.abs(localPlayer.y) < door.size.y / 2 + .9) { model.setOpening(id, original); return false }
@@ -91,5 +106,5 @@ export function createWalker(model: SceneModel, camera: THREE.PerspectiveCamera,
     const { door } = nearest
     return setOpening(door.id, door.amount > 0 ? 0 : 1)
   }
-  return { keys, moveVector, tick, teleport, setDrempel, setTerraceShade, toggleDoor, setOpening, position: () => body.translation(), dispose() { stopped = true; keys.clear(); moveVector.x = 0; moveVector.y = 0; world.free() } }
+  return { keys, moveVector, tick, teleport, tryTeleport, setDrempel, setTerraceShade, toggleDoor, setOpening, position: () => body.translation(), dispose() { stopped = true; keys.clear(); moveVector.x = 0; moveVector.y = 0; world.free() } }
 }
