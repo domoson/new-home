@@ -12,6 +12,10 @@ const wall = (id: string, x: number, z: number, width: number, depth: number, he
 // Dimensions are finished surfaces. The recess stops inside the independent
 // shower service lining. Nothing is carved into the structural timber walls.
 export const hwrWallShift = .09
+// Finished WC privacy return and its concealed cistern share one level top,
+// 100 mm above the normal 1.20 m bathroom window sill. The right edge of
+// the window stays clear (15 mm reveal before the partition).
+export const crossBathPrivacyHeight = 1.30
 export function familyBath(plan: BathPlan) {
   const east = plan === 'ost'
   const head = east ? wall('shower_back',5.735,2.99,1.115,.191,2.6) : wall('shower_back',3.788,q.z-q.screen.thickness,.16,q.depth+q.screen.thickness,2.6)
@@ -22,8 +26,8 @@ export function familyBath(plan: BathPlan) {
   const walls = [
     head,
     east ? wall('glass',5.735,1.96,.01,1.03,2.12) : wall('shower_screen',q.x,q.z-q.screen.thickness,q.screen.length,q.screen.thickness,q.screen.height),
-    east ? wall('privacy',3.788,2.045,.90,.12,1.42) : wall('privacy',5.97,.527,.10,.77,1.42),
-    east ? wall('cistern',3.788,2.165,.18,1.016,1.18) : wall('cistern',5.97,.347,.88,.18,1.18),
+    east ? wall('privacy',3.788,2.045,.90,.12,1.42) : wall('privacy',5.97,.527,.10,.77,crossBathPrivacyHeight),
+    east ? wall('cistern',3.788,2.165,.18,1.016,1.18) : wall('cistern',5.97,.347,.88,.18,crossBathPrivacyHeight),
   ]
   const furniture: Furniture[] = [
     fixture('vanity','sink',2.644,.357,1.40,.51,.86),
@@ -69,7 +73,7 @@ export function furnishFamilyFloor(floor: Floor, plan: BathPlan) {
     room.color = '#e6ded2'
     room.note = (plan==='ost'
       ? 'Walk-in-Dusche 180 × 110 cm im Osten, 103 cm Festglas und 77 cm seitlicher Einstieg, 82 cm bis zur Wanne (180 × 78 cm). WC hinter einer 142 cm hohen Wandscheibe, Wäscheauszüge am Fenster.'
-      : 'Querdusche 170 × 108 cm, fester gefliester Sitz 108 × 42 cm, Sitzhöhe 47 cm. Freie Standfläche 128 × 108 cm, seitlicher Einstieg im Osten. Massive Duschwand 150 × 212 cm, 48 cm offen bis zur Decke. Regendusche und erreichbare Mischarmatur mit Handbrause an der Südwand, Haltegriff nahe Sitz. Wanne 172 × 76 cm und WC in der Nordostecke. Unterbau, Haltegriff-Verstärkung, Leitungen, Rutschhemmung und Abdichtung sind in der Werkplanung zu klären.') +
+      : 'Querdusche 170 × 108 cm, fester gefliester Sitz 108 × 42 cm, Sitzhöhe 47 cm. Freie Standfläche 128 × 108 cm, seitlicher Einstieg im Osten. Massive Duschwand 150 × 212 cm, 48 cm offen bis zur Decke. Regendusche und erreichbare Mischarmatur mit Handbrause an der Südwand, Haltegriff nahe Sitz. Wanne 172 × 76 cm und WC in der Nordostecke mit durchgehend 130 cm hoher Schamwand und Vorwand (10 cm über der Fensterbrüstung). Unterbau, Haltegriff-Verstärkung, Leitungen, Rutschhemmung und Abdichtung sind in der Werkplanung zu klären.') +
       ' Schwebender Eichenwaschtisch 140 × 51 cm mit zwei Armaturen, Wandspiegel und 160 cm hoher Handtuchheizung. Sichtschutzglas nach Norden. Entwurf, Gefälle, Leitungen und Abdichtung noch zu prüfen.'
     adjust('sleep-wardrobe',{x:3.448,width:.60})
     adjust('gallery-window-seat',{height:.43})

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import FloorPlan from './FloorPlan'
 import { crossShower as q } from './crossShower'
 import { applyFamilyStudy, initialSettings } from './context'
-import { familyBath } from './familyPlan'
+import { familyBath, crossBathPrivacyHeight } from './familyPlan'
 import { furnitureVolumes, housePlacement, makeFloor, roomArea, wallSolids, type Rect } from './model'
 import { buildScene } from './scene'
 import { emptyDesignLibrary, readSceneSettings, savedSnapshot, startupScene } from './sceneDesigns'
@@ -88,6 +88,13 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
       expect(bath.furniture.some(i=>i.id==='bath-shower-seat')).toBe(false)
     } else {
       const screen=byId('og_bath_shower_screen'), privacy=byId('og_bath_privacy')
+      const cistern=byId('og_bath_cistern')
+      expect(privacy).toMatchObject({height:crossBathPrivacyHeight})
+      expect(cistern).toMatchObject({height:crossBathPrivacyHeight})
+      expect(privacy.z).toBeCloseTo(cistern.z+cistern.depth)
+      const north=og.walls.find(w=>w.id==='north')!,window=north.openings.find(o=>o.id==='o02-bath')!
+      expect(crossBathPrivacyHeight-window.sill).toBeCloseTo(.10)
+      expect(privacy.x-north.x-window.start-window.width).toBeCloseTo(.015)
       expect(screen.z-tub.z-tub.depth).toBeCloseTo(.869,5)
       const dx=privacy.x-screen.x-screen.width, dz=screen.z-privacy.z-privacy.depth
       expect(Math.hypot(dx,dz)).toBeGreaterThan(.86)
@@ -232,6 +239,20 @@ test('B cross-shower tiled seat and screen are the same in room area, actual pla
     expect(dims.y).toBeCloseTo(2.12)
     expect(dims.z).toBeCloseTo(.115)
     expect(scene.group.getObjectByName('bath-glass-edge')).toBeUndefined()
+    // Actual rendered L-shaped wall and cistern: no ledge/step and no
+    // overlap with the window or its moving leaf. Both tops use limestone.
+    const privacy=box('OG-wall-og_bath_privacy'),cistern=box('OG-wall-og_bath_cistern')
+    expect(privacy.max.y-f.elevation).toBeCloseTo(1.30)
+    expect(cistern.max.y).toBeCloseTo(privacy.max.y)
+    expect(privacy.min.z).toBeCloseTo(cistern.max.z)
+    const privacyMesh=scene.group.getObjectByName('OG-wall-og_bath_privacy') as Mesh,cisternMesh=scene.group.getObjectByName('OG-wall-og_bath_cistern') as Mesh
+    expect(privacyMesh.material).toBe(cisternMesh.material)
+    const sashes=scene.doors.filter(d=>d.id.startsWith('OG-o02-bath'))
+    expect(sashes.length).toBeGreaterThan(0)
+    for(const sash of sashes){
+      for(let i=0;i<=45;i++){scene.setOpening(sash.id,i/45);sash.pivot.updateWorldMatrix(true,false);for(let u=0;u<=60;u++)for(const dy of [0,.015,.03,.06])for(const dz of [-.5,.5]){const p=new Vector3(u*sash.size.x/60,dy,dz*sash.size.z).applyMatrix4(sash.pivot.matrixWorld);expect(privacy.containsPoint(p)).toBe(false);expect(cistern.containsPoint(p)).toBe(false)}}
+      scene.setOpening(sash.id,0)
+    }
     const seatBox=box('bath-shower-seat-tiled-seat')
     expect(seatBox.max.y-f.elevation).toBeCloseTo(.47)
     expect(seatBox.min.x-housePlacement.x).toBeCloseTo(q.x)
