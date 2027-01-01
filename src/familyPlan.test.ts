@@ -148,7 +148,7 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
   },60000)
 }
 
-test('family roof fits 25 portrait modules around the south light and north-west work bay', async () => {
+test('family roof fits 24 portrait modules around the south light, north-west work bay and stair rooflight', async () => {
   const {roofWindows,roofWindowsFor,roofPanels,roofHeight,roofEnvelope,area}=await import('./model')
   const {solarPanelsFor,solarRoofWindowsFor,roofAreaGap,solarKwFor,roofSlopeLength}=await import('./solarRoof')
   const {roomDaylight}=await import('./roomDaylight')
@@ -156,8 +156,9 @@ test('family roof fits 25 portrait modules around the south light and north-west
   const s=applyFamilyStudy(initialSettings,'paar')
   const f=makeFloor('DG','east',s.windows,true,s.bathPlan)
   const windows=roofWindowsFor(s.bathPlan)
-  const [a,b,south]=windows
-  expect(windows).toHaveLength(3)
+  const [a,b,south,stairLight]=windows
+  expect(windows).toHaveLength(4)
+  expect(stairLight).toMatchObject({id:'DG-north-stair-skylight',x:2.040,width:.55,length:.98})
   expect(south).toMatchObject({id:roofWindows[1].id,width:.94,length:1.4})
   expect(south.x).toBeCloseTo(2.044,3)
   expect(south.z).toBeCloseTo(7.425,3)
@@ -169,7 +170,7 @@ test('family roof fits 25 portrait modules around the south light and north-west
   expect(area(roofPanels(windows))+area(windows)).toBeCloseTo(area([roofEnvelope()]))
   for(const panel of roofPanels(windows)) for(const w of windows) expect(overlap(panel,w)).toBe(false)
   const pv=solarPanelsFor(s.bathPlan)
-  expect(pv.filter(p=>p.side==='north')).toHaveLength(11)
+  expect(pv.filter(p=>p.side==='north')).toHaveLength(10)
   const panels=pv.filter(p=>p.side==='south')
   expect(panels).toHaveLength(14)
   expect(panels.every(p=>p.portrait && p.width<p.length)).toBe(true)
@@ -180,7 +181,7 @@ test('family roof fits 25 portrait modules around the south light and north-west
     expect(p.t).toBeGreaterThan(.50)
     for(const q of panels) if(p!==q) expect(roofAreaGap(p,q)).toBeGreaterThanOrEqual(.02-1e-8)
   }
-  expect(solarKwFor(s.bathPlan)).toBeCloseTo(11.5)
+  expect(solarKwFor(s.bathPlan)).toBeCloseTo(11.04)
   for(const p of pv) {
     for(const w of solarRoofWindowsFor(s.bathPlan).filter(w=>w.side===p.side)) expect(roofAreaGap(p,w)).toBeGreaterThan(.20)
     expect(p.t+p.length).toBeLessThan(roofSlopeLength(p.side)-.2)
@@ -192,14 +193,14 @@ test('family roof fits 25 portrait modules around the south light and north-west
   expect(roofHeight(chair.z+chair.depth)).toBeGreaterThan(2)
   expect(roomDaylight('DG','east',s.windows,s.bathPlan).find(r=>r.id==='DG-child-north')!.glazing)
     .toBeCloseTo(2*.94*1.4+.82*2.22)
-  expect(openingLabels(f).filter(o=>o.id.includes('skylight'))).toHaveLength(3)
+  expect(openingLabels(f).filter(o=>o.id.includes('skylight'))).toHaveLength(4)
   const scene=buildScene('DG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
   try {
     for(const w of windows) {
       expect(scene.doors.some(d=>d.id===w.id)).toBe(true)
       expect(scene.group.getObjectByName(w.id+'-roller')).toBeDefined()
     }
-    expect((scene.group.getObjectByName('solar-module-black-frames') as import('three').InstancedMesh).count).toBe(25)
+    expect((scene.group.getObjectByName('solar-module-black-frames') as import('three').InstancedMesh).count).toBe(24)
     expect((scene.group.getObjectByName('solar-glass-south') as import('three').InstancedMesh).count).toBe(14)
   } finally {scene.dispose()}
 })

@@ -22,7 +22,7 @@ test('two 94×140 cm windows share a single inner opening while the exterior 120
   expect(p.gap.x).toBeCloseTo(1.79);expect(p.gap.z).toBeCloseTo(1.75);expect(p.bounds.width).toBeCloseTo(2)
   expect(windows.slice(0,2).every(w=>w.width===.94&&w.length===1.40&&overlaps(p.gap,w)<1e-8)).toBe(true)
   expect(roofPanels(windows).reduce((sum,r)=>sum+overlaps(r,p.gap),0)).toBeCloseTo(area([p.gap]),8)
-  expect(solarPanelsFor(plan)).toHaveLength(25);expect(solarKwFor(plan)).toBeCloseTo(11.5)
+  expect(solarPanelsFor(plan)).toHaveLength(24);expect(solarKwFor(plan)).toBeCloseTo(11.04)
   for(const panel of solarPanelsFor(plan)){
     const a=roofZ(panel.side,panel.t),b=roofZ(panel.side,panel.t+panel.length),bounds={x:panel.x,z:Math.min(a,b),width:panel.width,depth:Math.abs(a-b)}
     expect(overlaps(bounds,p.gap)).toBeLessThan(1e-8)
@@ -58,7 +58,7 @@ test('real room scene: uninterrupted inner recess, shallow outer connector, sepa
  }finally{scene.dispose()}
 },30000)
 
-test.each(['sitznische','sitznische2'])('real %s URL also keeps open shared roof-window recess and 25 PV modules',async variant=>{
+test.each(['sitznische','sitznische2'])('real %s URL also keeps open shared roof-window recess and 24 PV modules',async variant=>{
  vi.stubGlobal('location',{search:`?variante=${variant}`});vi.resetModules()
  const [{buildScene},{initialSettings},{seatNicheVariantId}]=await Promise.all([import('./scene'),import('./context'),import('./seatNicheStudy')])
  expect(seatNicheVariantId).toBe(variant)
@@ -68,6 +68,6 @@ test.each(['sitznische','sitznische2'])('real %s URL also keeps open shared roof
   expect(scene.group.getObjectByName('paired-skylight-shared-header')).toBeDefined()
   expect(scene.doors.some(d=>d.id==='DG-north-skylight-pair')).toBe(true)
   const solar=scene.group.getObjectByName('solar-module-black-frames') as THREE.InstancedMesh
-  expect(solar.count).toBe(25)
+  expect(solar.count).toBe(24)
  }finally{scene.dispose();vi.stubGlobal('location',undefined)}
 },60000)
