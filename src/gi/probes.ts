@@ -478,7 +478,9 @@ export function createProbeSolver(grid:Grid,staticGeometry:Triangles){
         const minimum=(state.stairPrior?.[grid.labels[i]]??0)*state.daylight
         if(minimum>0){ 
           const current=luma(prev[pos],prev[pos+1],prev[pos+2])
-          const missing=Math.max(0,minimum-current)
+          // Smooth daylight floor. Keep the gradient from the probe
+          // transport even in the dim half of a connected landing.
+          const missing=minimum*minimum/(minimum+2*current)
           prev[pos]+=missing*1.04;prev[pos+1]+=missing;prev[pos+2]+=missing*.92
         }
         const lum=Math.max(.00001,luma(prev[pos],prev[pos+1],prev[pos+2]))

@@ -106,6 +106,7 @@ export function interiorAccents(weave: THREE.Texture, registry: THREE.Material[]
       const binding = mesh(new RoundedBoxGeometry(2.46, .010, 2.38, 2, .0045), border, 'Teppich · eingefasster Rand')
       const field = mesh(new RoundedBoxGeometry(2.41, .004, 2.33, 2, .0019), rug, 'Teppich · Wollstruktur')
       field.position.y = .0052
+      field.userData.rugReceiver = true
       group.add(binding, field)
       return group
     },

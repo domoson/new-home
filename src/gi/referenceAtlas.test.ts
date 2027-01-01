@@ -141,3 +141,15 @@ test('extra near-floor contact responds only to actual support triangles and lea
   expect(contactOcclusion(bvh,far,n,a,b,64,[0,count])).toBeCloseTo(1)
   geometry.dispose()
 })
+
+test('directional contacts identify which side blocks the incoming light and clear between texels',()=>{
+  const geometry=new T.BoxGeometry(.05,1,1).translate(.075,.5,0)
+  const bvh=new MeshBVH(geometry),moment=new T.Vector3()
+  const occlusion=contactOcclusion(bvh,new T.Vector3(),n,a,b,64,undefined,moment)
+  expect(occlusion).toBeLessThan(1)
+  expect(moment.x).toBeGreaterThan(.05)
+  expect(Math.abs(moment.z)).toBeLessThan(moment.x)
+  expect(contactOcclusion(bvh,new T.Vector3(-3,0,0),n,a,b,64,undefined,moment)).toBe(1)
+  expect(moment.length()).toBe(0)
+  geometry.dispose()
+})

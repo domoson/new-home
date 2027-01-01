@@ -1,3 +1,4 @@
+import {techStairEnclosure} from '../techStairEnclosure'
 import {materialReflectance} from './textureAlbedo'
 import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged } from '../lightCalibration'
 import * as T from 'three'
@@ -77,10 +78,21 @@ function pointInRect(p:Rect,x:number,z:number){
 function planarDistance(p:Rect,x:number,z:number){
   return Math.hypot(Math.max(p.x-x,0,x-p.x-p.width),Math.max(p.z-z,0,z-p.z-p.depth))
 }
-function domainFloorLabel(d:Domain,f:Floor,x:number,z:number){
+// The EG service room extends underneath the north flight. Its 2D
+// footprint ends at two different soffit heights. Bake those boundaries
+// into the label texture alongside the air-space above the lining.
+const soffits=techStairEnclosure().filter(part=>part.id.endsWith('soffit-west')||part.id.endsWith('soffit-east'))
+function splitHeight(f:Floor,x:number,z:number){
+  if(f.id!=='EG')return 0
+  const part=soffits.find(r=>pointInRect(r,x,z))
+  return part?part.bottom+part.height:0
+}
+function domainFloorLabel(d:Domain,f:Floor,x:number,z:number,y=f.elevation){
   // Exact room polygon first. Stair opening belongs to the actual air space.
   if(x<house.west-.001||x>house.east+.001||z<house.north-.001||z>house.south+.001)return 0
   if(f.entryRecess&&pointInRect(f.entryRecess,x,z))return 0
+  const split=splitHeight(f,x,z)
+  if(split && y>=split)return d.regions.get(f.id+'-stairs')??0
   const r=f.rooms.find(r=>r.parts.some(p=>pointInRect(p,x,z)))
   if(r)return d.regions.get(f.id+'-'+r.id)??0
   if(stairOpeningPartsFor(f.id).some(p=>pointInRect(p,x,z)))return d.regions.get(f.id+'-stairs')??0
@@ -110,7 +122,7 @@ function roomLabelAt(domains:Domain[],world:T.Vector3) {
     if(!f)continue
     if(f.id==='DG'&&local.y>roofInnerElevation(local.z)+.018)continue
     if(f.id!=='DG'&&local.y>f.elevation+f.height+.33)continue
-    const label=domainFloorLabel(d,f,local.x,local.z)
+    const label=domainFloorLabel(d,f,local.x,local.z,local.y)
     if(label)return label
   }
   return 0
@@ -128,11 +140,10 @@ function domainsFor(model:SceneModel,floors:Floor[],settings:SceneSettings,furni
     const regions=new Map<string,number>()
     for(const f of plans){
       for(const r of f.rooms)regions.set(f.id+'-'+r.id,next++)
-      // A low balustrade is not a full-height room partition. In DG the
-      // stair opening, parapet and landing share one continuous attic air
-      // space. Separate interpolation IDs here create a hard dark seam on
-      // the exposed plaster ends, even when both sides see the same lamp.
-      const landing=f.id==='DG'?stairLanding(f):undefined
+      // The stair and its open landing share the same air. Separate
+      // interpolation IDs were making the opening bright and the adjacent
+      // landing almost black, especially where a riser blocks a grid row.
+      const landing=f.id==='KG'?undefined:stairLanding(f)
       regions.set(f.id+'-stairs',landing?(regions.get(f.id+'-'+landing.id)??next++):next++)
     }
     result.push({side,group,matrix,inverse,plans,regions,offsetZ:new T.Vector3().setFromMatrixPosition(matrix).z})
@@ -266,10 +277,28 @@ export function buildGiLayout(model:SceneModel,settings:SceneSettings,floors:Flo
       if(!floor)continue
       local.copy(p).applyMatrix4(d.inverse)
       label=domainFloorLabel(d,floor,local.x,local.z)
-      if(label)break
+      if(!label)continue
+      const index=((f*labelDims.y+z)*labelDims.x+x)*4
+      labelBytes[index]=label;labelBytes[index+3]=255
+      // EG has no stair down to KG. Its unused G stores the room
+      // above the soffit, A stores its height in centimetres (255 = none).
+      const split=splitHeight(floor,local.x,local.z)
+      if(split){
+        labelBytes[index+1]=d.regions.get('EG-stairs')??0
+        labelBytes[index+3]=Math.round(split*100)
+      }
+      // Only a real void in the UPPER slab joins two neighbouring layers.
+      // G = downstairs room, B = upstairs room. Keep per-side IDs so the
+      // neighbour never borrows light and a cut floor cannot see a hidden one.
+      for(const delta of [-1,1]){
+        const upper=allIds[Math.max(f,f+delta)]
+        if(upper!=='OG'&&upper!=='DG')continue
+        const adjacent=d.plans.find(plan=>plan.id===allIds[f+delta])
+        if(!adjacent||!stairOpeningPartsFor(upper).some(r=>pointInRect(r,local.x,local.z)))continue
+        labelBytes[index+(delta<0?1:2)]=domainFloorLabel(d,adjacent,local.x,local.z,delta<0?floor.elevation-.01:adjacent.elevation+.01)
+      }
+      break
     }
-    const index=((f*labelDims.y+z)*labelDims.x+x)*4
-    labelBytes[index]=label;labelBytes[index+3]=255
   }
   return {domains,grid,labels:{origin:labelOrigin,step:labelStep,dims:labelDims,bytes:labelBytes},apertures:domains.flatMap(sourcesFor),exterior,recess}
 }
@@ -494,7 +523,7 @@ function transitionFallback(layout:Layout,snapshot:SourceSnapshot,topology:Regio
       if(label)area.set(label,(area.get(label)??0)+room.parts.reduce((n,p)=>n+p.width*p.depth,0))
     }
     const label=d.regions.get(f.id+'-stairs')
-    if(label)area.set(label,(area.get(label)??0)+stairOpeningPartsFor(f.id).reduce((n,p)=>n+p.width*p.depth,0))
+    if(label&&!f.rooms.some(r=>d.regions.get(f.id+'-'+r.id)===label))area.set(label,(area.get(label)??0)+stairOpeningPartsFor(f.id).reduce((n,p)=>n+p.width*p.depth,0))
   }
   const add=(id:number,rgb:XYZ,energy:number)=>{for(let k=0;k<3;k++)colors[id*3+k]+=rgb[k]*energy/Math.max(3,area.get(id)??8)}
   for(const lamp of snapshot.light.lamps){
@@ -540,6 +569,7 @@ export const GI_ROOM_SUPPORT_RANGE=[.025,.19] as const
 const shaderCommon=`
 uniform highp sampler3D giEnergy,giDirection;
 uniform sampler2D giRooms,giRoomMean,giLampDirect,giRegionState;
+vec3 giContactFlow;
 float giTransitionRegion,giFineDirectFraction;
 #ifdef GI_SURFACE_REFINED
 uniform sampler2D giSurface;
@@ -552,19 +582,22 @@ uniform vec3 giOrigin,giDims;
 uniform vec4 giRoomGrid;
 uniform vec2 giHouseZ;
 uniform vec4 giExteriorEnvelopes[2],giEntryRecess;
-uniform float giStep,giBlend,giSpillEnabled;
+uniform float giStep,giBlend,giSpillEnabled,giSunlit;
 varying vec3 giWorldPosition;
-float giRoom(vec3 p){
+vec3 giRoomsAt(vec3 p){
   int level=p.y>=6.03 ? 3 : p.y>=3.03 ? 2 : p.y>=0.0 ? 1 : 0;
-  if(p.y< -2.91)return 0.;
+  if(p.y< -2.91)return vec3(0.);
   // Room map is two-dimensional by storey, but attic receivers terminate at
   // the actual roof underside rather than lighting the roof/PV outdoors.
   float z=p.z-(p.x<0. ? giHouseZ.y : giHouseZ.x);
-  if(level==3 && p.y>6.03+${house.knee} + min(z-${house.north},${house.south}-z)*${Math.tan(house.pitch*Math.PI/180)}+.015)return 0.;
+  if(level==3 && p.y>6.03+${house.knee} + min(z-${house.north},${house.south}-z)*${Math.tan(house.pitch*Math.PI/180)}+.015)return vec3(0.);
   vec2 ij=floor((p.xz-giRoomGrid.xy)/.10);
-  if(ij.x<0. || ij.y<0. || ij.x>=giRoomGrid.z || ij.y>=giRoomGrid.w)return 0.;
-  return round(texelFetch(giRooms,ivec2(int(ij.x),int(ij.y)+level*int(giRoomGrid.w)),0).r*255.);
+  if(ij.x<0. || ij.y<0. || ij.x>=giRoomGrid.z || ij.y>=giRoomGrid.w)return vec3(0.);
+  vec4 rooms=round(texelFetch(giRooms,ivec2(int(ij.x),int(ij.y)+level*int(giRoomGrid.w)),0)*255.);
+  if(level==1 && rooms.a<255. && rooms.g>.5 && p.y>=rooms.a*.01)rooms.r=rooms.g;
+  return rooms.rgb;
 }
+float giRoom(vec3 p){return giRoomsAt(p).r;}
 bool giWithin(vec4 bounds,vec2 xz){return all(greaterThanEqual(xz,bounds.xy))&&all(lessThanEqual(xz,bounds.zw));}
 bool giOutside(vec3 p){
   if(p.y<${construction.terrain-.10})return false;
@@ -627,6 +660,16 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
       exterior=true;region=${GI_EXTERIOR.toFixed(1)};
     #endif
   }
+  // Share the trilinear footprint through the actual stair aperture.
+  // Both sides use the same pair at the boundary, including the fallback
+  // room means when the nearest probes are inside the stair structure.
+  float other=0., across=0.;
+  float seam=p.y<4.53 ? 3.03 : 6.03;
+  if(!exterior && abs(p.y-seam)<giStep){
+    vec3 rooms=giRoomsAt(p);
+    other=p.y<seam?rooms.b:rooms.g;
+    if(other>.5)across=1.-smoothstep(0.,giStep,abs(p.y-seam));
+  }
   giTransitionRegion=region;
   vec3 grid=(p-giOrigin)/giStep;
   if(exterior&&(any(lessThan(grid,vec3(-1.)))||any(greaterThan(grid,giDims))))return false;
@@ -638,12 +681,16 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
     ivec3 q=cell+ivec3(x,y,z);
     if(any(lessThan(q,ivec3(0)))||any(greaterThanEqual(q,ivec3(giDims))))continue;
     vec4 dir=texelFetch(giDirection,q,0);
-    if(abs(round(dir.a*255.)-region)>.25)continue;
+    float id=round(dir.a*255.);
+    float connected=id==region?1.:(id==other?across:0.);
+    if(connected<=0.)continue;
     vec4 e=texelFetch(giEnergy,q,0);
-    float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(z==0?1.-f.z:f.z)*e.a;
+    float w=(x==0?1.-f.x:f.x)*(y==0?1.-f.y:f.y)*(z==0?1.-f.z:f.z)*e.a*connected;
     vec3 rgb=e.rgb*e.rgb*${GI_MAX_ENERGY.toFixed(1)};
     irradiance+=rgb*w;
-    flow+=(dir.rgb*2.-1.)*w;
+    // A dark probe has no directional power. Interpolate the first
+    // moment, not unit directions, before subtracting local spotlights.
+    flow+=(dir.rgb*2.-1.)*w*dot(rgb,vec3(.2126,.7152,.0722));
     strength+=w;
     for(int k=0;k<2;k++){
       if(exterior||giLocalPos[k].w<0.)continue;
@@ -660,17 +707,24 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
   vec4 mean=exterior?vec4(0.):texelFetch(giRoomMean,ivec2(int(region),0),0);
   float support=smoothstep(${GI_ROOM_SUPPORT_RANGE[0]},${GI_ROOM_SUPPORT_RANGE[1]},strength);
   vec3 roomEnergy=mean.rgb*mean.rgb*${GI_MAX_ENERGY.toFixed(1)}*.84;
+  if(across>0.){
+    vec4 peer=texelFetch(giRoomMean,ivec2(int(other),0),0);
+    if(peer.a>.5){
+      roomEnergy=mix(roomEnergy,peer.rgb*peer.rgb*${GI_MAX_ENERGY.toFixed(1)}*.84,mean.a>.5?.5*across:1.);
+      mean.a=1.;
+    }
+  }
   if(strength<${GI_ROOM_SUPPORT_RANGE[0]}){
     if(mean.a<.5)return false;
     irradiance=roomEnergy;flow=vec3(0.);strength=${GI_ROOM_SUPPORT_RANGE[1]};
     return true;
   }
   irradiance/=strength;flow/=strength;direct/=strength;
-  if(exterior)return true;
+  if(exterior){flow/=max(.00001,dot(irradiance,vec3(.2126,.7152,.0722)));return true;}
   // Remove exactly the cached direct component replaced by a shadowed local
   // GPU spotlight. Indirect transport from that lamp stays in the atlas.
   vec3 luma=vec3(.2126,.7152,.0722);
-  vec3 moment=flow*max(.00001,dot(irradiance,luma));
+  vec3 moment=flow;
   for(int k=0;k<2;k++){
     if(giLocalPos[k].w<0.)continue;
     vec3 incoming=normalize(giLocalPos[k].xyz-p);
@@ -741,7 +795,7 @@ void giRefineSurface(vec3 P,vec3 N,inout vec3 energy,inout vec3 flow) {
 #endif
 `
 const shaderOverride=`
-  giFineDirectFraction=0.;
+  giFineDirectFraction=0.;giContactFlow=vec3(0.);
   if(giBlend>.001){
     vec3 normalWorld=inverseTransformDirection(normal,viewMatrix);
     vec3 irradiance,flow;
@@ -776,7 +830,8 @@ const shaderOverride=`
       }
     }
     if(giValid){
-      float directional=clamp(1.+1.06*dot(normalWorld,flow),.21,2.06);
+      if(!exterior)giContactFlow=flow;
+      float directional=clamp(1.+mix(1.06,1.38,giSunlit)*dot(normalWorld,flow),.16,2.38);
       float blend=giBlend*smoothstep(${GI_ROOM_SUPPORT_RANGE[0]},${GI_ROOM_SUPPORT_RANGE[1]},weight);
       // Replace (do NOT add) the legacy indoor diffuse/ambient contribution.
       // Direct sun and its shadow map still enter Three's direct response.
@@ -785,13 +840,27 @@ const shaderOverride=`
         // diffuse radiance from actual windows is added only where received,
         // never as a façade/ground flood or camera-relative spotlight.
         reflectedLight.indirectDiffuse+=material.diffuseColor*irradiance*max(0.,dot(normalWorld,flow))*blend;
-      }else reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseColor*irradiance*directional,blend);
+      }else{
+        // Keep daylight headroom for the direct sun. A single luminance
+        // shoulder preserves hue and texture contrast near large openings.
+        vec3 diffuseField=irradiance*directional;
+        float brightness=dot(diffuseField,vec3(.2126,.7152,.0722));
+        diffuseField/=1.+giSunlit*(.14+.24*brightness);
+        reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseColor*diffuseField,blend);
+      }
       vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
       vec3 reflection=reflect(-eye,normalWorld);
       float gloss=pow(1.-material.roughness,2.);
       float fresnel=.04+.40*pow(1.-clamp(dot(normalWorld,eye),0.,1.),5.);
       vec3 reflected=irradiance*max(.20,1.+dot(reflection,flow))*mix(vec3(fresnel),diffuseColor.rgb,metalnessFactor)*gloss;
-      if(!exterior)reflectedLight.indirectSpecular+=reflected*blend*.22;
+      if(!exterior){
+        // A broad sky lobe from the actual local incoming direction.
+        // No camera-mounted fill, and no glint after closing the blinds.
+        float coherence=length(flow);
+        float alignment=max(0.,dot(reflection,flow)/max(.001,coherence));
+        float highlight=pow(alignment,mix(18.,2.,material.roughness))*coherence;
+        reflectedLight.indirectSpecular+=reflected*blend*(.22+giSunlit*highlight*2.1);
+      }
     }
   }
   // REALTIME_GI_BAKED_BLEND
@@ -874,7 +943,7 @@ export function createRealtimeGi(options:Options){
     giRoomGrid:{value:new T.Vector4(...layout.labels.origin.toArray(),...layout.labels.dims.toArray())},
     giHouseZ:{value:new T.Vector2(layout.domains[0]?.offsetZ??0,layout.domains[1]?.offsetZ??layout.domains[0]?.offsetZ??0)},
     giExteriorEnvelopes:{value:[envelopeUniform(layout.exterior[0]),envelopeUniform(layout.exterior[1])]},giEntryRecess:{value:envelopeUniform(layout.recess)},
-    giBlend:{value:0},giSpillEnabled:{value:0},
+    giSunlit:{value:0},giBlend:{value:0},giSpillEnabled:{value:0},
   }
   const hooks=new Map<T.MeshStandardMaterial,{compile:T.MeshStandardMaterial['onBeforeCompile'];key:T.MeshStandardMaterial['customProgramCacheKey'];ourCompile:T.MeshStandardMaterial['onBeforeCompile']}>()
   function installMaterials(){
@@ -917,19 +986,24 @@ export function createRealtimeGi(options:Options){
   function setLighting(s:SceneSettings){
     const solar=sunPosition(s.hour,s.season),up=Math.sin(solar.altitude),day=T.MathUtils.smoothstep(up,-.08,.35)
     const direction=new T.Vector3(-Math.sin(solar.azimuth)*Math.cos(solar.altitude),up,Math.cos(solar.azimuth)*Math.cos(solar.altitude)).normalize()
+    uniforms.giSunlit.value=day
     const sunStrength=up>0?3.7*Math.min(1,up*3):0
     const bounds=new T.Box3().setFromPoints(layout.domains.flatMap(d=>[
       new T.Vector3(0,0,0).applyMatrix4(d.matrix),new T.Vector3(house.width,roofInnerElevation(house.depth/2),house.depth).applyMatrix4(d.matrix)]))
     const centre=bounds.getCenter(new T.Vector3())
     sun.target.position.copy(centre);sun.position.copy(centre).addScaledVector(direction,40)
     sun.target.updateMatrixWorld();sun.updateMatrixWorld()
-    sun.intensity=sunStrength;sun.color.set(up<.25?'#ffd3ab':'#fff4e1');sun.castShadow=sunStrength>.001
+    // The worker already normalizes first-bounce energy separately.
+    // Increase beam/sky contrast without multiplying indirect transport.
+    sun.intensity=sunStrength*2.35;sun.color.set('#ffd3ab').lerp(new T.Color('#fff1dc'),T.MathUtils.smoothstep(up,.12,.65));sun.castShadow=sunStrength>.001
     const shadowExtent=Math.max(12,bounds.getSize(new T.Vector3()).length()*.65)
     const c=sun.shadow.camera
     c.left=-shadowExtent;c.right=shadowExtent;c.top=shadowExtent;c.bottom=-shadowExtent;c.near=8;c.far=75;c.updateProjectionMatrix()
     const mapSize=Math.min(renderer.capabilities.maxTextureSize,options.mobile?2048:3072)
     if(sun.shadow.mapSize.x!==mapSize){sun.shadow.mapSize.setScalar(mapSize);sun.shadow.map?.dispose();sun.shadow.map=null}
-    sun.shadow.radius=2.2;sun.shadow.bias=-.00016;sun.shadow.normalBias=.030
+    // Keep the bias below the width of the reveal/roller guides. The old
+    // 30 mm normal offset detached the shade shadow from its frame.
+    sun.shadow.radius=1.6;sun.shadow.bias=-.000045;sun.shadow.normalBias=.007
     // A real shadowed sun is the only directional exterior light. Hemisphere
     // lights the open landscape; indoor diffuse is replaced by the cache.
     sky.intensity=0;sky.castShadow=false
@@ -957,7 +1031,6 @@ export function createRealtimeGi(options:Options){
         const landing=stairLanding(f)
         const indoor=roomDaylight(f.id,d.side,windows,f.bathPlan,!!f.entryRecess,f.galleryPlan,amounts)
         const source=indoor.find(r=>r.id===f.id+'-stairs')
-        const landingSource=indoor.find(r=>r.id===f.id+'-'+landing?.id)
         const landingId=d.regions.get(f.id+'-'+landing?.id)??0
         const stairsId=d.regions.get(f.id+'-stairs')??0
         let area=0,transmitted=0
@@ -972,9 +1045,10 @@ export function createRealtimeGi(options:Options){
         const transmission=area>0?transmitted/area:inheritedTransmission*.85
         inheritedTransmission=transmission
         if(!source||source.strength<=0||transmission<=.001)continue
-        const energy=Math.min(.57,source.strength*.64)*transmission
+        // Account for indirect daylight lost by the coarse lattice at
+        // narrow turns, without clamping the stair to a uniform wall colour.
+        const energy=Math.min(.18,source.strength*.21)*transmission
         if(stairsId)stairPrior[stairsId]=energy
-        if(landingId&&landingId!==stairsId&&landingSource&&landingSource.glazing===0&&landing?.id!=='living')stairPrior[landingId]=energy*.88
       }
     }
     lightState={daylight:day,sunDir:asXYZ(direction),sunStrength,apertures,lamps:fixture.lamps,shades,stairPrior}

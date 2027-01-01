@@ -133,7 +133,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
     westHouseView: settings.westHouseView !== undefined ? choice(settings.westHouseView, ['shell', 'detailed', 'hidden'])
       : settings.showWestHouse === undefined ? initialSettings.westHouseView : boolean(settings.showWestHouse) ? 'detailed' : 'hidden',
     people: boolean(settings.people), peopleMoving: boolean(settings.peopleMoving), surroundings: boolean(settings.surroundings), landscaping: gardenStyle!=='none', gardenStyle, transparentGround: boolean(settings.transparentGround),
-    hour: number(settings.hour, 0, 23.75), exposureEV:clampExposureEV(settings.exposureEV), season: choice(settings.season, ['summer', 'spring', 'winter']),
+    hour: number(settings.hour, 0, 23.75), exposureEV:clampExposureEV(settings.exposureEV), season: choice(settings.season, ['summer', 'spring', 'winter', 'march']),
     // Retain the old saved field for compatibility. It no longer selects a renderer.
     lightingMode: settings.lightingMode === undefined ? 'room' : choice(settings.lightingMode, ['room', 'global']),
     lampMode: settings.lampMode === undefined ? 'auto' : choice(settings.lampMode, ['auto', 'on', 'off']),

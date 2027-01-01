@@ -41,7 +41,7 @@ import type { RealtimeViewPose } from './variantView'
 import { createScalePeople, familySizes } from './scalePeople'
 import { daylightLevels } from './lighting'
 import { createOutdoorLighting } from './outdoorLighting'
-import { facadeCompositions, finishes, initialSettings, siteBoundary, sunPosition, woodProfiles, woodTones } from './context'
+import { facadeCompositions, finishes, initialSettings, siteBoundary, studySun, sunPosition, woodProfiles, woodTones } from './context'
 import { applyFacadeStudy, facadeStudies, facadeStudyAppearance, facadeStudyById, facadeStudyId } from './facadeStudies'
 import type { FacadeStudyAppearance } from './facadeStudies'
 import { ceilingFinishes } from './interiorCeiling'
@@ -1315,7 +1315,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const exposureText=exposureEV===0?'0 EV · automatisch':`${exposureEV>0?'+':''}${exposureEV.toFixed(1).replace('.',',')} EV`
   const lightSettings = (
       <SceneSettingsGroup id="light" title="Licht & Sonnenschutz" description="Datum, Belichtung und Raffstores" active={activeSettingsSection} onChange={setActiveSettingsSection}>
-        <fieldset className="sun-settings"><legend>Sonnenlicht</legend><label htmlFor="sun-season">Datum</label><select id="sun-season" value={settings.season} onChange={event => update({ season: event.target.value as SceneSettings['season'] })}><option value="spring">20. März · MEZ</option><option value="summer">21. Juni · MESZ</option><option value="winter">21. Dezember · MEZ</option></select><output className="sun-altitude">{solar.altitude > 0 ? `Sonnenhöhe ${Math.round(solar.altitude * 180 / Math.PI)}°` : 'Sonne unter dem Horizont'}</output></fieldset>
+        <fieldset className="sun-settings"><legend>Sonnenlicht</legend><label htmlFor="sun-season">Datum</label><select id="sun-season" value={settings.season} onChange={event => update({ season: event.target.value as SceneSettings['season'] })}><option value="march">4. März · MEZ</option><option value="spring">20. März · MEZ</option><option value="summer">21. Juni · MESZ</option><option value="winter">21. Dezember · MEZ</option></select><output className="sun-altitude">{solar.altitude > 0 ? `Sonnenhöhe ${Math.round(solar.altitude * 180 / Math.PI)}°` : 'Sonne unter dem Horizont'}</output></fieldset>
         <fieldset className="sun-settings exposure-settings"><legend>Belichtung</legend>
           <div className="exposure-heading"><label htmlFor="exposure-ev">Bildhelligkeit</label><output htmlFor="exposure-ev">{exposureText}</output></div>
           <input id="exposure-ev" aria-label="Belichtung" aria-valuetext={exposureText} type="range" min={EXPOSURE_EV_MIN} max={EXPOSURE_EV_MAX} step={EXPOSURE_EV_STEP} value={exposureEV} onChange={event=>update({exposureEV:clampExposureEV(Number(event.target.value))})}/>
@@ -1410,7 +1410,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         <div className="scene-quick-time"><label htmlFor="sun-hour"><Sun size={16} aria-hidden="true" />Tageszeit</label><output htmlFor="sun-hour">{clock}</output></div>
         <input id="sun-hour" type="range" min="0" max="23.75" step=".25" value={settings.hour} aria-valuetext={clock + ' Uhr'} onChange={event => update({ hour: Number(event.target.value) })} />
         <div className="scene-time-presets" role="group" aria-label="Tageszeit auswählen">
-          <button type="button" aria-pressed={settings.hour === 13.5} onClick={() => update({ hour: 13.5 })}>Tag</button>
+          <button type="button" title="Sonnenstand der Lichtstudie · 4. März, 11:15 Uhr" aria-pressed={settings.season===studySun.season && settings.hour===studySun.hour} onClick={() => update(studySun)}>Studie</button>
+          <button type="button" aria-pressed={settings.hour === 13.5} onClick={() => update({ hour: 13.5, season:settings.season==='march'?'summer':settings.season })}>Tag</button>
           <button type="button" aria-pressed={settings.hour === 19} onClick={() => update({ hour: 19 })}>Abend</button>
           <button type="button" aria-pressed={settings.hour === 23} onClick={() => update({ hour: 23 })}>Nacht</button>
         </div>

@@ -109,7 +109,8 @@ test('actual Sitznische short-contact coverage diagnostic: support feet, floor, 
       expect(best.detail).toBeLessThan(.75)// measured visible contact, no painted decal
       expect(best.detail).toBeLessThan(best.coarse-.025)
       expect(Math.abs(detailedFar-baselineFar)).toBeLessThan(.02)
-      expect(shader.fragmentShader).toContain('contactFactor=mix(contactFactor,detail,confidence)')
+      expect(shader.fragmentShader).toContain('visibility=mix(visibility,detail,confidence)')
+      expect(shader.fragmentShader).toContain('dot(giContactFlow,obstruction)')
       expect(shader.fragmentShader.match(/reflectedLight.indirectDiffuse \*=/g)?.length).toBe(1)
       const floorHit=new T.Raycaster(near.p.clone().setY(.05),new T.Vector3(0,-1,0)).intersectObject(floor,false)[0]
       const fa=floorHit.face!

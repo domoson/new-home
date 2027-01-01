@@ -232,7 +232,7 @@
 .scene-quick-settings #sun-hour { margin: 3px 0; height: 28px; }
 .scene-time-presets, .scene-quick-settings .lighting-mode {
   display: grid;
-  grid-template-columns: repeat(3,minmax(0,1fr));
+  grid-template-columns: repeat(4,minmax(0,1fr));
   border: 1px solid #b8c5ba;
   border-radius: 6px;
   overflow: hidden;

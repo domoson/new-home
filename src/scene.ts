@@ -132,6 +132,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   canopyFinish.setComposition(initialAppearance.composition, initialAppearance.woodTone, 'boards')
   const timber = mat('#ffffff', .64, solidOakTexture(textures)), plaster = mat('#ffffff', .92), ceramic = mat('#f4f7f3', .28), linen = mat('#e6e5db'), sage = mat('#9fab94'), teal = mat('#687d77'), dark = mat('#343e3b'), stone = mat('#cfcec6'), plinthMaterial = mat('#858986', .9), roofMaterial = mat(initialAppearance.roof), frameMaterial = mat(initialAppearance.frame)
   const frameInsideMaterial = mat(initialAppearance.frameInside)
+  // Inner faces of the sash sit outside the net floor polygon too.
+  frameInsideMaterial.userData.giWallReveal = true
   const wallReveal=mat('#ffffff',.92);wallReveal.userData.giWallReveal=true
   const roofWindowInterior = mat('#f5f5f2', .71), roofWindowExterior = mat('#484e51', .46), roofWindowSeal = mat('#434747', .92)
   // These white room-facing surfaces are physically *above* the nominal

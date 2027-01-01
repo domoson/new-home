@@ -6,6 +6,32 @@ Es gibt keine separate Umschaltung mehr zwischen Vorschau, Schönrender und
 Pathtracing. Die frühere Lichtstudie bleibt unter [licht.html](./licht.html?variante=sitznische2)
 als festes EG-Referenzmodell verfügbar.
 
+## Sonnenstand und Übergänge
+
+Der Startwert **Studie** entspricht dem realen Sonnenstand am 4. März um 11:15 Uhr
+in Buckenhof. Die Richtung liegt weniger als zwei Grad neben der festen Lichtstudie.
+Der Linkparameter `licht=studie` aktiviert diesen Sonnenstand beim Öffnen auch
+für gespeicherte Entwürfe. Der eigene Belichtungswert bleibt erhalten.
+**Tag** führt vom Studienlicht zurück zum 21. Juni um 13:30 Uhr. Bei den vorher
+wählbaren Jahreszeiten bleibt das eingestellte Datum erhalten. Die archivierte
+Studie unter `licht.html` bleibt unabhängig vom variablen Planer.
+
+Im Lichtatlas teilen sich die offene Treppe und der jeweilige Flur eine
+Raumkennung. Zwei weitere Kanäle der Raumkarte enthalten nur innerhalb der
+Deckenausschnitte die verbundenen Kennungen des Geschosses darüber und darunter.
+Unter dem nördlichen Treppenlauf trennt die Höhe der Verkleidung den Technikraum
+vom Treppenlicht. Dafür speichert die EG-Karte oben die Treppenkennung im
+freien Kanal für das Untergeschoss und die Trennhöhe in Zentimetern im Alphakanal.
+Die Interpolation berücksichtigt die Helligkeit jeder Richtungsprobe. Die
+Tageslichtstütze im Treppenbereich geht weich in die berechnete Beleuchtung über.
+Die Raumseite weißer Fensterprofile wird wie die zugehörige Laibung behandelt.
+
+Die Kontaktkarte speichert neben der Verschattung die bevorzugte Richtung
+der nahen Hindernisse. Das ändert die Wirkung des Kontakts, wenn das Licht
+aus einer anderen Richtung kommt. Der Teppich im Wohnbereich bekommt eine
+eigene Karte, weil er die Kontakte auf dem Dielenboden verdeckt.
+Direkte Sonne, bewegliche Objekte und Sonnenschutz bleiben dynamisch.
+
 ## Bedienung
 
 - In **3D** oder **Rundgang** sind Ansicht und Bedienung aktiv. Auf dem Handy

@@ -11,7 +11,7 @@ import type { SceneSettings } from '../context'
 const marker = '// REALTIME_GI_BAKED_BLEND'
 const attr = 'rtContactUV'
 const patchAttr = 'rtContactPatchUV'
-const MAX_DISTANCE = .32
+const MAX_DISTANCE = .55
 const MIN_CHART_AREA = .018
 const MAX_OCCLUDER_TRIANGLES = 55_000
 const structural = /^(?:(?:EG|OG|DG|KG)-(?:wall-|slab|tile-|plaster-infill|ceiling|stair-ceiling|exposed-joist|exposed-bay-lining|oak-skirting)|stair-(?!handrail)|attic-ceiling|storage-soffit|storage-fascia|soffit-return|passage-soffit|passage-fascia)/
@@ -157,6 +157,21 @@ function packCharts(charts:Chart[],width:number,maxH:number,budget:number,mobile
   return null
 }
 
+// A thin textile sits just above the slab and otherwise hides all of its
+// computed contacts. Project the whole rounded surface into one top chart.
+// The textile is a receiver only, never a self-occluding second floor.
+function rugReceiver(object:T.Mesh,mobile:boolean):Receiver {
+  const geo=object.geometry as T.BufferGeometry, pos=geo.attributes.position
+  const points=Array.from({length:pos.count},(_,i)=>new T.Vector3().fromBufferAttribute(pos,i).applyMatrix4(object.matrixWorld))
+  const {min,max}=new T.Box3().setFromPoints(points)
+  const receiver:Receiver={object,geo,points,charts:[]}
+  const density=mobile?12:19
+  receiver.charts.push({mesh:receiver,verts:points.map((_,i)=>i),n:new T.Vector3(0,1,0),a:new T.Vector3(1,0,0),b:new T.Vector3(0,0,1),
+    d:max.y,loA:min.x,hiA:max.x,loB:min.z,hiB:max.z,x:0,y:0,
+    w:Math.ceil((max.x-min.x)*density)+1,h:Math.ceil((max.z-min.z)*density)+1,local:true})
+  return receiver
+}
+
 function prepare(model:SceneModel,maxTexture:number,mobile:boolean):Prepared|null {
   model.group.updateWorldMatrix(true,true)
   const dynamic=new Set<T.Object3D>(model.doors.map(d=>d.pivot))
@@ -167,7 +182,8 @@ function prepare(model:SceneModel,maxTexture:number,mobile:boolean):Prepared|nul
   const objects:T.Mesh[]=[]
   model.group.traverseVisible(o=>{
     if(!(o instanceof T.Mesh)||o instanceof T.InstancedMesh||o instanceof T.SkinnedMesh||(!o.layers.isEnabled(0)&&!o.userData.staticBatchOriginal)||o.userData.staticBatchProxy||!opaqueRanges(o).length||isDynamicDescendant(o,dynamic)||o.userData.rasterFixture||o.userData.glazing)return
-    if(isStructural(o)||isFurniture(o))objects.push(o)
+    if(o.userData.rugReceiver)receivers.push(rugReceiver(o,mobile))
+    else if(isStructural(o)||isFurniture(o))objects.push(o)
   })
   for(const o of objects.filter(isStructural)){meshTriangles(o,positions);const r=chartsFor(o);if(r)receivers.push(r)}
   const east=model.group.getObjectByName('house-east'),support:T.Mesh[]=[]
@@ -210,7 +226,8 @@ function prepare(model:SceneModel,maxTexture:number,mobile:boolean):Prepared|nul
 /** Pair each normal with deterministic cosine-weighted directions, and
  * smoothly reduce the contribution of hits as their distance approaches the
  * local radius. A permanently closed door is deliberately absent. */
-export function contactOcclusion(bvh:MeshBVH,p:T.Vector3,n:T.Vector3,a:T.Vector3,b:T.Vector3,rays:number,supportRange?:[number,number]) {
+export function contactOcclusion(bvh:MeshBVH,p:T.Vector3,n:T.Vector3,a:T.Vector3,b:T.Vector3,rays:number,supportRange?:[number,number],blockedMoment?:T.Vector3) {
+  blockedMoment?.set(0,0,0)
   const origin=p.clone().addScaledVector(n,.003),ray=new T.Ray(origin,new T.Vector3())
   let blocked=0,nearSupport=0
   for(let j=0;j<rays;j++){
@@ -219,6 +236,10 @@ export function contactOcclusion(bvh:MeshBVH,p:T.Vector3,n:T.Vector3,a:T.Vector3
     const hit=bvh.raycastFirst(ray,T.DoubleSide,.003,MAX_DISTANCE)
     if(hit){
       const v=1-clamp(hit.distance/MAX_DISTANCE,0,1);blocked+=v*v
+      // First directional moment of blocked radiance, centred about
+      // the expected cosine-sampled hemisphere (2/3 along the normal).
+      // A uniformly obstructed hemisphere has no preferred direction.
+      blockedMoment?.addScaledVector(ray.direction,v*v/rays).addScaledVector(n,-2*v*v/(3*rays))
       // Only the actual closest support face and only at <12cm contribute
       // this additional very-near term, near an actual floor contact.
       // Architecture, distant furniture and unoccluded floor are unchanged.
@@ -228,7 +249,7 @@ export function contactOcclusion(bvh:MeshBVH,p:T.Vector3,n:T.Vector3,a:T.Vector3
       }
     }
   }
-  return Math.max(.18,1-.46*blocked/rays-.14*nearSupport/rays)
+  return Math.max(.18,1-.83*blocked/rays-.14*nearSupport/rays)
 }
 
 type MaterialHook={m:T.Material;oldCompile:T.Material['onBeforeCompile'];oldKey:T.Material['customProgramCacheKey'];oldDefaults:Record<string,number[]>|undefined;compile:T.Material['onBeforeCompile'];key:string}
@@ -315,13 +336,20 @@ export function createContactAtlas({model,settings,renderer,mobile,onReady}:Opti
         Object.assign(shader.uniforms,{rtContactAtlas:atlasUniform,rtContactBlend:blend,rtContactPatchMap:patchMap,rtContactPatchEnabled:patchEnabled,rtContactPatchMeters:patchMeters})
         shader.vertexShader='attribute vec2 rtContactUV,rtContactPatchUV;\nvarying vec2 vRtContactUV,vRtContactPatchUV;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRtContactUV=rtContactUV;vRtContactPatchUV=rtContactPatchUV;')
         shader.fragmentShader='uniform sampler2D rtContactAtlas;\nuniform float rtContactBlend,rtContactPatchEnabled;\nuniform vec4 rtContactPatchMap;\nuniform vec2 rtContactPatchMeters;\nvarying vec2 vRtContactUV,vRtContactPatchUV;\n'+shader.fragmentShader.replace(marker,marker+`
-          float contactFactor=texture2D(rtContactAtlas,vRtContactUV).r;
+          vec4 visibility=texture2D(rtContactAtlas,vRtContactUV);
+          float contactFactor=visibility.r;
           if(rtContactPatchEnabled>.5&&all(greaterThanEqual(vRtContactPatchUV,vec2(0.)))&&all(lessThanEqual(vRtContactPatchUV,vec2(1.)))){
             vec2 edge=min(vRtContactPatchUV,1.-vRtContactPatchUV)*rtContactPatchMeters;
             float confidence=smoothstep(0.,.09,min(edge.x,edge.y));
-            float detail=texture2D(rtContactAtlas,rtContactPatchMap.xy+vRtContactPatchUV*rtContactPatchMap.zw).r;
-            contactFactor=mix(contactFactor,detail,confidence);
+            vec4 detail=texture2D(rtContactAtlas,rtContactPatchMap.xy+vRtContactPatchUV*rtContactPatchMap.zw);
+            visibility=mix(visibility,detail,confidence);
+            contactFactor=visibility.r;
           }
+          // Account for which side of a corner faces the current light.
+          // Neutral texels stay white on non-charted shared materials.
+          vec3 obstruction=visibility.gba-vec3(128./255.);
+          float directionalLoss=dot(giContactFlow,obstruction)*1.8;
+          contactFactor=clamp(contactFactor-clamp(directionalLoss,-.55*(1.-contactFactor),.55*(1.-contactFactor)),.18,1.);
           // Exact local source rays already account for dining furniture
           // occlusion. Preserve near contact on transported residual only.
           contactFactor=mix(contactFactor,1.,giFineDirectFraction);
@@ -348,11 +376,14 @@ export function createContactAtlas({model,settings,renderer,mobile,onReady}:Opti
         if(prepared.patch){const p=prepared.patch;stats.patch={bounds:[p.loA,p.loB,p.hiA,p.hiB],texture:[p.w,p.h],samples:p.w*p.h,metersPerTexel:Math.max((p.hiA-p.loA)/(p.w-1),(p.hiB-p.loB)/(p.h-1))}}
         const pixels=new Uint8Array(w*h*4).fill(255),point=new T.Vector3()
         let chartIndex=0,texel=0
-        function write(x:number,y:number,v:number){const i=(y*w+x)*4;pixels[i]=pixels[i+1]=pixels[i+2]=v}
-        function padding(c:Chart){
-          const value=(x:number,y:number)=>pixels[(y*w+x)*4]
-          for(let x=0;x<c.w;x++){write(c.x+x,c.y-1,value(c.x+x,c.y));write(c.x+x,c.y+c.h,value(c.x+x,c.y+c.h-1))}
-          for(let y=-1;y<=c.h;y++){write(c.x-1,c.y+y,value(c.x,c.y+y));write(c.x+c.w,c.y+y,value(c.x+c.w-1,c.y+y))}
+        const moment=new T.Vector3()
+        const offset=(x:number,y:number)=>(y*w+x)*4
+        function pad(c:Chart){
+          for(let y=-1;y<=c.h;y++)for(let x=-1;x<=c.w;x++){
+            if(x>=0&&x<c.w&&y>=0&&y<c.h)continue
+            const source=offset(c.x+clamp(x,0,c.w-1),c.y+clamp(y,0,c.h-1))
+            pixels.copyWithin(offset(c.x+x,c.y+y),source,source+4)
+          }
         }
         const slice=()=>{
           if(disposed||version!==revision)return
@@ -362,9 +393,13 @@ export function createContactAtlas({model,settings,renderer,mobile,onReady}:Opti
               const c=charts[chartIndex],x=texel%c.w,y=Math.floor(texel/c.w)
               const u=c.loA+(c.hiA-c.loA)*clamp(x/(c.w-1),c.local?0:.012,c.local?1:.988),v=c.loB+(c.hiB-c.loB)*clamp(y/(c.h-1),c.local?0:.012,c.local?1:.988)
               point.copy(c.n).multiplyScalar(c.d).addScaledVector(c.a,u).addScaledVector(c.b,v)
-              write(c.x+x,c.y+y,Math.round(255*contactOcclusion(bvh,point,c.n,c.a,c.b,c.local?(mobile?16:24):stats.rays,c.local?prepared.supportRange:undefined)))
+              const i=offset(c.x+x,c.y+y)
+              pixels[i]=Math.round(255*contactOcclusion(bvh,point,c.n,c.a,c.b,c.local?(mobile?16:24):stats.rays,c.local?prepared.supportRange:undefined,moment))
+              pixels[i+1]=clamp(Math.round(128+255*moment.x),0,255)
+              pixels[i+2]=clamp(Math.round(128+255*moment.y),0,255)
+              pixels[i+3]=clamp(Math.round(128+255*moment.z),0,255)
               stats.done++;texel++
-              if(texel===c.w*c.h){padding(c);texel=0;chartIndex++}
+              if(texel===c.w*c.h){pad(c);texel=0;chartIndex++}
             }while(chartIndex<charts.length&&nowMs()-tick<limit)
             stats.ms+=nowMs()-tick
             if(chartIndex<charts.length){idle(slice);return}

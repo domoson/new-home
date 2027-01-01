@@ -185,6 +185,8 @@ test('real scene fixed cameras: reference day/night and camera return',async({pa
   console.info('settled',Date.now()-started,JSON.stringify(await stats(page)))
   await pose(page,'dining')
   await settled(page)
+  await capture(page,dir,variant+'-dining-study',{view:'dining',expectedLocal:VIEWS.dining,mode:'march-11:15-auto'})
+  await setHour(page,'Tag')
   const day=await capture(page,dir,variant+'-dining-day',{view:'dining',expectedLocal:VIEWS.dining,mode:'summer-13:30-auto'})
   const essential=process.env.RENDER_QA_ESSENTIAL==='1'
   if(!essential){

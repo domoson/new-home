@@ -68,7 +68,7 @@ export type PlasterProfile = 'smooth' | 'fine' | 'comb-vertical'
 export type HouseAppearance = { plasterProfile?: PlasterProfile; facade: string; roof: string; roofTrim: string; entryDoor: string; frame: string; frameInside: string; composition: FacadeComposition; woodTone: number; woodProfile: WoodProfile; timber?: TimberOptions; entryCanopy?: boolean; windows?: WindowEdits }
 export type WestHouseView = 'shell' | 'detailed' | 'hidden'
 export type { CeilingFinish } from './interiorCeiling'
-export type SceneSettings = HouseAppearance & { familyStudy?: FamilyStudy; bathPlan?: BathPlan; galleryPlan?: GalleryPlan; entryRecess?: boolean; showSolar: boolean; dgDrempel: DrempelVisibility; interiorCeiling: import('./interiorCeiling').CeilingFinish; interiorCeilingOG?: import('./interiorCeiling').CeilingFinish; oakFloor?: import('./oakFloor').OakFloorFinish; people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; exposureEV?: number; season: 'summer' | 'spring' | 'winter'; west: HouseAppearance; westHouseView: WestHouseView; surroundings: boolean; landscaping: boolean; gardenStyle?: import('./gardenStyle').GardenStyle; transparentGround: boolean; lights: Record<string, boolean>; tvArt?: Record<string, boolean>; lampMode?: 'auto' | 'on' | 'off'; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number; raffstoreOverrides?: import('./sunshadeOverrides').SunshadeOverrides; terraceShade?: TerraceShade }
+export type SceneSettings = HouseAppearance & { familyStudy?: FamilyStudy; bathPlan?: BathPlan; galleryPlan?: GalleryPlan; entryRecess?: boolean; showSolar: boolean; dgDrempel: DrempelVisibility; interiorCeiling: import('./interiorCeiling').CeilingFinish; interiorCeilingOG?: import('./interiorCeiling').CeilingFinish; oakFloor?: import('./oakFloor').OakFloorFinish; people: boolean; peopleMoving: boolean; interiorDoor: string; hour: number; exposureEV?: number; season: 'summer' | 'spring' | 'winter' | 'march'; west: HouseAppearance; westHouseView: WestHouseView; surroundings: boolean; landscaping: boolean; gardenStyle?: import('./gardenStyle').GardenStyle; transparentGround: boolean; lights: Record<string, boolean>; tvArt?: Record<string, boolean>; lampMode?: 'auto' | 'on' | 'off'; lightingMode: 'room' | 'global'; raffstoreExtension: number; raffstoreTilt: number; raffstoreOverrides?: import('./sunshadeOverrides').SunshadeOverrides; terraceShade?: TerraceShade }
 export const previousStandardAppearance: HouseAppearance = { facade: finishes.facade[3].color, roof: finishes.roof[4].color, roofTrim: finishes.roofTrim[1].color, entryDoor: finishes.entryDoor[6].color, frame: finishes.frame[8].color, frameInside: finishes.frame[0].color, composition: 'upper', woodTone: 9, woodProfile: 'e3-horizontal', entryCanopy: true, timber: { surface: 'fresh', windows: 'reveals' } }
 // Material studies are digital color approximations, not a manufacturer's
 // guaranteed finish on larch. The rendering series used Verano 4470 as a guide.
@@ -121,6 +121,9 @@ export const exteriorStyles: { id: string; name: string; appearance: ExteriorApp
 export function exteriorStyleId(appearance: HouseAppearance) {
   return exteriorStyles.find(style => (Object.keys(style.appearance) as (keyof ExteriorAppearance)[]).every(key => key === 'timber' ? (appearance.timber?.surface ?? 'fresh') === (style.appearance.timber?.surface ?? 'fresh') && (appearance.timber?.windows ?? 'none') === (style.appearance.timber?.windows ?? 'none') : appearance[key] === style.appearance[key]))?.id ?? 'custom'
 }
+// Real local sun close to the frozen reference direction, without
+// overriding the solar clock or baking a special light for one room.
+export const studySun = {hour:11.25,season:'march'} as const
 export const initialSettings: SceneSettings = { ...initialAppearance, showSolar: !architectStudy,
   ...(danishStandard ? { entryRecess:true, windows:seatNicheStudy ? {...familyWindows('paar'),...seatNicheWindowDefaults()} : familyWindows('paar'),familyStudy:'paar',bathPlan:'quer',galleryPlan:'flurnische' } : {}),
   ...(architectStudy ? {
@@ -128,9 +131,9 @@ export const initialSettings: SceneSettings = { ...initialAppearance, showSolar:
     frame: finishes.frame[1].color, frameInside: finishes.frame[1].color,
     roofTrim: finishes.roofTrim[3].color, entryDoor: finishes.entryDoor[0].color,
     timber: { surface: 'fresh', windows: 'none' },
-  } as Partial<HouseAppearance> : {}), dgDrempel: defaultDrempel, interiorCeiling: danishStandard ? 'beams' : 'plaster', ...(danishStandard ? {interiorCeilingOG: 'plaster' as const} : {}), oakFloor:'natural', people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...previousStandardAppearance }, westHouseView: 'shell', hour: 13.5, exposureEV: 0, season: 'summer', surroundings: true, landscaping: true, transparentGround: false, lights: {}, lampMode: 'auto', lightingMode: 'room', raffstoreExtension: 0, raffstoreTilt: 30, terraceShade: 'none' }
+  } as Partial<HouseAppearance> : {}), dgDrempel: defaultDrempel, interiorCeiling: danishStandard ? 'beams' : 'plaster', ...(danishStandard ? {interiorCeilingOG: 'plaster' as const} : {}), oakFloor:'natural', people: false, peopleMoving: true, interiorDoor: finishes.interiorDoor[1].color, west: { ...previousStandardAppearance }, westHouseView: 'shell', ...studySun, exposureEV: 0, surroundings: true, landscaping: true, transparentGround: false, lights: {}, lampMode: 'auto', lightingMode: 'room', raffstoreExtension: 0, raffstoreTilt: 30, terraceShade: 'none' }
 export function sunPosition(hour: number, season: SceneSettings['season']) {
-  const [month, day, offset] = { summer: [5, 21, 2], spring: [2, 20, 1], winter: [11, 21, 1] }[season]
+  const [month, day, offset] = { march: [2, 4, 1], summer: [5, 21, 2], spring: [2, 20, 1], winter: [11, 21, 1] }[season]
   const date = new Date(Date.UTC(2026, month, day, 0, Math.round((hour - offset) * 60)))
   const position = SunCalc.getPosition(date, 49.593, 11.052)
   return { altitude: position.altitude * Math.PI / 180, azimuth: (position.azimuth - 180) * Math.PI / 180 }
