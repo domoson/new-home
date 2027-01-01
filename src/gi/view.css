@@ -1,0 +1,30 @@
+@import '@fontsource/ibm-plex-sans/400.css';
+@import '@fontsource/ibm-plex-sans/500.css';
+* {box-sizing:border-box}
+body {font:500 14px 'IBM Plex Sans',sans-serif; background:#20231f;color:#faf8f2;margin:0;overscroll-behavior:none}
+canvas {display:block;width:100%;height:100%;position:fixed;inset:0;touch-action:none;cursor:grab;outline:none}
+canvas:active {cursor:grabbing}
+button, a, nav, .panel, #status {border:0;border-radius:20px; font:inherit; background:#1b201de0;color:inherit;padding:9px 16px;text-decoration:none}
+button, a, input {cursor:pointer; touch-action:manipulation}
+button:hover,a:hover {background:#465248}
+button[aria-pressed=true] {background:#f4f1e7;color:#232920}
+#back,.actions,#show {position:fixed;top:max(14px,env(safe-area-inset-top))}
+#back {left:16px}
+.actions,#show {right:16px}
+.actions, nav,.dock,.panel,label,#presets {display:flex;align-items:center;gap:7px}
+.dock,#status {position:fixed;bottom:max(18px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);flex-direction:column;white-space:nowrap;max-width:97%}
+#status {bottom:50%;white-space:normal;width:max-content;text-align:center}
+nav, .panel {box-shadow:0 2px 20px #0002; padding:5px;max-width:100%}
+nav button,.panel button {background:none;padding:7px 14px}
+nav {overflow:auto}
+.panel {gap:18px;padding-right:16px}
+input {accent-color:#c3d4b8;margin:0; width:86px}
+input[type=checkbox]{width:15px;height:15px}
+@media(max-width:820px) {
+  body {font-size:12px}
+  .panel {padding:6px 12px;gap:8px;justify-content:center;flex-wrap:wrap;width:min(410px,95vw)}
+  input {width:69px}
+  nav button,.panel button {padding:6px 9px}
+  nav {gap:1px}
+  button,a {padding:9px 12px}
+}

@@ -1161,6 +1161,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
             <option value="pathtracing">{mobilePhotoDevice ? 'Pathtracing · Sparmodus' : 'Pathtracing'}</option>
           </select>
         </div>
+        <a href="./licht.html?variante=sitznische2" target="_blank" rel="noopener" style={{color:'inherit',fontSize:13}}>Lichtstudie öffnen · EG mit Sitznische 2 ↗</a>
         {photoError && <p className="scene-design-error" role="alert">{photoError}</p>}
       </section>
       <div className="scene-settings-groups">
