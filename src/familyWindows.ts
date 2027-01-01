@@ -31,9 +31,16 @@ export function familyWindows(study: Exclude<FamilyStudy, 'daenisch'>): WindowEd
     start, width:1.82, sill:.90, height:1.32,
     windowLayout:{columns:3,fields:[fixed,left,fixed],split:.5,split3:[.46/1.82,1.36/1.82],frenchBalcony:0,lowerFixed:0},
   })
+  // Matching north-facing ribbon windows: identical 40 / 82 / 40 cm
+  // mullion axes. The high hall light stays fixed for privacy; the bathroom
+  // retains an opening centre field. Both heads align with the façade rhythm.
+  const ribbon = (sill: number, open: boolean): WindowEdit => ({
+    start:4.335-.348, width:1.62, sill, height:+(2.22-sill).toFixed(3),
+    windowLayout:{columns:3,fields:[fixed,open?left:fixed,fixed],split:.5,split3:[.40/1.62,1.22/1.62],frenchBalcony:0,lowerFixed:0},
+  })
   return {
     'EG-e02-wc': unit(.65-.348, .62, 1.20, [left]),
-    'EG-e03-hall-fixed': unit(4.535-.348, 1.22, 1.70, [fixed]),
+    'EG-e03-hall-fixed': revised ? ribbon(1.70,false) : unit(4.535-.348, 1.22, 1.70, [fixed]),
     // Tap behind the fixed light, the operable sash clears the Cookit.
     'EG-e04-kitchen': paired ? unit(north-.61, 2.12, 1.20, [fixed,right], 1.22) : unit(3.67, 1.82, 1.20, [fixed,right]),
     'EG-e05-living-fixed': paired ? unit(8.15, 1.82, 0, [fixed]) : unit(8.35, 1.42, 0, [fixed]),
@@ -43,16 +50,16 @@ export function familyWindows(study: Exclude<FamilyStudy, 'daenisch'>): WindowEd
     'EG-e06w-living-south': revised ? unit(5.555-.348, 1.08, 0, [fixed]) : unit(3.015-.348, .80, 0, [fixed]),
     'EG-e06-terrace': revised ? unit(2.335-.348, 3.22, 0, [right,fixed], 1.08) : unit(3.815-.348, 2.82, 0, [left,fixed], 1),
     'OG-o01-hwr': unit(.65-.347, .62, .90, [left]),
-    'OG-o02-bath': unit(4.335-.347, 1.62, 1.20, [right,fixed], .72),
+    'OG-o02-bath': revised ? {...ribbon(1.20,true),start:4.335-.347} : unit(4.335-.347, 1.62, 1.20, [right,fixed], .72),
     'OG-o03a-gallery-east': revised ? unit(north-.41, .82, 0, [right], .41, 1.05) : unit(north-(paired ? .41 : .46), paired ? .82 : .92, .50, [fixed]),
     'OG-o03-study-east': revised ? triple(south-.91) : paired ? unit(south-.71, 1.42, .90, [left,fixed]) : unit(south-.46, .92, .90, [left]),
     // The bedroom centre line aligns with the western ground-floor jamb.
     'OG-o04-sleep-south': unit((revised ? 2.335 : 2.105)-bedroom/2-.347, bedroom, 0, [left,right], bedroom/2, 1.05),
     'OG-o05-study-south': revised ? triple(6.635-office-.347) : unit(6.635-office-.347, office, .90, [fixed,right], paired ? .91 : 1.22),
     'DG-d01-child1-east': revised ? unit(north-.41, .82, 0, [left], .41, 1.05) : child(north,left),
-    // Southern jamb aligns with the triple opening below. The northern jamb
-    // clears the shifted child's partition by 9.5 cm, and the 200 cm head
-    // leaves space for the 24 cm shutter below the 35-degree roof.
-    'DG-d02-child2-east': revised ? { ...unit(south+.91-1.55, 1.55, 0, [left,right], .775, 1.05), height:2.00 } : child(south,right),
+    // Same 222 cm head as the north child, with the full 24 cm shutter
+    // under the 35-degree roof. Shift the narrower light 4 cm ridgeward
+    // from the office axis; retain a useful operable leaf and fixed side.
+    'DG-d02-child2-east': revised ? unit(5.88, 1.16, 0, [left,fixed], .696, 1.05) : child(south,right),
   }
 }

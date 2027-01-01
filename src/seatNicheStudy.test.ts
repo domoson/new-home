@@ -42,7 +42,7 @@ test('independent default, storage and historical window overrides; latest upsta
   const gallery=og.walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='o03a-gallery-east')!
   const child=dg.walls.find(w=>w.id==='east')!.openings.find(o=>o.id==='d02-child2-east')!
   expect([gallery.width,gallery.sill,gallery.height,frenchBalconyTop(gallery)]).toEqual([.82,0,2.22,1.05])
-  expect([child.width,child.sill,child.height,frenchBalconyTop(child)]).toEqual([1.55,0,2,1.05])
+  expect([child.width,child.sill,child.height,frenchBalconyTop(child)]).toEqual([1.16,0,2.22,1.05])
   expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)
   expect(makeFloor('EG','west').walls.some(w=>w.id==='eg_mediawall_trial')).toBe(false)
 })

@@ -157,7 +157,7 @@ export function readDesignStorage(storage: Pick<Storage, 'getItem'>): { library:
 // remembered an earlier saved starting scene. Named work is preserved verbatim
 // and can be selected again. Do not clear the user's localStorage.
 export const standardRevisionKey = sceneDesignStorageKey + '.standard-revision'
-export const standardRevision = 'danish-2026-12-31'
+export const standardRevision = 'danish-2027-01-01'
 export function readStartupDesignStorage(storage: Pick<Storage,'getItem'|'setItem'>) {
   const result = readDesignStorage(storage)
   if (!danishStandard || result.error) return result

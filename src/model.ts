@@ -68,7 +68,10 @@ export const standardDoor = { width: .885, height: 2.11, frame: .03 }
 export const stairFor = () => stair
 export const floorIds: FloorId[] = ['EG', 'OG', 'DG']
 export const elevations: Record<FloorId, number> = { KG: -2.89, EG: 0, OG: 3.03, DG: 6.03 }
-export const timberSplitElevation = 2.84 // z_E3 = 3.00 m (OK RFB OG / Oberkante Eingangsrahmen)
+export const timberSplitElevation = 2.84 // historical upper/entry split, OK RFB OG
+// EG-only cladding stops at the EG wall / underside of the timber floor,
+// not at the higher rough-floor datum within the OG façade band.
+export const timberGroundFloorTop = elevations.OG - construction.timberFloor
 export const slabThickness = (id: FloorId) => id === 'KG' ? construction.foundationPackage : id === 'EG' ? construction.basementCeiling : id === 'OG' ? construction.timberFloor : construction.atticFloor
 export const storeyRise = (id: FloorId) => id === 'KG' ? elevations.EG - elevations.KG : id === 'EG' ? elevations.OG - elevations.EG : elevations.DG - elevations.OG
 export const rect = (x: number, z: number, width: number, depth: number): Rect => ({ x, z, width, depth })

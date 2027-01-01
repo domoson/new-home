@@ -57,7 +57,7 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
       const editable = makeFloor(id,'east',s.windows,false,s.bathPlan)
       for (const wall of editable.walls) for (const o of wall.openings) if (o.kind==='window') {
         expect(windowEditError(editable,wall,o),o.id).toBe('')
-        expect(o.sill+o.height,o.id).toBeCloseTo(study==='paar' && o.id==='d02-child2-east' ? 2 : 2.22,5)
+        expect(o.sill+o.height,o.id).toBeCloseTo(2.22,5)
         for (const p of windowPanels(o)) if (!p.fixed) expect(p.width,o.id).toBeGreaterThan(o.width <= .62 ? .47 : .57)
       }
     }
@@ -134,7 +134,7 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
           }
         }
       }
-      expect(checked.size).toBe(study==='paar'?22:20) // Nine doors plus eleven operable facade leaves.
+      expect(checked.size).toBe(study==='paar'?21:20) // Nine doors plus eleven operable facade leaves.
       expect([...hits]).toEqual([])
     } finally { scene.dispose() }
   },60000)
@@ -287,10 +287,10 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
     expect(p[1].width).toBeCloseTo(.82)
     expect(windowDraft(o).windowLayout.split3).toEqual(o.windowLayout?.split3)
   }
-  for(const [id,width] of [['d01-child1-east',.82],['d02-child2-east',1.55]] as const) {
+  for(const [id,width] of [['d01-child1-east',.82],['d02-child2-east',1.16]] as const) {
     const o=opening(dg,id)
     expect(o.sill).toBe(0)
-    expect(o.height).toBeCloseTo(id==='d02-child2-east'?2:2.22)
+    expect(o.height).toBeCloseTo(2.22)
     expect(o.width).toBeCloseTo(width)
     expect(frenchBalconyTop(o)).toBe(1.05)
   }
@@ -299,9 +299,21 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
   expect(frenchBalconyTop(gallery)).toBe(1.05)
   expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)
   expect(og.furniture.filter(f=>f.id.startsWith('gallery-')).map(f=>f.id)).toEqual(['gallery-cabinet-n','gallery-sideboard-s'])
-  expect(child.start+child.width).toBeCloseTo(office.start+office.width,6)
+  expect((child.start+child.width/2)-(office.start+office.width/2)).toBeCloseTo(-.04,6)
+  const roof=await import('./model')
+  expect(roof.roofHeight(child.start+child.width)-child.height-.24).toBeGreaterThan(.06)
   expect(child.start-(dg.walls.find(w=>w.id==='dg_child_separator')!.z+dg.walls.find(w=>w.id==='dg_child_separator')!.depth)).toBeGreaterThan(.09)
-  expect(windowPanels(child).map(p=>p.fixed)).toEqual([false,false])
+  expect(windowPanels(child).map(p=>p.fixed)).toEqual([false,true])
+  expect(windowPanels(child)[0].width).toBeGreaterThan(.57)
+  const hall=opening(eg,'e03-hall-fixed'),bath=opening(og,'o02-bath')
+  const egNorth=eg.walls.find(w=>w.id==='north')!,ogNorth=og.walls.find(w=>w.id==='north')!
+  expect([hall.width,hall.height,hall.sill]).toEqual([1.62,.52,1.70])
+  expect([bath.width,bath.height,bath.sill]).toEqual([1.62,1.02,1.20])
+  expect(egNorth.x+hall.start).toBeCloseTo(ogNorth.x+bath.start,6)
+  expect(windowMullionStarts(hall)).toEqual(windowMullionStarts(bath))
+  expect(windowPanels(hall).map(p=>p.fixed)).toEqual([true,true,true])
+  expect(windowPanels(bath).map(p=>p.fixed)).toEqual([true,false,true])
+  expect(eg.entryRecess).toBeDefined()
   const old=applyFamilyStudy(s,'paar-alt')
   expect(makeFloor('OG','east',old.windows,true,old.bathPlan).furniture.some(f=>f.id==='gallery-window-seat')).toBe(true)
   const oldEg=makeFloor('EG','east',old.windows,true,old.bathPlan)
