@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { roofOuterElevation } from './model'
 import { pitchRad, roofZ, solarModule, solarPanelsFor } from './solarRoof'
 
-// Batched frame and glass; the cell pattern is a small texture rather than 2,208 extra meshes.
+// Batched frame and glass; the cell pattern is a small texture instead of per-cell meshes.
 export function makeSolarRoof(materials: THREE.Material[], textures: THREE.Texture[], bathPlan?: import('./familyWindows').BathPlan) {
   const solarPanels = solarPanelsFor(bathPlan)
   const group = new THREE.Group()
@@ -40,11 +40,13 @@ export function makeSolarRoof(materials: THREE.Material[], textures: THREE.Textu
   }
   solarPanels.forEach((p,i)=>frameMesh.setMatrixAt(i,pose(p,offset+solarModule.thickness/2,new THREE.Vector3(p.width,solarModule.thickness,p.length))))
   group.add(frameMesh)
-  for(const [index,isPortrait] of [true,false].entries()){
-    const panels=solarPanels.filter(p=>p.portrait===isPortrait)
+  for(const side of ['north','south'] as const){
+    const panels=solarPanels.filter(p=>p.side===side)
+    if (!panels.length) continue
+    const index=panels[0].portrait ? 0 : 1
     const geom=new THREE.PlaneGeometry(1,1); geom.rotateX(-Math.PI/2)
     const faces=new THREE.InstancedMesh(geom,glass[index],panels.length)
-    faces.name=isPortrait?'solar-glass-north':'solar-glass-south';faces.receiveShadow=true
+    faces.name=`solar-glass-${side}`;faces.receiveShadow=true
     panels.forEach((p,i)=>faces.setMatrixAt(i,pose(p,offset+solarModule.thickness+.001,new THREE.Vector3(p.width-.028,1,p.length-.028))))
     group.add(faces)
   }

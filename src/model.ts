@@ -131,11 +131,13 @@ export const roofWindows: (Rect & { id: string; name: string; length: number })[
 // Keep the original roof geometry for the historical Danish and architect studies.
 export function roofWindowsFor(bathPlan?: BathPlan): typeof roofWindows {
   if (!bathPlan || architectStudy || doubleStudy) return roofWindows
-  const depth = 1.40 * Math.cos(house.pitch * Math.PI / 180)
+  const cosPitch = Math.cos(house.pitch * Math.PI / 180)
+  const depth = 1.40 * cosPitch
   return [
     { ...rect(.85, 1.75, .94, depth), id: 'DG-north-skylight', name: 'Dachfenster Nord-West (D03a)', length: 1.40 },
     { ...rect(1.91, 1.75, .94, depth), id: 'DG-north-skylight-pair', name: 'Dachfenster Nord-West (D03b)', length: 1.40 },
-    roofWindows.find(w => w.id === 'DG-south-skylight')!,
+    // D04 sits in the second bay of the portrait array, 2.60 m down the slope.
+    { ...roofWindows.find(w => w.id === 'DG-south-skylight')!, ...rect(2.044, house.depth / 2 + 2.60 * cosPitch, .94, depth) },
   ]
 }
 export const roofEdgeDetail = { vergeOverhang: .1, eavesOverhang: .11, thickness: .055, ventilationGap: .015, flashingHeight: .065, flashingThickness: .004 } as const

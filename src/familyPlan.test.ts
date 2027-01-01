@@ -140,7 +140,7 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
   },60000)
 }
 
-test('north-west twin roof lights preserve south light, 23 PV modules and an ergonomic work bay', async () => {
+test('family roof fits 25 portrait modules around the south light and north-west work bay', async () => {
   const {roofWindows,roofWindowsFor,roofPanels,roofHeight,roofEnvelope,area}=await import('./model')
   const {solarPanelsFor,solarRoofWindowsFor,roofAreaGap,solarKwFor,roofSlopeLength}=await import('./solarRoof')
   const {roomDaylight}=await import('./roomDaylight')
@@ -150,7 +150,9 @@ test('north-west twin roof lights preserve south light, 23 PV modules and an erg
   const windows=roofWindowsFor(s.bathPlan)
   const [a,b,south]=windows
   expect(windows).toHaveLength(3)
-  expect(south).toEqual(roofWindows[1])
+  expect(south).toMatchObject({id:roofWindows[1].id,width:.94,length:1.4})
+  expect(south.x).toBeCloseTo(2.044,3)
+  expect(south.z).toBeCloseTo(7.425,3)
   expect(b.x-a.x-a.width).toBeCloseTo(.12)
   expect((a.x+b.x+b.width)/2).toBeLessThan(2)
   expect(a.z).toEqual(b.z)
@@ -160,8 +162,17 @@ test('north-west twin roof lights preserve south light, 23 PV modules and an erg
   for(const panel of roofPanels(windows)) for(const w of windows) expect(overlap(panel,w)).toBe(false)
   const pv=solarPanelsFor(s.bathPlan)
   expect(pv.filter(p=>p.side==='north')).toHaveLength(11)
-  expect(pv.filter(p=>p.side==='south')).toHaveLength(12)
-  expect(solarKwFor(s.bathPlan)).toBeCloseTo(10.58)
+  const panels=pv.filter(p=>p.side==='south')
+  expect(panels).toHaveLength(14)
+  expect(panels.every(p=>p.portrait && p.width<p.length)).toBe(true)
+  expect([...new Set(panels.map(p=>p.t))].map(t=>panels.filter(p=>p.t===t).length)).toEqual([5,4,5])
+  for(const p of panels) {
+    expect(p.x).toBeGreaterThanOrEqual(.70-1e-8)
+    expect(p.x+p.width).toBeLessThan(roofEnvelope().width-.66)
+    expect(p.t).toBeGreaterThan(.50)
+    for(const q of panels) if(p!==q) expect(roofAreaGap(p,q)).toBeGreaterThanOrEqual(.02-1e-8)
+  }
+  expect(solarKwFor(s.bathPlan)).toBeCloseTo(11.5)
   for(const p of pv) {
     for(const w of solarRoofWindowsFor(s.bathPlan).filter(w=>w.side===p.side)) expect(roofAreaGap(p,w)).toBeGreaterThan(.20)
     expect(p.t+p.length).toBeLessThan(roofSlopeLength(p.side)-.2)
@@ -180,7 +191,8 @@ test('north-west twin roof lights preserve south light, 23 PV modules and an erg
       expect(scene.doors.some(d=>d.id===w.id)).toBe(true)
       expect(scene.group.getObjectByName(w.id+'-roller')).toBeDefined()
     }
-    expect((scene.group.getObjectByName('solar-module-black-frames') as import('three').InstancedMesh).count).toBe(23)
+    expect((scene.group.getObjectByName('solar-module-black-frames') as import('three').InstancedMesh).count).toBe(25)
+    expect((scene.group.getObjectByName('solar-glass-south') as import('three').InstancedMesh).count).toBe(14)
   } finally {scene.dispose()}
 })
 
