@@ -131,6 +131,30 @@ export function solidOakTexture(textures: THREE.Texture[]) {
   return map
 }
 
+// Selective calmer solid oak for dining and staircase: keep photographic
+// texture detail, compress its colour variation without changing the floor.
+let calmOakPixels: Uint8Array | undefined
+export function calmOakTexture(textures:THREE.Texture[]) {
+  const width=256,height=512, photo=woodPhoto('oak-solid-color')
+  let source:Uint8Array|Uint8ClampedArray|undefined
+  if(photo&&typeof document!=='undefined') {
+    const c=document.createElement('canvas');c.width=width;c.height=height
+    const ctx=c.getContext('2d');if(ctx){ctx.drawImage(photo,0,0,width,height);const pixels=ctx.getImageData(0,0,width,height).data;if(pixels.length===width*height*4)source=pixels}
+  }
+  if(!source) {
+    if(!solidOakPixels){const maps:THREE.Texture[]=[];solidOakTexture(maps);maps.forEach(m=>m.dispose())}
+    if(solidOakPixels)source=solidOakPixels.color
+  }
+  if(source) {
+    const means=[0,0,0];for(let i=0;i<source.length;i+=4)for(let k=0;k<3;k++)means[k]+=source[i+k]/(width*height)
+    calmOakPixels=new Uint8Array(source.length);const base=[191,170,141]
+    for(let i=0;i<source.length;i+=4){for(let k=0;k<3;k++)calmOakPixels[i+k]=Math.round(THREE.MathUtils.clamp(base[k]+.34*(source[i+k]-means[k]),0,255));calmOakPixels[i+3]=255}
+  }
+  const map=new THREE.DataTexture(calmOakPixels??new Uint8Array(width*height*4).fill(192),width,height,THREE.RGBAFormat)
+  map.name='Eiche massiv · ruhige matte Maserung';map.wrapS=map.wrapT=THREE.RepeatWrapping;map.colorSpace=THREE.SRGBColorSpace
+  map.generateMipmaps=true;map.minFilter=THREE.LinearMipmapLinearFilter;map.magFilter=THREE.LinearFilter;map.anisotropy=8;map.needsUpdate=true;textures.push(map);return map
+}
+
 // Non-indexed stair prisms previously had no UV attribute at all. Project in
 // the individual tread's own outer–inner direction so winding steps, their
 // risers and upper/lower runs share the correct solid-oak grain direction.

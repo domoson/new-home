@@ -87,6 +87,7 @@ function supportedFixture(spec:Fixture,plan:Floor):Fixture|undefined {
       x=item.x+Math.min(.20,item.width*.25)
       z=item.z+Math.min(.20,item.depth*.25)
     }
+    if(spec.id==='OG-study'&&item.depth===1.42){x=item.x+.19;z=item.z+item.depth-.15}
     const y=baseY+oldY-spec.baseY!
     const target=task ? [item.x+item.width/2,baseY,item.z+item.depth/2] : [x,plan.elevation,z]
     return {...spec,baseY,position:[x,y,z],target}

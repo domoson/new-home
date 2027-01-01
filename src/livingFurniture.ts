@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import type { Furniture } from './model'
+import { tableLegs, type Furniture } from './model'
+import { solidOakSpan } from './interiorSurfaces'
 import { sofaSeating } from './livingSofaLayout'
 
 type Finishes = { oak: THREE.Material; legs: THREE.Material; frame: THREE.Material; linen: THREE.Material; moss: THREE.Material; ochre: THREE.Material; metal: THREE.Material; throw?: THREE.Material }
@@ -178,11 +179,26 @@ export function livingFurniture(item: Furniture, elevation: number, finish: Fini
       ? new THREE.CylinderGeometry(w / 2, w / 2 - .005, thickness, 64)
       : slab(w, d, thickness, Math.min(w, d) * (coffee ? .42 : .12)).rotateX(-Math.PI / 2)
     if (item.shape === 'oval') topGeometry.scale(1, 1, d / w)
-    if (w > d && !ellipse) {
+    if (!ellipse && item.id==='dining') {
+      // Physical mapping: the grain follows the longer dimension, with the
+      // same 36cm by 2m repeat as individual solid-oak stair treads.
+      const uv=topGeometry.attributes.uv,p=topGeometry.attributes.position
+      for(let i=0;i<uv.count;i++) uv.setXY(i,(w>d?p.getZ(i):p.getX(i))/solidOakSpan.x,(w>d?p.getX(i):p.getZ(i))/solidOakSpan.z)
+    } else if (w > d && !ellipse) {
       const uv = topGeometry.attributes.uv
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i), uv.getX(i))
     }
     part(topGeometry, top, 0, item.height - thickness / 2, 0, `table-top-${item.id}`)
+    // Four upright, inboard supports keep the shared seat under the top
+    // clear. The tabletop intentionally overhangs the bank, the supports do not.
+    if(item.tableLegInsetWest!=null) {
+      const legs=tableLegs(item), cx=item.x+w/2,cz=item.z+d/2
+      legs.forEach((l,i)=>box(l.x+l.width/2-cx,l.bottom+l.height/2,l.z+l.depth/2-cz,l.width,l.height,l.depth,.006,finish.legs,`table-leg-${item.id}-${i}`))
+      const xs=legs.map(l=>l.x+l.width/2-cx),zs=legs.map(l=>l.z+l.depth/2-cz),x0=Math.min(...xs),x1=Math.max(...xs),z0=Math.min(...zs),z1=Math.max(...zs)
+      for(const z of [z0,z1])box((x0+x1)/2,item.height-thickness-.035,z,x1-x0,.07,.027,.005,finish.legs)
+      for(const x of [x0,x1])box(x,item.height-thickness-.035,(z0+z1)/2,.027,.07,z1-z0,.005,finish.legs)
+      return root
+    }
     const inset = ellipse ? .29 : .37, railY = item.height - thickness - .035
     let index = 0
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {

@@ -150,7 +150,7 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
       disc(sign*column, h/2+.015, front, .014, h-.032, enamel, 'radiator-column')
       for (const y of [.22,h-.14]) part(new THREE.CylinderGeometry(.010,.012,.049,16),enamel,sign*column,y,-.023,'radiator-mount').rotation.x=Math.PI/2
     }
-    for (const y of [.13,.188,.246,.304,.362,.48,.538,.596,.654,.775,.833]) {
+    for (const y of Array.from({length:Math.max(11,Math.floor(h/.063)-2)},(_,i)=>.13+i*(h-.20)/(Math.max(11,Math.floor(h/.063)-2)-1))) {
       part(new THREE.CylinderGeometry(.0095,.0095,w-.047,20),enamel,0,y,front,'radiator-rung').rotation.z=Math.PI/2
     }
     disc(column,.028,front,.022,.051,finish.steel,'radiator-control')
@@ -158,8 +158,8 @@ export function sanitaryFurniture(item: Furniture, elevation: number, finish: Fi
     const cotton = new THREE.MeshStandardMaterial({ color:'#7b8977', roughness:.97 })
     const hem = new THREE.MeshStandardMaterial({ color:'#657662', roughness:.96 })
     for (const [i,x] of [-.091,-.051,-.011,.029,.069].entries()) {
-      panel(x,.687+i*.002,front+.012,.045,.30-i*.004,.034,cotton,'towel-fold')
-      panel(x,.548+i*.004,front+.030,.043,.007,.004,hem,'towel-hem')
+      panel(x,h-.213+i*.002,front+.012,.045,.30-i*.004,.034,cotton,'towel-fold')
+      panel(x,h-.352+i*.004,front+.030,.043,.007,.004,hem,'towel-hem')
     }
   } else if (item.kind === 'sink') {
     const guest = item.id === 'guest-sink', vanity = item.id === 'bath-vanity', basinWidth = vanity && finish.opal ? 1.24 : Math.min(w-(guest ? .041 : .058), .72)

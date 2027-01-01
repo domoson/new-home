@@ -21,7 +21,7 @@ export function applyGalleryNiche(floor: Floor) {
   Object.assign(walls.og_hall_e_south,{ id:'og_gallery_straight', x:g.west, z:g.north, width:g.east-g.west, depth:g.south-g.north, openings:[] })
   floor.walls = floor.walls.filter(w=>w.id!=='og_sleep_e')
   const officeNorth=walls.og_store_study
-  Object.assign(officeNorth,{x:g.east,width:officeNorth.x+officeNorth.width-g.east,openings:[{...oldDoor,start:g.doorStart-g.east,width:g.doorWidth,hinge:'end',swing:'reverse'}]})
+  Object.assign(officeNorth,{x:g.east,width:officeNorth.x+officeNorth.width-g.east,openings:[{...oldDoor,start:g.doorStart-g.east,width:g.doorWidth,hinge:undefined,swing:'reverse'}]})
   // End the bedroom cross-wall at the west face of the straight wall so
   // its area and collision meshes do not double-count the intersection.
   walls.og_sleep_n.width=g.west-walls.og_sleep_n.x

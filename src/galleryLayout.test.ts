@@ -31,7 +31,7 @@ test('15 cm shift, one straight partition, unchanged shell and bathroom; exact f
   const office=floor.walls.find(w=>w.id==='og_store_study')!, entry=office.openings[0]
   expect(office.x).toBeCloseTo(wall.x+wall.width)
   expect(office.x+entry.start).toBeCloseTo(g.doorStart)
-  expect(entry).toMatchObject({id:'office',width:.884,hinge:'end',swing:'reverse'})
+  expect(entry).toMatchObject({id:'office',width:.884,hinge:undefined,swing:'reverse'})
   expect(floor.walls.filter(w=>['east','west','south','north','og_bath_entry','og_bath_store'].includes(w.id))).toEqual(old.walls.filter(w=>['east','west','south','north','og_bath_entry','og_bath_store'].includes(w.id)))
   const wardrobe=byId('sleep-wardrobe'),bed=byId('parents-bed'),commode=byId('gallery-hall-commode'),sideboard=byId('gallery-sideboard-s')
   expect([commode.width,commode.depth]).toEqual([.40,.86])

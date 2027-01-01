@@ -44,7 +44,7 @@ export const seatNicheFurniture: readonly Furniture[] = [
   item('sofa','sofa',.39,7.35,.96,1.92,.79,{angle:-Math.PI/2,openArm:'left',sofaLayout:{seats:3,armWidth:.1},color:'#b0a698'}),
   item('sofa-east-wing','sofa',.39,9.27,1.65,.78,.79,{angle:-Math.PI/2,openArm:'both',sofaLayout:{seats:1,armWidth:.1},color:'#b0a698'}),
   item('coffee','table',1.65,7.98,.61,.73,.32,{shape:'oval',color:'#806045'}),
-  framelessSeatNicheStudy ? item('dining','table',4.24,7.16,.80,1.90,.75) : item('dining','table',4.24,7.26,.80,1.80,.75),
+  framelessSeatNicheStudy ? item('dining','table',4.24,7.16,.80,1.90,.75,{tableLegInsetWest:.20}) : item('dining','table',4.24,7.26,.80,1.80,.75,{tableLegInsetWest:.15}),
   framelessSeatNicheStudy ? item(seatNicheBenchId,'bench',3.835,7.06,.53,2.10,.91,{front:'east'}) : item(seatNicheBenchId,'bench',3.805,7.315,.51,1.65,.86,{front:'east'}),
   ...[7.39,7.945,8.50].map((z,index)=>item('dining-chair-e-'+index,'chair',5.18,z,.43,.43,.8,{angle:Math.PI/2})),
   item('tv-lowboard','cabinet',3.65-tesoroSize.depth,8.14-tesoroSize.width/2,tesoroSize.depth,tesoroSize.width,tesoroSize.height,{cabinetModel:'tesoro-6-oak',angle:Math.PI/2}),

@@ -230,10 +230,11 @@ export function studioDesk(item: Furniture, elevation: number, f: InteriorFinish
       book.rotation.y = .10 - i * .09
     }
   } else {
-    const monitorZ = -d / 2 + .154, screenW = Math.min(.56, w - .22)
-    box(0, h + .008, monitorZ, .205, .016, .154, .007, f.pewter, label('monitor-base'))
-    box(0, h + .09, monitorZ, .038, .17, .032, .005, f.pewter, label('monitor-stem'))
-    const screen = box(0, h + .26, monitorZ + .011, screenW, .314, .022, .007, f.foot, label('monitor'))
+    const monitorZ = -d / 2 + .154, screenW = Math.min(item.id==='study-desk'&&item.depth===1.42?.46:.56, w - .22)
+    const monitorX=item.id==='study-desk'&&item.depth===1.42?.44:0
+    box(monitorX, h + .008, monitorZ, .205, .016, .154, .007, f.pewter, label('monitor-base'))
+    box(monitorX, h + .09, monitorZ, .038, .17, .032, .005, f.pewter, label('monitor-stem'))
+    const screen = box(monitorX, h + .26, monitorZ + .011, screenW, .314, .022, .007, f.foot, label('monitor'))
     const glazing = new THREE.Mesh(new THREE.PlaneGeometry(screenW - .024, .289), f.shadow)
     glazing.position.z = .0115; screen.add(glazing)
     screen.rotation.x = -.07

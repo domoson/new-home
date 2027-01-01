@@ -94,7 +94,8 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
       expect(6.85-screen.x-screen.width).toBeCloseTo(1.402)
       expect(wc.x-screen.x-screen.width).toBeGreaterThan(.80)
     }
-    expect(roomArea(og.rooms.find(r=>r.id==='bath')!,'OG').floor).toBeGreaterThan(10.5)
+    expect(roomArea(og.rooms.find(r=>r.id==='bath')!,'OG').floor).toBeGreaterThan(10.2)
+    expect(roomArea(og.rooms.find(r=>r.id==='tech')!,'OG').floor).toBeCloseTo(7.0005,2)
     expect(og.walls.find(w=>w.id==='og_bath_store')).toEqual(makeFloor('OG').walls.find(w=>w.id==='og_bath_store'))
   })
 

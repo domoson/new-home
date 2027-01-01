@@ -25,7 +25,7 @@ export type WindowEdit = Pick<Opening, 'start' | 'width' | 'height' | 'sill'> & 
 export type WindowEdits = Record<string, WindowEdit>
 export type Opening = { start: number; width: number; sill: number; height: number; kind: 'door' | 'window' | 'passage'; id: string; hinge?: 'end'; swing?: 'reverse'; frame?: number; glazed?: boolean; infill?: 'aluminium'; cornerGlazing?: boolean; windowLayout?: { columns: 1 | 2 | 3; fixed?: boolean; lowerFixed?: number; frenchBalcony?: number; ventilationWidth?: number; ventilationSide?: 'start' | 'end'; fields?: WindowField[]; split?: number; split3?: [number, number] } }
 export type Wall = Rect & { id: string; axis: 'x' | 'z'; openings: Opening[]; height?: number; recesses?: (Rect & { bottom: number; height: number })[] }
-export type Furniture = Rect & { id: string; kind: 'bed' | 'sofa' | 'chaise' | 'bookcase' | 'table' | 'chair' | 'bench' | 'cabinet' | 'coat-rack' | 'mirror' | 'counter' | 'sink' | 'wc' | 'shower' | 'bath' | 'desk' | 'tv' | 'plant' | 'machine' | 'hob' | 'espresso'; height: number; bottom?: number; angle?: number; color?: string; shape?: 'round' | 'oval'; openArm?: 'left' | 'right' | 'both'; sofaLayout?: { seats: number; armWidth: number }; concealedFittings?: boolean; showerLayout?: 'cross-seat'; seatHeight?: number; legHeight?: number; front?: 'north' | 'south' | 'east' | 'west'; frontBottom?: number; niche?: { bottom: number; height: number }; tvModel?: 'samsung-frame-55-2025'; cabinetModel?: 'tesoro-6-oak'; baseInset?: { west: number; south: number } }
+export type Furniture = Rect & { id: string; kind: 'bed' | 'sofa' | 'chaise' | 'bookcase' | 'table' | 'chair' | 'bench' | 'cabinet' | 'coat-rack' | 'mirror' | 'counter' | 'sink' | 'wc' | 'shower' | 'bath' | 'desk' | 'tv' | 'plant' | 'machine' | 'hob' | 'espresso'; height: number; bottom?: number; angle?: number; color?: string; shape?: 'round' | 'oval'; openArm?: 'left' | 'right' | 'both'; sofaLayout?: { seats: number; armWidth: number }; concealedFittings?: boolean; showerLayout?: 'cross-seat'; seatHeight?: number; legHeight?: number; front?: 'north' | 'south' | 'east' | 'west'; frontBottom?: number; niche?: { bottom: number; height: number }; tvModel?: 'samsung-frame-55-2025'; cabinetModel?: 'tesoro-6-oak'; baseInset?: { west: number; south: number }; tableLegInsetWest?: number }
 export type DrempelSide = 'north' | 'south'
 export type DrempelVisibility = Record<DrempelSide, boolean>
 export const drempelSides = ['north', 'south'] as const
@@ -84,6 +84,7 @@ export function entryCanopy(_floor: Floor) {
 }
 export function furnitureVolumes(item: Furniture): (Rect & { bottom: number; height: number })[] {
   const { x, z, width, depth, height } = item
+  if (item.kind === 'table' && item.tableLegInsetWest != null) return [{ ...rect(x,z,width,depth), bottom: height-.038, height:.038 }, ...tableLegs(item)]
   const modules = kitchenModules(item)
   if (modules.length) return [...modules.map(module => ({ ...module, bottom: 0, height: height - .03 })), { ...rect(x, z, width, depth), bottom: height - .03, height: .03 }]
   if (item.niche) {
@@ -100,6 +101,11 @@ export function furnitureVolumes(item: Furniture): (Rect & { bottom: number; hei
     { ...rect(x, z, width, depth), bottom: height - .03, height: .03 },
   ]
   return [{ ...rect(x, z, width, depth), bottom: 0, height }]
+}
+// Physical table supports shared by the collision model and rendered meshes.
+export function tableLegs(item: Furniture) {
+  const {x,z,width,depth,height}=item
+  return [x+(item.tableLegInsetWest??.08),x+width-.14].flatMap(east=>[z+.08,z+depth-.14].map(south=>({...rect(east,south,.06,.06),bottom:.002,height:height-.040})))
 }
 export const stairRecess = rect(1.347, 4.861, 2.534 - 1.347, 5.076 - 4.861)
 export function stairOpeningPartsFor(id: FloorId): Rect[] {

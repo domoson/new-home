@@ -47,7 +47,7 @@ import { raffstores } from './raffstore'
 import { createRaffstore, createRoofShutter } from './raffstoreScene'
 import { flatGeometry } from './geometry'
 import { interiorAccents } from './interiorAccents'
-import { interiorSurfaces, layStairOak, laySurface, skirtingRuns, solidOakTexture, tileThresholds, tiledRooms, worktopTexture } from './interiorSurfaces'
+import { interiorSurfaces, layStairOak, laySurface, skirtingRuns, solidOakTexture, calmOakTexture, tileThresholds, tiledRooms, worktopTexture } from './interiorSurfaces'
 import { createSummerLawnTexture, createSurroundings } from './surroundings'
 import { makeSolarRoof } from './solarRoofScene'
 import type { ParkingId } from './parkingPaths'
@@ -125,6 +125,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const frameInsideMaterial = mat(initialAppearance.frameInside)
   const weave = upholsteryWeave(); textures.push(weave)
   const accents = includeSite && furnished ? interiorAccents(weave, materials) : undefined
+  const calmOak = mat('#ffffff',.86,calmOakTexture(textures))
   const interiorFinishes = createInteriorFinishes(timber, weave, materials)
   const fabric = (color: string) => {
     const material = mat(color, .94, weave); material.bumpMap = weave; material.bumpScale = .0008
@@ -316,7 +317,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       group.add(studioChair(item, elevation, interiorFinishes))
     } else if (kind === 'sofa' || kind === 'chair' || kind === 'table' && item.id !== 'ironing-board') {
       const finish = item.sofaLayout ? { ...furnitureFinishes, linen: sofaDCover, frame: sofaDBase } : furnitureFinishes
-      group.add(livingFurniture(item, elevation, finish, item.kind === 'table' && item.color ? mat(item.color) : timber))
+      group.add(livingFurniture(item, elevation, finish, item.kind === 'table' && item.color ? mat(item.color) : item.id==='dining' ? calmOak : timber))
       if (accents && (item.id === 'dining' || item.id === 'coffee') && kind === 'table') group.add(accents.tabletop(item, elevation))
     } else if (kind === 'chaise') {
       surface(.1, .2, timber, true); surface(.3, .18, linen, true)
@@ -1044,17 +1045,17 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     }
     if (includeSite && id !== 'DG') {
       const rise = storeyRise(id)
-      for (const solid of stairSolids(rise, id)) addStairSolid(solid, base, timber)
+      for (const solid of stairSolids(rise, id)) addStairSolid(solid, base, calmOak)
       for (const solid of stairInnerWall(rise)) addStairSolid(solid, base, plaster).userData.mirrorOccluder = true
       if (!renderedFloors.includes(floorIds[floorIds.indexOf(id) + 1])) for (const solid of stairGuards(rise)) addStairSolid(solid, base, plaster)
-      for (const rail of stairHandrails(rise, id)) beam(new THREE.Vector3(...rail.from).add(new THREE.Vector3(0, base, 0)), new THREE.Vector3(...rail.to).add(new THREE.Vector3(0, base, 0)), .025, timber).name = 'stair-handrail'
+      for (const rail of stairHandrails(rise, id)) beam(new THREE.Vector3(...rail.from).add(new THREE.Vector3(0, base, 0)), new THREE.Vector3(...rail.to).add(new THREE.Vector3(0, base, 0)), .025, calmOak).name = 'stair-handrail'
     } else if (includeSite) {
       for (const solid of stairGuards(0)) addStairSolid(solid, base, plaster)
     }
   }
   if (includeSite && !walk && !showRoof && floorIds.indexOf(floorId) > 0) {
     const lowerId = floorIds[floorIds.indexOf(floorId) - 1]
-    for (const solid of stairSolids(storeyRise(lowerId), lowerId)) addStairSolid(solid, elevations[lowerId], timber, false)
+    for (const solid of stairSolids(storeyRise(lowerId), lowerId)) addStairSolid(solid, elevations[lowerId], calmOak, false)
   }
   let solarRoof: THREE.Group | undefined
   if (walk || showRoof) {
