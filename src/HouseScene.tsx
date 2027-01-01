@@ -31,6 +31,7 @@ import { facadeCompositions, finishes, initialSettings, siteBoundary, sunPositio
 import { applyFacadeStudy, facadeStudies, facadeStudyAppearance, facadeStudyById, facadeStudyId } from './facadeStudies'
 import type { FacadeStudyAppearance } from './facadeStudies'
 import { ceilingFinishes } from './interiorCeiling'
+import { preloadPhotographicWood } from './woodPhotos'
 import type { FacadeComposition, HouseAppearance, SceneSettings, WestHouseView, WoodProfile } from './context'
 import { timberAreaExtent, timberPresetAreas } from './timberCladding'
 import type { TimberArea, WindowTimber, WoodSurface } from './timberCladding'
@@ -305,6 +306,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     const start = async () => {
       const physics = mode === 'walk' ? await import('./walk') : null
       if (physics) await physics.initializePhysics()
+      await preloadPhotographicWood()
       if (cancelled) return
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: import.meta.env.DEV })
       renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor('#f1f4eb'); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1

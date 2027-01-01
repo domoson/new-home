@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { woodPhoto } from './woodPhotos'
 import { elevations, floorSlabs, house, rect, slabThickness } from './model'
 import type { FloorId, Rect } from './model'
 
@@ -99,6 +100,14 @@ export function exposedMountRise(floor: FloorId, beams: readonly CeilingBeam[], 
   return (hitsBeam ? levels.beamBottom : levels.bay) - levels.plaster
 }
 
+function photographicCeilingTexture(name: 'spruce-beam-color'|'spruce-lining-color') {
+  const photo=woodPhoto(name)
+  if(!photo)return undefined
+  const canvas=document.createElement('canvas');canvas.width=photo.naturalWidth;canvas.height=photo.naturalHeight
+  canvas.getContext('2d')!.drawImage(photo,0,0)
+  const texture=ceilingTexture(canvas);texture.name='CC0 conifer scan · '+name;return texture
+}
+
 function beamTexture(): THREE.CanvasTexture {
   const size = 768, canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
@@ -159,7 +168,7 @@ function beamGeometry(beam: CeilingBeam): THREE.BufferGeometry {
     const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i)
     const end = Math.abs(normals.getX(i)) > .7
     uv.setXY(i, (end ? z / .65 : x / 3.12) + row * .183,
-      ((Math.abs(normals.getY(i)) > .7 || end) ? z : y) / .64 + row * .267 + (end ? y / .37 : 0))
+      ((Math.abs(normals.getY(i)) > .7 || end) ? z : y) / .32 + row * .267 + (end ? y / .37 : 0))
   }
   geometry.clearGroups()
   return geometry
@@ -213,8 +222,9 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
   group.visible = false
   const beams = floors.flatMap(ceilingBeams)
   const choices = beams.length ? (() => {
-    const natural = beamTexture(), washed = washableGrain(natural)
-    const liningNatural = liningTexture(natural), liningWashed = liningTexture(washed), liningWhite = liningTexture(null)
+    const natural = photographicCeilingTexture('spruce-beam-color') ?? beamTexture(), washed = washableGrain(natural)
+    const photoLining=photographicCeilingTexture('spruce-lining-color')
+    const liningNatural = photoLining ?? liningTexture(natural), liningWashed = photoLining ? washableGrain(photoLining) : liningTexture(washed), liningWhite = liningTexture(null)
     textures.push(natural, washed, liningNatural, liningWashed, liningWhite)
     const material = (color: string, map: THREE.CanvasTexture | null, roughness: number, bumpScale: number) => {
       const owned = new THREE.MeshStandardMaterial({ color, map, roughness, bumpMap: map, bumpScale })

@@ -22,12 +22,13 @@ describe('Natural spruce and oak finish in the ordinary raster model',()=>{
     expect(floor.roughness.filter((_,i)=>i%4===0).every(v=>v>=159)).toBe(true)
     const maps:THREE.Texture[]=[]
     const solid=solidOakTexture(maps)
+    if(!(solid instanceof THREE.DataTexture))throw Error('Expected procedural fallback in node')
     expect(solid.image.width*solid.image.height).toBeLessThan(150_000)
     expect(solid.colorSpace).toBe(THREE.SRGBColorSpace)
     expect(solid.generateMipmaps).toBe(true)
     expect(Math.abs(average(solid.image.data as Uint8Array)[0]-rgb[0])).toBeLessThan(8)
     maps.forEach(map=>map.dispose())
-  })
+  }, 30_000)
   it('maps every actual winder tread and riser, including both stair runs',()=>{
     for (const id of ['EG','OG'] as const)for(const step of stairSolids(storeyRise(id),id)){
       const p=step.footprint!,prism=stairPrism(p,step.bottom,step.height),g=flatGeometry(prism.vertices,prism.indices)

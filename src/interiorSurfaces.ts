@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { woodPhoto, woodPhotoTexture } from './woodPhotos'
 import { wallSolids } from './model'
 import type { Floor, Rect, Wall } from './model'
 
@@ -111,6 +112,8 @@ export function oakFinishPixels(width = 1024, height = 1536) {
 export const solidOakSpan = { x: .36, z: 2.0 }
 let solidOakPixels: Pixels | undefined
 export function solidOakTexture(textures: THREE.Texture[]) {
+  const photograph=woodPhotoTexture('oak-solid-color', textures)
+  if(photograph)return photograph
   if (!solidOakPixels) {
     const board = oakBoard(rng(9106), solidOakSpan.z)
     board.cut = .65; board.knotSize = .032; board.tone = 0
@@ -181,8 +184,13 @@ export function interiorSurfaces(materials: THREE.Material[], textures: THREE.Te
     materials.push(material)
     return { material, span } satisfies Surface
   }
+  const oakPhoto=woodPhoto('oak-floor-color') && woodPhoto('oak-floor-normal') && woodPhoto('oak-floor-rough')
+  const oak = oakPhoto ? (()=>{
+    const material=new THREE.MeshStandardMaterial({name:'Eiche natur · fotografische Landhausdiele matt geölt',color:'#ffffff',roughness:1,metalness:0,map:woodPhotoTexture('oak-floor-color',textures),normalMap:woodPhotoTexture('oak-floor-normal',textures,false),roughnessMap:woodPhotoTexture('oak-floor-rough',textures,false)})
+    material.normalScale.set(.85,.85); materials.push(material); return {material,span:oakSpan}
+  })() : make('Eiche natur · Landhausdiele matt geölt', oakPixels ??= oakFinishPixels(), oakSpan)
   return {
-    oak: make('Eiche natur · Landhausdiele matt geölt', oakPixels ??= oakFinishPixels(), oakSpan),
+    oak,
     tile: make('Kalksteinoptik · Feinsteinzeug 60 × 60', tilePixels ??= limestonePixels(), stoneSpan),
   }
 }
