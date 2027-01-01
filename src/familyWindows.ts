@@ -51,7 +51,7 @@ export function familyWindows(study: Exclude<FamilyStudy, 'daenisch'>): WindowEd
     'EG-e06-terrace': revised ? unit(2.335-.348, 3.22, 0, [right,fixed], 1.08) : unit(3.815-.348, 2.82, 0, [left,fixed], 1),
     'OG-o01-hwr': unit(.65-.347, .62, .90, [left]),
     'OG-o02-bath': revised ? {...ribbon(1.20,true),start:4.335-.347} : unit(4.335-.347, 1.62, 1.20, [right,fixed], .72),
-    'OG-o03a-gallery-east': revised ? unit(north-.41, .82, 0, [right], .41, 1.05) : unit(north-(paired ? .41 : .46), paired ? .82 : .92, .50, [fixed]),
+    'OG-o03a-gallery-east': revised ? unit(north-.41, .82, 0, [fixed], .41, 1.05) : unit(north-(paired ? .41 : .46), paired ? .82 : .92, .50, [fixed]),
     'OG-o03-study-east': revised ? triple(south-.91) : paired ? unit(south-.71, 1.42, .90, [left,fixed]) : unit(south-.46, .92, .90, [left]),
     // The bedroom centre line aligns with the western ground-floor jamb.
     'OG-o04-sleep-south': unit((revised ? 2.335 : 2.105)-bedroom/2-.347, bedroom, 0, [left,right], bedroom/2, 1.05),

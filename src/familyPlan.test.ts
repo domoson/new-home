@@ -134,7 +134,7 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
           }
         }
       }
-      expect(checked.size).toBe(study==='paar'?21:20) // Nine doors plus eleven operable facade leaves.
+      expect(checked.size).toBe(20) // Nine doors plus eleven operable façade leaves.
       expect([...hits]).toEqual([])
     } finally { scene.dispose() }
   },60000)
@@ -297,6 +297,7 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
   const north=opening(dg,'d01-child1-east'), gallery=opening(og,'o03a-gallery-east'), child=opening(dg,'d02-child2-east'), office=opening(og,'o03-study-east')
   expect([gallery.start,gallery.width,gallery.sill,gallery.height]).toEqual([north.start,north.width,north.sill,north.height])
   expect(frenchBalconyTop(gallery)).toBe(1.05)
+  expect(windowPanels(gallery).map(p=>p.fixed)).toEqual([true])
   expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)
   expect(og.furniture.filter(f=>f.id.startsWith('gallery-')).map(f=>f.id)).toEqual(['gallery-cabinet-n','gallery-sideboard-s'])
   expect((child.start+child.width/2)-(office.start+office.width/2)).toBeCloseTo(-.04,6)
@@ -327,6 +328,9 @@ test('revised A is a true uneven three-field study with a broader terrace and fl
   const scene=buildScene('EG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
   try {
     expect(scene.doors.find(d=>d.id==='EG-e06-terrace')!.size.x).toBeGreaterThan(.95)
+    expect(scene.doors.some(d=>d.id==='OG-o03a-gallery-east')).toBe(false)
+    expect(scene.group.getObjectByName('OG-o03a-gallery-east-fixed-0')).toBeDefined()
+    expect(scene.group.getObjectByName('OG-o03a-gallery-east-french-balcony')).toBeDefined()
     for(const id of ['o03-study-east','o05-study-south']) {
       expect(scene.group.getObjectByName('OG-'+id+'-mullion')).toBeDefined()
       expect(scene.group.getObjectByName('OG-'+id+'-mullion-2')).toBeDefined()
