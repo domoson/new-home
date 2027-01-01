@@ -842,10 +842,21 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         if (solid.footprint) addStairSolid(solid, base, plaster).userData.mirrorOccluder = true
         else if (id !== 'DG') { const mesh = addBox(solid, base + solid.bottom, solid.height, wall.id === 'og_bath_glass' ? glass : wall.id.startsWith('og_bath_') && wall.height ? limestone : wall.id === guestWcLedge.id ? [plaster, plaster, stone, plaster, stone, plaster] : wallMaterials); mesh.name = `${id}-wall-${wall.id}`; mesh.userData.mirrorOccluder = true }
         else {
-          for (const { z0, z1, heights } of atticWallProfile(solid.z, solid.z + solid.depth, solid.bottom, solid.bottom + solid.height, legacyWestPartition ? westCeilingHeight : undefined)) {
+          const profile=atticWallProfile(solid.z, solid.z + solid.depth, solid.bottom, solid.bottom + solid.height, legacyWestPartition ? westCeilingHeight : undefined)
+          for (const [index,{ z0, z1, heights }] of profile.entries()) {
             const wedgeInteriorFace = { north: 3, south: 2, west: 5, east: 4 }[wall.id]
             const low = base + solid.bottom
             const mesh = wedge(rect(solid.x, z0, solid.width, z1 - z0), [low, low], [base + heights[0], base + heights[1]], Array.from({ length: 6 }, (_, index) => wedgeInteriorFace !== undefined && index !== wedgeInteriorFace ? facade : plaster), true, drempel)
+            // Roof-profile cuts (in particular the ridge through the west
+            // party wall) are one continuous solid, not exposed wall ends.
+            // Two buried, coplanar opposite end caps can rasterize a dotted
+            // dark edge where their depth samples meet the visible plaster.
+            // Omit those shared render groups only; wedge() retains the
+            // original complete triangles for walking/collision geometry.
+            const previous=profile[index-1],next=profile[index+1]
+            const sharedNorth=previous&&Math.abs(previous.z1-z0)<1e-8&&Math.abs(previous.heights[1]-heights[0])<1e-8
+            const sharedSouth=next&&Math.abs(next.z0-z1)<1e-8&&Math.abs(next.heights[0]-heights[1])<1e-8
+            if(sharedNorth||sharedSouth)mesh.geometry.groups=mesh.geometry.groups.filter(g=>!(sharedNorth&&g.materialIndex===2)&&!(sharedSouth&&g.materialIndex===3))
             if (drempel) drempelMeshes[drempel].push(mesh)
             mesh.name = `${id}-wall-${wall.id}`
             mesh.userData.mirrorOccluder = true
