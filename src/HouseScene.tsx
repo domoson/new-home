@@ -27,6 +27,7 @@ import { parkingVehicleNames } from './parkingPaths'
 import type { ParkingId } from './parkingPaths'
 import { isMobileMirrorDevice, readMirrorPreference, saveMirrorPreference } from './planarMirror'
 import { automaticRoomLamp, changedCamera, createRealtimeFallback, realtimePixelRatio } from './realtimeView'
+import { fixtureLightFactor, fixtureRoom, fixtureSwitchKey, setRoomCircuits, visibleLamp } from './lampSwitches'
 import type { createRealtimeGi } from './gi/realtime'
 import type { createContactAtlas } from './gi/referenceAtlas'
 import type { createStaticBatches } from './gi/staticBatch'
@@ -58,7 +59,7 @@ type FacadeHandle = 'from' | 'to' | 'bottom' | 'top' | 'move'
 type FacadePick = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; along: number; height: number }
 type FacadeTarget = FacadePick & { overlay: boolean }
 type FacadeFrame = { house: House; face: TimberArea['face']; floor: TimberArea['floor']; profile: WoodProfile; area?: TimberArea; window?: WindowTarget }
-type SceneDebug = { drempel?: () => Record<'north' | 'south', boolean>; people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: (id?: ParkingId) => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; cameraView?: () => WalkView; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; lookAt?: (x:number,y:number,z:number)=>void; setOpening?: (id:string,amount:number)=>number|false; lightStats?: ()=>Record<string,unknown>; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; amount: number; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
+type SceneDebug = { lamp?: (id:string) => {point:number[];screen:{x:number;y:number};emissive:number}|null; drempel?: () => Record<'north' | 'south', boolean>; people?: () => { visible: boolean; positions: number[][]; loaded?: number; turns?: number[]; floor?: FloorId }; vehicle?: (id?: ParkingId) => { position: number[]; screen: number[] } | null; position: () => { x: number; y: number; z: number }; cameraView?: () => WalkView; teleport: (x: number, y: number, z: number) => void; look: (yaw: number) => void; lookAt?: (x:number,y:number,z:number)=>void; setOpening?: (id:string,amount:number)=>number|false; lightStats?: ()=>Record<string,unknown>; door: (id?: string) => boolean; mode: string; meshes: number; snapshot: () => { openings: { id: string; open: boolean; amount: number; rotation: number[]; tip: number[] }[]; sun: number[]; slabs: { name: string; colors: string[]; maps: boolean[] }[]; site: boolean }; facadePoint?: (house: House, face: TimberArea['face'], floor: TimberArea['floor'], along: number, height: number, offset?: number) => { x: number; y: number; pick: FacadePick | null } | null; facadeHandles?: () => { kind: FacadeHandle; x: number; y: number }[] }
 declare global { interface Window { __house?: SceneDebug } }
 
 const fullWood = (area: TimberArea) => area.enabled !== false && area.material === 'wood' && area.from === 0 && area.to === 100 && area.bottom === 0 && area.top === 100
@@ -835,7 +836,24 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
             setComparison(previous => previous && { ...previous, selected: id ?? '' })
             return
           }
-          const hit = ray.intersectObjects(model.group.children, true)[0]
+          const hits = ray.intersectObjects(model.group.children, true)
+          if (mode === 'walk' || !windowEditing.current?.active) {
+            const lamp=visibleLamp(hits)
+            if(lamp){
+              const value=latestSettings.current
+              const local=lamp.shade.getWorldPosition(new THREE.Vector3())
+              local.x-=housePlacement.x;local.z-=housePlacement.z
+              const floor=makeFloor(lamp.spec.floor as FloorId,'east',value.windows,value.entryRecess,value.bathPlan,value.galleryPlan)
+              const circuit=`${floor.id}-${fixtureRoom(floor,lamp.spec,local.x,local.z)}`
+              const key=fixtureSwitchKey(circuit,lamp.spec.id)
+              const enabled=fixtureLightFactor(value,circuit,lamp.spec.id,lamp.spec.evening)>.001
+              const next={...value,lights:{...value.lights,[key]:!enabled}}
+              latestSettings.current=next
+              onSettings(next)
+              return
+            }
+          }
+          const hit = hits[0]
           if (hit && model.activateVehicle(hit.object)) renderRequested = true
           else if (hit) {
             const door = doorOf(hit)
@@ -995,6 +1013,12 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         door: toggleOpening, mode, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, amount:door.amount, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
       setLoading(false)
       if (import.meta.env.DEV && window.__house) {
+        window.__house.lamp = id => {
+          const shade=model.group.getObjectByName(id+'-diffuser')
+          if(!(shade instanceof THREE.Mesh) || !(shade.material instanceof THREE.MeshStandardMaterial))return null
+          const point=shade.getWorldPosition(new THREE.Vector3())
+          return {point:point.toArray(),screen:screenOf(point),emissive:shade.material.emissiveIntensity}
+        }
         window.__house.drempel = () => ({
           north: houseObject('east')?.getObjectByName('DG-wall-knee-north')?.visible ?? false,
           south: houseObject('east')?.getObjectByName('DG-wall-knee-south')?.visible ?? false,
@@ -1044,7 +1068,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     priorFacadeStudy.current = null
   }
   const roomCircuits=[...makeFloor(lightFloor,'east',settings.windows,settings.entryRecess,settings.bathPlan,settings.galleryPlan).rooms.map(room=>({id:`${lightFloor}-${room.id}`,label:room.name})),{id:`${lightFloor}-stairs`,label:'Treppe'}]
-  const setFloorLights=(on:boolean)=>update({lights:{...settings.lights,...Object.fromEntries(roomCircuits.map(circuit=>[circuit.id,on]))}})
+  const setFloorLights=(on:boolean)=>update({lights:setRoomCircuits(settings.lights,roomCircuits.map(circuit=>circuit.id),on)})
   const appearance = materialHouse === 'east' ? settings : settings.west
   const updateAppearance = (patch: Partial<HouseAppearance>) => update(materialHouse === 'east' ? patch : { west: { ...settings.west, ...patch } })
   const houseSettings = (house: House) => house === 'east' ? settings : settings.west
@@ -1175,7 +1199,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         <fieldset className="finish-settings"><legend>Raumbeleuchtung · Haus Ost</legend>
           <label htmlFor="light-floor">Geschoss</label><select id="light-floor" value={lightFloor} onChange={event=>setLightFloor(event.target.value as FloorId)}>{floorIds.map(level=><option key={level} value={level}>{level}</option>)}</select>
           <div className="settings-heading"><strong>{lightFloor}</strong><button className="icon-button" aria-label="Geschosslicht einschalten" title="Alle Leuchten dieses Geschosses einschalten" onClick={()=>setFloorLights(true)}><Lightbulb size={18}/></button><button className="icon-button" aria-label="Geschosslicht ausschalten" title="Alle Leuchten dieses Geschosses ausschalten" onClick={()=>setFloorLights(false)}><LightbulbOff size={18}/></button></div>
-          {roomCircuits.map(circuit=><label className="check-setting" key={circuit.id}><input type="checkbox" checked={automaticRoomLamp(settings,circuit.id)} onChange={event=>update({lights:{...settings.lights,[circuit.id]:event.target.checked}})}/>{circuit.label}</label>)}
+          {roomCircuits.map(circuit=><label className="check-setting" key={circuit.id}><input type="checkbox" checked={automaticRoomLamp(settings,circuit.id)} onChange={event=>update({lights:setRoomCircuits(settings.lights,[circuit.id],event.target.checked)})}/>{circuit.label}</label>)}
           <output>Einzelschalter überschreiben Automatik; „Alle an/aus“ setzt die Einzelwahl zurück.</output>
         </fieldset>
       <SunshadeControls settings={settings} targets={sunshadeTargets} onChange={update}/>

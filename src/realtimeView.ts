@@ -5,6 +5,7 @@ import type { SceneModel } from './scene'
 import type { Floor } from './model'
 import { housePlacement } from './model'
 import { sunPosition } from './context'
+import { fixtureLightFactor, fixtureRoom } from './lampSwitches'
 import type { PhotoLamp } from './indirectLighting'
 import { withBeautyLighting, type BeautyLighting } from './beautyLighting'
 
@@ -37,16 +38,15 @@ export function createRealtimeFallback(model:SceneModel,floors:Floor[],lighting:
   const centre = new THREE.Vector3()
   function update(settings:SceneSettings) {
     lamps.length=0
-    const evening=1-THREE.MathUtils.smoothstep(lighting.sun.position.y/45,-.065,.12)
+    const altitude=sunPosition(settings.hour,settings.season).altitude
     model.group.updateMatrixWorld(true)
     for(const {mesh,spec} of sources){
       mesh.getWorldPosition(centre)
       const floor=floors.find(f=>f.id===spec.floor)
       if(!floor)continue
       const x=centre.x-housePlacement.x,z=centre.z-housePlacement.z
-      const room=floor.rooms.find(r=>r.parts.some(p=>x>=p.x&&x<=p.x+p.width&&z>=p.z&&z<=p.z+p.depth))?.id??spec.room
-      const mode=settings.lampMode??'auto', override=settings.lights[`${floor.id}-${room}`]
-      const factor=override === undefined ? mode==='on'?1:mode==='off'?0:evening*spec.evening : Number(override)
+      const room=fixtureRoom(floor,spec,x,z)
+      const factor=fixtureLightFactor(settings,`${floor.id}-${room}`,spec.id,spec.evening,altitude)
       mesh.material.emissiveIntensity=factor*3
       if(factor>0) lamps.push({floor:floor.id,room,x,y:centre.y,z,lumens:spec.lumens*factor})
     }

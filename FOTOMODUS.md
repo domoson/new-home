@@ -12,6 +12,9 @@ als festes EG-Referenzmodell verfügbar.
   laufen mit dem linken Stick, Blick ziehen, Fenster/Türen antippen, mit zwei
   Fingern zoomen. Auf Desktop WASD/Pfeiltasten, Mausblick und E zum Öffnen.
   Mit dem Mausrad am gewählten Flügel Zwischenstellungen einstellen.
+  Leuchten direkt anklicken oder antippen, um sie einzeln an- und auszuschalten;
+  Ziehen und Pinch-Zoom schalten keine Lampen. Die Raum- und Geschossschalter
+  setzen die jeweilige Einzelwahl zurück.
 - Im Szenemenü Tag, Abend, Nacht oder Uhrzeit auswählen. Unter Licht &
   Sonnenschutz Jahreszeit, gemeinsame Absenkung und Lamellenwinkel sowie
   automatische/manuelle Lampenschalter verwenden. Über den Fenster-Auswahlschalter

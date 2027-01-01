@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { sunPosition } from '../context'
+import { fixtureLightFactor, fixtureRoom } from '../lampSwitches'
 import type { SceneSettings } from '../context'
 import { house,elevations,makeFloor,roofWindowsFor,roofInnerElevation,roofOuterElevation,stairOpeningPartsFor,furnitureVolumes,wallSolids,floorSlabs } from '../model'
 import type { Floor,FloorId,Rect } from '../model'
@@ -336,16 +337,13 @@ function actualFixtures(model:SceneModel):PhysicalFixture[]{
 }
 function fixtureState(model:SceneModel,settings:SceneSettings,altitude:number,domains:Domain[]) {
   const current=actualFixtures(model),lamps:LampSample[]=[],fallback:PhotoLamp[]=[]
-  const mode=(settings as SceneSettings&{lampMode?:'auto'|'on'|'off'}).lampMode??'auto'
-  const evening=1-T.MathUtils.smoothstep(Math.sin(altitude),-.065,.12)
   for(const item of current){
     const {mesh,spec,west}=item
     const domain=domains.find(d=>d.side===(west?'west':'east')),floor=domain?.plans.find(f=>f.id===spec.floor)
     const world=mesh.getWorldPosition(new T.Vector3()),local=world.clone().applyMatrix4(domain?.inverse??new T.Matrix4())
-    const room=floor?.rooms.find(r=>r.parts.some(p=>pointInRect(p,local.x,local.z)))?.id??spec.room
+    const room=fixtureRoom(floor,spec,local.x,local.z)
     const key=(west?'west-':'')+spec.floor+'-'+room
-    const explicit=settings.lights[key]
-    const factor=explicit!==undefined?(explicit?1:0):mode==='on'?1:mode==='off'?0:evening*spec.evening
+    const factor=fixtureLightFactor(settings,key,spec.id,spec.evening,altitude)
     mesh.material.emissiveIntensity=factor*5
     const point=world, direction=spec.direction?v(spec.direction as XYZ):
       spec.type==='uplight'?new T.Vector3(.12,1,0):spec.type==='sconce'?new T.Vector3(1,-.4,0):new T.Vector3(0,-1,0)
