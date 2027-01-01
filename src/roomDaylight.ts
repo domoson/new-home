@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { area, makeFloor, roofWindowsFor, stairOpeningParts } from './model'
+import { area, makeFloor, roofWindowsFor, stairOpeningPartsFor, stair } from './model'
 import type { FloorId, Rect, WindowEdits } from './model'
 
 export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan) {
@@ -10,13 +10,30 @@ export function roomDaylight(floorId: FloorId, houseSide: 'east' | 'west' = 'eas
     area: opening.width * opening.height,
   })))
   if (floorId === 'DG') for (const window of roofWindowsFor(houseSide === 'east' ? bathPlan : undefined)) apertures.push({ east: window.x + window.width / 2, south: window.z + window.depth / 2, area: window.width * window.length })
-  const rooms = [...floor.rooms, { id: 'stairs', parts: stairOpeningParts }]
+  const rooms = [...floor.rooms, { id: 'stairs', parts: stairOpeningPartsFor(floorId) }]
   const contains = (parts: Rect[], east: number, south: number) => parts.some(part => east >= part.x && east <= part.x + part.width && south >= part.z && south <= part.z + part.depth)
-  return rooms.map(room => {
+  const sources=rooms.map(room => {
     const windows = apertures.filter(window => contains(room.parts, window.east, window.south))
     const glazing = windows.reduce((total, window) => total + window.area, 0)
     const center = new THREE.Vector2()
     for (const window of windows) center.addScaledVector(new THREE.Vector2(window.east, window.south), window.area / glazing)
     return { id: `${floorId}-${room.id}`, glazing, center, strength: Math.min(1.25, glazing / area(room.parts) * 4) * (floorId === 'KG' ? .08 : 1) }
   })
+  // The open stairwell borrows light from the connected living room / landing.
+  // Its own glazing remains zero; it should not turn into a black void just
+  // because the windows are a few metres away in the adjoining room.
+  if(floorId!=='KG') {
+    const source=sources.find(s=>s.id===`${floorId}-stairs`)
+    const centre=new THREE.Vector2(stair.x+stair.width/2,stair.z+stair.depth/2)
+    if(source) {
+      const connected=sources.filter(s=>s.id!==source.id && s.glazing>0)
+        .sort((a,b)=>a.center.distanceToSquared(centre)-b.center.distanceToSquared(centre))
+      const nearest=connected.find(s=>['living','entry','hall','gallery'].includes(s.id.replace(`${floorId}-`,''))) ?? connected[0]
+      if(nearest) {
+        source.center.copy(nearest.center)
+        source.strength=Math.min(.57,Math.max(.32,nearest.strength*.60))
+      }
+    }
+  }
+  return sources
 }

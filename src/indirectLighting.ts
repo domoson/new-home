@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { area, elevations, house, makeFloor, roofHeight, roofInnerElevation, stairOpeningParts } from './model'
+import { area, elevations, house, makeFloor, roofHeight, roofInnerElevation, stair, rect, storeyRise } from './model'
 import type { FloorId, Rect, WindowEdits } from './model'
 import { roomDaylight } from './roomDaylight'
 import { interiorLightingEnabled } from './lighting'
@@ -16,16 +16,16 @@ export function insideIndoorBounce(point:THREE.Vector3, volume:{floor:FloorId;mi
   return true
 }
 
-export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan, exteriorMaterials:ReadonlySet<THREE.Material>=new Set()) {
+export function createIndirectLighting(floors: FloorId[], materials: THREE.Material[], coordinates = new THREE.Matrix4(), houseSide: 'east' | 'west' = 'east', windows?: WindowEdits, bathPlan?: import('./familyWindows').BathPlan, entryRecess = false, galleryPlan?: import('./galleryLayout').GalleryPlan, exteriorMaterials:ReadonlySet<THREE.Material>=new Set(), insetMaterials:ReadonlySet<THREE.Material>=new Set()) {
   const recess = entryRecess && floors.includes('EG') ? makeFloor('EG',houseSide,windows,true,bathPlan,galleryPlan).entryRecess : undefined
   const volumes = floors.flatMap(floorId => {
     const floor = makeFloor(floorId, houseSide, windows, entryRecess, bathPlan, galleryPlan)
     const daylight = roomDaylight(floorId, houseSide, windows, bathPlan, entryRecess, galleryPlan)
-    return [...floor.rooms.map(room => ({ id: `${floorId}-${room.id}`, parts: room.parts, strength: room.id === 'living' ? .65 : THREE.MathUtils.clamp(800 / area(room.parts) / 55, .4, .85) })), { id: `${floorId}-stairs`, parts: stairOpeningParts, strength: .55 }].flatMap(room => room.parts.map(part => ({
+    return [...floor.rooms.map(room => ({ id: `${floorId}-${room.id}`, parts: room.parts, strength: room.id === 'living' ? .65 : THREE.MathUtils.clamp(800 / area(room.parts) / 55, .4, .85) })), { id: `${floorId}-stairs`, parts: [rect(stair.x,stair.z,stair.width,stair.depth)], strength: .55 }].flatMap(room => room.parts.map(part => ({
       id: room.id, floor: floorId, strength: room.strength, roomArea:area(room.parts),
       daylight: daylight.find(source => source.id === room.id)!,
       min: new THREE.Vector3(part.x - .025, elevations[floorId] - .025, part.z - .025),
-      max: new THREE.Vector3(part.x + part.width + .025, Math.max(elevations[floorId] + (floorId === 'DG' ? roofHeight(5) : floor.height), timberCeilingLevels(floorId)?.bay ?? 0) + .025, part.z + part.depth + .025),
+      max: new THREE.Vector3(part.x + part.width + .025, Math.max(elevations[floorId] + (floorId === 'DG' ? roofHeight(5) : room.id.endsWith('-stairs') ? storeyRise(floorId) : floor.height), timberCeilingLevels(floorId)?.bay ?? 0) + .025, part.z + part.depth + .025),
     })))
   })
   const uniforms = {
@@ -46,6 +46,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
   for (const material of materials) {
     if (!(material instanceof THREE.MeshStandardMaterial) || material.transparent || exteriorMaterials.has(material)) continue
     const compile = material.onBeforeCompile, cacheKey = material.customProgramCacheKey()
+    const inset=insetMaterials.has(material)
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
       Object.assign(shader.uniforms, uniforms)
@@ -58,6 +59,9 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
           bounceVertex = instanceMatrix * bounceVertex;
         #endif
         bouncePosition = (bounceCoordinates * modelMatrix * bounceVertex).xyz;
+        ${inset ? `// The inner frame is recessed in the wall opening; sample the room side.
+        bouncePosition.x = clamp(bouncePosition.x, ${house.west+.006}, ${house.east-.006});
+        bouncePosition.z = clamp(bouncePosition.z, ${house.north+.006}, ${house.south-.006});` : ''}
       `)
       shader.fragmentShader = `varying vec3 bouncePosition; uniform vec3 bounceMin[${volumes.length}]; uniform vec3 bounceMax[${volumes.length}]; uniform vec4 roomLampSources[${volumes.length}]; uniform float photoLampMode; uniform float bounceFloor[${volumes.length}]; uniform vec4 bounceRoof; uniform vec4 bounceRecess; uniform float roomDaylightLevel; uniform vec3 roomDaylightSources[${volumes.length}];\n${shader.fragmentShader}`.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         float roomBounce = 0.0;
@@ -92,7 +96,7 @@ export function createIndirectLighting(floors: FloorId[], materials: THREE.Mater
         reflectedLight.indirectDiffuse += material.diffuseColor * vec3(0.94, 0.97, 1.0) * daylightBounce * roomDaylightLevel * (0.8 + 0.2 * max(0.0, -bounceNormal.y));
       `)
     }
-    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v3`
+    material.customProgramCacheKey = () => `${cacheKey}-room-bounce-${volumes.length}-daylight-v4${inset?'-inset':''}`
     material.needsUpdate = true
   }
   return { volumes, uniforms, contains: (volume:typeof volumes[number],point:THREE.Vector3)=>insideIndoorBounce(point,volume,recess), setDaylight(strength: number) { uniforms.roomDaylightLevel.value = strength },

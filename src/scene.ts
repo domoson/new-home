@@ -33,6 +33,7 @@ import { ceilingBeams, ceilingForFloor, ceilingPerimeter, clipCeilingRect, creat
 import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting, type PhotoLamp } from './indirectLighting'
 import { stairPrism } from './winderStair'
+import { clearRasterGlazing,setGlazingDaylight } from './windowGlazing'
 import { roofTileGeometry } from './roofTiles'
 import { drempelSide, drempelSides } from './model'
 import type { DrempelSide, DrempelVisibility, FloorId, Furniture, Rect, Solid, WindowEdits } from './model'
@@ -158,15 +159,31 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const exteriorMaterials = new Set<THREE.Material>([facade,recessFacade,canopyFinish.material,plinthMaterial,roofMaterial,roofCourseMaterial,roofTrimMaterial,frameMaterial,entryDoorMaterial])
   const groundMaterial = mat('#ffffff', 1); groundMaterial.side = THREE.DoubleSide
   const glass = new THREE.MeshStandardMaterial({ color: '#bddadc', roughness: .15, transparent: true, opacity: .22, depthWrite: false, side: THREE.DoubleSide }); materials.push(glass)
-  const balconyGlass = new THREE.MeshStandardMaterial({ color: '#d6e8e4', roughness: .04, metalness: .1, transparent: true, opacity: .2, depthWrite: false, side: THREE.DoubleSide })
+  const windowGlass=clearRasterGlazing(), balconyGlass=clearRasterGlazing(true); materials.push(windowGlass)
   const balconyGlassEdge = new THREE.MeshStandardMaterial({ color: '#8cb8aa', roughness: .2, transparent: true, opacity: .8, depthWrite: false })
   materials.push(balconyGlass, balconyGlassEdge)
   const addBox = (bounds: Rect, bottom: number, height: number, material: THREE.Material | THREE.Material[], collide = true, round = false, parent: THREE.Object3D = group) => {
     const size = new THREE.Vector3(bounds.width, height, bounds.depth)
-    const geometry = round ? new RoundedBoxGeometry(size.x, size.y, size.z, 2, Math.min(.035, size.x / 6, size.y / 6, size.z / 6)) : new THREE.BoxGeometry(size.x, size.y, size.z)
+    const interiorFrameFace=Array.isArray(material)&&material.includes(frameMaterial)&&material.filter(m=>m===frameInsideMaterial).length===1 ? material.indexOf(frameInsideMaterial) : -1
+    const splitAxis=interiorFrameFace>=0?Math.floor(interiorFrameFace/2):-1
+    const geometry = round ? new RoundedBoxGeometry(size.x, size.y, size.z, 2, Math.min(.035, size.x / 6, size.y / 6, size.z / 6)) : new THREE.BoxGeometry(size.x, size.y, size.z,splitAxis===0?2:1,splitAxis===1?2:1,splitAxis===2?2:1)
+    if(splitAxis>=0 && !round) {
+      // A two-tone frame has white inner profile/reveal edges as well as a
+      // white front face. Keep the exterior aluminium on the outer half.
+      // Split triangles in the existing one box (no coplanar inserted faces).
+      const pos=geometry.getAttribute('position'),index=geometry.index!,inner:number[]=[],outer:number[]=[]
+      const sign=interiorFrameFace%2===0?1:-1
+      for(let i=0;i<index.count;i+=3){
+        const a=index.getX(i),b=index.getX(i+1),c=index.getX(i+2)
+        const coord=(v:number)=>splitAxis===0?pos.getX(v):splitAxis===1?pos.getY(v):pos.getZ(v)
+        const target=sign*(coord(a)+coord(b)+coord(c))>0?inner:outer
+        target.push(a,b,c)
+      }
+      geometry.setIndex([...inner,...outer]);geometry.clearGroups();geometry.addGroup(0,inner.length,interiorFrameFace);geometry.addGroup(inner.length,outer.length,interiorFrameFace^1)
+    }
     const mesh = new THREE.Mesh(geometry, material); mesh.position.set(bounds.x + bounds.width / 2, bottom + height / 2, bounds.z + bounds.depth / 2); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh)
     if (material === facade || material === recessFacade || Array.isArray(material) && (material.includes(facade) || material.includes(recessFacade))) layFacadeTexture(geometry, mesh.position)
-    if (material === glass) { mesh.castShadow = false; mesh.userData.glazing = true }
+    if (material === glass || material === windowGlass) { mesh.castShadow = false; mesh.receiveShadow = false; mesh.userData.glazing = true }
     if (collide) colliders.push({ position: mesh.position.clone(), size, rotation: mesh.quaternion.clone() })
     return mesh
   }
@@ -791,19 +808,21 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
           }
         }
       }
-      const roomCeiling = interiorCeiling && exteriorFace === undefined && wall.id !== guestWcLedge.id && (wall.height === undefined || wall.height >= floor.height - .001) ? timberCeilingLevels(id) : undefined
+      const insetEntryWall=id==='EG' && wall.id.startsWith('entry-recess-')
+      const roomCeiling = interiorCeiling && (exteriorFace === undefined || insetEntryWall) && wall.id !== guestWcLedge.id && (wall.height === undefined || wall.height >= floor.height - .001) ? timberCeilingLevels(id) : undefined
       if (roomCeiling) {
-        for (const slab of floorSlabs(roomCeiling.upper)) for (const cap of clipCeilingRect(wall, slab)) {
-          if (id === 'EG' && wall.id.startsWith('eg_mediawall_')) {
+        for (const slab of floorSlabs(roomCeiling.upper)) for (const clipped of clipCeilingRect(wall, slab)) for(const cap of insetEntryWall ? clipCeilingRect(clipped,rect(house.west,house.north,house.east-house.west,house.south-house.north)) : [clipped]) {
+          if (id === 'EG' && (wall.id.startsWith('eg_mediawall_') || insetEntryWall)) {
             // Non-structural wall below existing uninterrupted joists. Only
             // fill the precise gaps between the joists up to the lining.
             const addCap = (part:Rect,bottom:number,height:number,name:string) => {
               const mesh=addBox(part,bottom,height,plaster,false,false,interiorCeiling!.group)
               mesh.name=name;mesh.userData.ceilingFloor=id;mesh.layers.disable(0);mesh.userData.mirrorOccluder=true
             }
-            addCap(cap,roomCeiling.plaster,roomCeiling.beamBottom-roomCeiling.plaster,'EG-mediawall-under-joist-cap')
+            const prefix=insetEntryWall?'EG-'+wall.id:'EG-mediawall'
+            addCap(cap,roomCeiling.plaster,roomCeiling.beamBottom-roomCeiling.plaster,prefix+'-under-joist-cap')
             for (const gap of subtract(cap,ceilingBeams('EG')))
-              addCap(gap,roomCeiling.beamBottom,roomCeiling.bay-roomCeiling.beamBottom,'EG-mediawall-between-joist-infill')
+              addCap(gap,roomCeiling.beamBottom,roomCeiling.bay-roomCeiling.beamBottom,prefix+'-between-joist-infill')
           } else {
             const mesh = addBox(cap, roomCeiling.plaster, roomCeiling.bay - roomCeiling.plaster, plaster, false, false, interiorCeiling!.group)
             mesh.name = `${id}-wall-ceiling-cap`; mesh.userData.ceilingFloor = id; mesh.layers.disable(0); mesh.userData.mirrorOccluder = true
@@ -817,7 +836,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         if (opening.kind === 'window') {
           if (openHeight <= 0) continue
           const glazing = opening.cornerGlazing ? { ...opening, width: (wall.axis === 'x' ? wall.width : wall.depth) - opening.start + (wall.axis === 'x' ? construction.exteriorWall / 2 : -construction.exteriorWall / 2) } : opening
-          const pane = glass
+          const pane = windowGlass
           const openingFrame = opening.infill === 'aluminium' ? entryDoorMaterial : frameMaterial
           const fixedBox = (start: number, bottom: number, width: number, height: number, material: THREE.Material, thickness = .08) => {
             const bounds = wall.axis === 'x' ? rect(east + start, south - thickness / 2, width, thickness) : rect(east - thickness / 2, south + start, thickness, width)
@@ -901,7 +920,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             const paneFaces = Array.from({ length: 6 }, (_, face) => (wall.axis === 'x' ? face < 4 : face > 1) ? balconyGlassEdge : balconyGlass)
             const pane = guardBox(inset + profile / 2, glazing.width - 2 * inset - profile, paneDepth, opening.sill + glassBottom, balconyTop - opening.sill - glassBottom, paneFaces, true)
             pane.name = `${id}-${opening.id}-french-balcony`
-            pane.castShadow = false
+            pane.castShadow = false; pane.receiveShadow=false
             pane.userData.glazing = true
             for (const start of [inset, glazing.width - inset - profile]) guardBox(start, profile, profileDepth, opening.sill + .01, balconyTop + .004 - opening.sill - .01, frameMaterial, false).name = `${id}-${opening.id}-french-balcony-profile`
           }
@@ -947,13 +966,13 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
             addBox(rect(glassU1, -doorThick / 2, leafWidth - glassU1, doorThick), leafBottom, leafHeight, entryDoorMaterial, false, false, pivot)
             addBox(rect(glassU0, -doorThick / 2, glassU1 - glassU0, doorThick), leafBottom, glassY0 - leafBottom, entryDoorMaterial, false, false, pivot)
             if (leafHeight > glassY1) addBox(rect(glassU0, -doorThick / 2, glassU1 - glassU0, doorThick), glassY1, leafHeight - glassY1, entryDoorMaterial, false, false, pivot)
-            addBox(rect(glassU0, -.014, glassU1 - glassU0, .028), glassY0, Math.max(.05, glassY1 - glassY0), glass, false, false, pivot).name = `${id}-entrance-cutout-glass`
+            addBox(rect(glassU0, -.014, glassU1 - glassU0, .028), glassY0, Math.max(.05, glassY1 - glassY0), windowGlass, false, false, pivot).name = `${id}-entrance-cutout-glass`
             addBox(rect(leafWidth - .14, -.075, .026, .026), .35, Math.min(1.4, leafHeight - .45), dark, false, false, pivot).name = `${id}-entrance-pull-handle`
             for (const barY of [.45, Math.min(1.65, leafHeight - .2)]) addBox(rect(leafWidth - .14, -.05, .022, .022), barY, .022, dark, false, false, pivot)
             addBox(rect(leafWidth - .16, .035, .12, .016), 1.02, .025, steel, false, false, pivot)
             addBox(rect(east - .09, south, .18, opening.width), base, .014, frameMaterial, false)
           } else {
-            mesh = addBox(rect(0, -leafThickness / 2, leafWidth, leafThickness), leafBottom, leafHeight, glazed ? glass : opening.id === 'service' ? frameMaterial : opening.id === 'entrance' ? entryDoorMaterial : doorMaterial, false, false, pivot)
+            mesh = addBox(rect(0, -leafThickness / 2, leafWidth, leafThickness), leafBottom, leafHeight, glazed ? (opening.glazed && !sliding && !opening.id.startsWith('garden-door') ? glass : windowGlass) : opening.id === 'service' ? frameMaterial : opening.id === 'entrance' ? entryDoorMaterial : doorMaterial, false, false, pivot)
             mesh.name = `${id}-${opening.id}-leaf`
             if (!glazed) mesh.userData.mirrorOccluder = true
             if (!glazed) for (const side of [-.04, .025]) addBox(rect(leafWidth - .16, side, .12, .015), Math.min(1.02, leafHeight - .25), .025, steel, false, false, pivot)
@@ -1119,7 +1138,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const pivot = new THREE.Group(); pivot.name = skylight.id; pivot.position.set(skylight.x, roofOuterElevation(centerZ) + .055, centerZ); const pitch = Math.PI / 2 + (southSlope ? 1 : -1) * house.pitch * Math.PI / 180; pivot.rotation.x = pitch; group.add(pivot)
       const length = skylight.length, leafWidth = skylight.width - .1, leafLength = length - .1
       const leafBottom = -leafLength / 2
-      const mesh = addBox(rect(.05, -.015, leafWidth, .03), leafBottom, leafLength, glass, false, false, pivot)
+      const mesh = addBox(rect(.05, -.015, leafWidth, .03), leafBottom, leafLength, windowGlass, false, false, pivot)
       mesh.name = `${skylight.id}-glass`
       for (const edge of [.05, skylight.width - .1]) addBox(rect(edge, -.025, .05, .05), leafBottom, leafLength, frameMaterial, false, false, pivot)
       for (const bottom of [leafBottom, leafBottom + leafLength - .05]) addBox(rect(.1, -.025, skylight.width - .2, .05), bottom, .05, frameMaterial, false, false, pivot)
@@ -1258,7 +1277,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(shell)
   }
   const west = includeSite && westHouseView === 'detailed' ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, 'hidden') : undefined
-  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials)
+  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials,new Set([frameInsideMaterial]))
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
     for (const collider of west.colliders) colliders.push({ position: new THREE.Vector3(-collider.position.x - housePlacement.x, collider.position.y, collider.position.z + partner.z + housePlacement.z), size: collider.size.clone(), rotation: new THREE.Quaternion(collider.rotation.x, -collider.rotation.y, -collider.rotation.z, collider.rotation.w) })
@@ -1296,7 +1315,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         material.needsUpdate = true
       }
     }
-  }, setInteriorCeiling(finish,upper) { setCeilingMeshes(finish,upper) }, setRaffstores(extension, tilt) { if (Number.isFinite(extension) && extension > 0) for (const door of doors.filter(door => door.closedPitch !== undefined)) model.setOpening(door.id, 0); for (const blind of blinds) blind.set(extension, tilt); west?.setRaffstores(extension, tilt) }, activateVehicle(object) { return surroundings?.activateVehicle(object) ?? false }, activateVehicleId(id) { return surroundings?.activateVehicleId(id) ?? false }, updateVehicle(delta, reducedMotion = false) { return surroundings?.updateVehicle(delta, reducedMotion) ?? false }, setDaylight(strength) { indirectLighting.setDaylight(strength); west?.setDaylight(strength) }, beginPhotoLamps(lamps) { return indirectLighting.beginPhotoLamps(lamps) }, group, colliders, triangles, doors, setLighting(states, activeFloor) { roomLighting.update(states, activeFloor); indirectLighting.update(states, activeFloor); party?.setEnabled(states['KG-party-effects'] ?? true, activeFloor === 'KG'); west?.setLighting(Object.fromEntries(Object.entries(states).filter(([id]) => id.startsWith('west-')).map(([id, value]) => [id.slice(5), value])), activeFloor) }, updateAnimations(seconds) { party?.update(seconds); const westActive = west?.updateAnimations(seconds); return !!party || !!westActive }, setCladding(composition, tone, profile = 'boards', house = 'east', options) { surroundings?.setWoodTone(house, tone); if (house === 'west') { west?.setCladding(composition, tone, profile, 'east', options); return } facadeFinish.setComposition('plaster', tone, profile); cladding.set(composition, tone, profile, options); canopyFinish.setComposition(composition, tone, 'boards') }, toggleOpening(id) {
+  }, setInteriorCeiling(finish,upper) { setCeilingMeshes(finish,upper) }, setRaffstores(extension, tilt) { if (Number.isFinite(extension) && extension > 0) for (const door of doors.filter(door => door.closedPitch !== undefined)) model.setOpening(door.id, 0); for (const blind of blinds) blind.set(extension, tilt); west?.setRaffstores(extension, tilt) }, activateVehicle(object) { return surroundings?.activateVehicle(object) ?? false }, activateVehicleId(id) { return surroundings?.activateVehicleId(id) ?? false }, updateVehicle(delta, reducedMotion = false) { return surroundings?.updateVehicle(delta, reducedMotion) ?? false }, setDaylight(strength) { indirectLighting.setDaylight(strength); setGlazingDaylight(windowGlass,strength); setGlazingDaylight(balconyGlass,strength,true); west?.setDaylight(strength) }, beginPhotoLamps(lamps) { return indirectLighting.beginPhotoLamps(lamps) }, group, colliders, triangles, doors, setLighting(states, activeFloor) { roomLighting.update(states, activeFloor); indirectLighting.update(states, activeFloor); party?.setEnabled(states['KG-party-effects'] ?? true, activeFloor === 'KG'); west?.setLighting(Object.fromEntries(Object.entries(states).filter(([id]) => id.startsWith('west-')).map(([id, value]) => [id.slice(5), value])), activeFloor) }, updateAnimations(seconds) { party?.update(seconds); const westActive = west?.updateAnimations(seconds); return !!party || !!westActive }, setCladding(composition, tone, profile = 'boards', house = 'east', options) { surroundings?.setWoodTone(house, tone); if (house === 'west') { west?.setCladding(composition, tone, profile, 'east', options); return } facadeFinish.setComposition('plaster', tone, profile); cladding.set(composition, tone, profile, options); canopyFinish.setComposition(composition, tone, 'boards') }, toggleOpening(id) {
     const door = doors.find(door => door.id === id); if (!door) return false
     return model.setOpening(id, door.amount > 0 ? 0 : 1)
   }, setOpening(id, value) {
