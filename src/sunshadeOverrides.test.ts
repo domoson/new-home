@@ -5,7 +5,7 @@ import {PerspectiveCamera, Vector3} from 'three'
 import {housePlacement} from './model'
 import {initialSettings} from './context'
 import {readSceneSettings} from './sceneDesigns'
-import {clearShadeField,readSunshadeOverrides,setShadeOverride,shadeTargets,shadeValues} from './sunshadeOverrides'
+import {clearShadeField,readSunshadeOverrides,setShadeOverride,shadeTargets,shadeValues,shadeIdForHit} from './sunshadeOverrides'
 
 beforeAll(()=>{
  const gradient={addColorStop(){}}
@@ -43,6 +43,20 @@ test('each real roof shutter closes and locks only its own opening in either act
  const scene=buildScene('DG',true,true,true,false,true,{east:false},{east:s.windows,west:s.west.windows,bathPlan:s.bathPlan,galleryPlan:s.galleryPlan},'detailed',true)
  try {
   const targets=shadeTargets(scene.group,scene.doors)
+  for (const target of targets) {
+    const raw=target.id.replace(/^west-/,'')
+    const house=scene.group.getObjectByName('house-'+target.house)!
+    const blind=house.getObjectByName(raw+(target.kind==='roof-roller'?'-roller':'-raffstore'))!
+    expect(shadeIdForHit(blind.children[0])).toBe(target.id)
+    if(target.kind==='roof-roller'){
+      const fixed=house.getObjectByName(raw+'-fixed-frame')!
+      expect(shadeIdForHit(fixed.children[0])).toBe(target.id)
+    }else{
+      let frame:import('three').Object3D|undefined
+      house.traverse(object=>{if(object.userData.windowEdit===raw)frame=object})
+      if(frame)expect(shadeIdForHit(frame)).toBe(target.id)
+    }
+  }
   const roof=targets.filter(t=>t.kind==='roof-roller')
   expect(roof).toHaveLength(3)
   expect(targets.some(t=>t.house==='west')).toBe(true)

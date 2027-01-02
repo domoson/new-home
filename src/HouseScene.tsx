@@ -5,7 +5,8 @@ import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged,
 import { createWindowReflections, readWindowReflectionQuality, type WindowReflectionQuality } from './windowReflection'
 import {oakFloorFinishes,oakFloorPreview} from './oakFloor'
 import {SunshadeControls} from './SunshadeControls'
-import {shadeTargets, type SunshadeTarget} from './sunshadeOverrides'
+import {shadeTargets, shadeValues, setShadeOverride, shadeIdForHit, type SunshadeTarget} from './sunshadeOverrides'
+import {createObjectDragGesture, objectHoldMs, type DragTarget} from './objectDragGesture'
 import { solarCount, solarKwFor } from './solarRoof'
 import { architectStudy, architectV2 } from './architectStair'
 import { lazy, Suspense, useEffect, useId, useImperativeHandle, useRef, useState } from 'react'
@@ -339,6 +340,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   }, [])
   const [compareTimber, setCompareTimber] = useState(false)
   const [sunshadeTargets, setSunshadeTargets] = useState<SunshadeTarget[]>([])
+  const [objectDragHint,setObjectDragHint]=useState<{label:string;value:number}|null>(null)
   const [comparison,setComparison] = useState<SiteComparison | null>(null)
   const [aerialStatus, setAerialStatus] = useState<AerialStatus>('idle')
   const comparisonRef = useRef<SiteComparison | null>(null)
@@ -422,7 +424,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     const host = container.current!
     let cancelled = false, cleanup: (() => void) | undefined
     const start = async () => {
-      setError(''); setPreparingWalk(false); setLoading(true); setRealtimeStatus('loading')
+      setError(''); setPreparingWalk(false); setObjectDragHint(null); setLoading(true); setRealtimeStatus('loading')
       const loadPhysics = async () => {
         const physics = await import('./walk')
         await physics.initializePhysics()
@@ -480,7 +482,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       let atlas: ReturnType<typeof createContactAtlas> | undefined
       let batches: ReturnType<typeof createStaticBatches> | undefined
       const model = buildScene(floorId, mode === 'walk', roof, furnished, cutWalls, true, { east: latestSettings.current.entryCanopy, west: latestSettings.current.west.entryCanopy }, { east: latestSettings.current.windows, west: latestSettings.current.west.windows, bathPlan: latestSettings.current.bathPlan, galleryPlan: latestSettings.current.galleryPlan }, latestSettings.current.westHouseView, latestSettings.current.entryRecess); scene.add(model.group)
-      if (!cancelled) setSunshadeTargets(shadeTargets(model.group, model.doors))
+      const sceneShadeTargets=shadeTargets(model.group, model.doors)
+      if (!cancelled) setSunshadeTargets(sceneShadeTargets)
       model.setMirrorReflections(latestReflections.current)
       atmosphere.glaze(model.group,houseEnvelope())
       const windowReflections=createWindowReflections(model.group,mobileDevice,()=>mode==='walk'&&!!gi&&!!roomDetail?.active(),atmosphere.sunHeight)
@@ -977,6 +980,64 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       renderer.domElement.addEventListener('pointerdown', dragDown, { capture: true }); renderer.domElement.addEventListener('pointermove', dragMove, { capture: true })
       renderer.domElement.addEventListener('pointerup', dragUp, { capture: true }); renderer.domElement.addEventListener('pointercancel', dragUp, { capture: true })
+      // Explicit long-press targets are chosen once, before the drag, so a
+      // moving sash cannot redirect the gesture to another opening.
+      const objectHit=(point:{x:number;y:number})=>{
+        camera.updateMatrixWorld()
+        return rayAt(point.x,point.y).intersectObjects(model.group.children,true).find(visibleSceneHit)
+      }
+      const shadeForHit=(hit:THREE.Intersection|undefined)=>{
+        if(!hit)return undefined
+        const leaf=doorOf(hit)
+        const id=shadeIdForHit(hit.object,leaf?.kind==='window'?leaf.id:undefined)
+        return sceneShadeTargets.find(target=>target.id===id)
+      }
+      const pickObjectDrag=(points:{x:number;y:number}[]):DragTarget|null=>{
+        if(points.length===1){
+          const hit=objectHit(points[0]),opening=hit&&doorOf(hit)
+          const door=opening&&model.doors.find(door=>door.id===opening.id)
+          return door?{id:door.id,kind:'opening',label:door.kind==='door'?'Tür geöffnet':'Fenster geöffnet',value:door.amount}:null
+        }
+        if(points.length!==2)return null
+        const first=shadeForHit(objectHit(points[0])),second=shadeForHit(objectHit(points[1]))
+        if(first&&second&&first.id!==second.id)return null
+        const midpoint={x:(points[0].x+points[1].x)/2,y:(points[0].y+points[1].y)/2}
+        const shade=first??second??shadeForHit(objectHit(midpoint))
+        if(!shade)return null
+        const s=latestSettings.current
+        return {id:shade.id,kind:'shade',label:shade.kind==='raffstore'?'Raffstore ausgefahren':'Rollladen geschlossen',
+          value:shadeValues({extension:s.raffstoreExtension,tilt:s.raffstoreTilt},s.raffstoreOverrides,shade.id,shade.kind).extension}
+      }
+      let pendingObjectDrag:{target:DragTarget;value:number}|undefined
+      const flushObjectDrag=()=>{
+        if(!pendingObjectDrag)return
+        const {target,value}=pendingObjectDrag;pendingObjectDrag=undefined
+        let actual=value
+        if(target.kind==='opening'){
+          const door=model.doors.find(door=>door.id===target.id)
+          if(!door)return
+          if(Math.abs(door.amount-value)>.0001){
+            if(walker?walker.setOpening(target.id,value):model.setOpening(target.id,value))updateOpenings()
+          }
+          actual=door.amount
+        }else{
+          const s=latestSettings.current
+          const next={...s,raffstoreOverrides:setShadeOverride(s.raffstoreOverrides,target.id,'extension',value)}
+          latestSettings.current=next
+          onSettings(next)
+        }
+        setObjectDragHint({label:target.label,value:actual})
+      }
+      const objectDrag=createObjectDragGesture({
+        pick:pickObjectDrag,travel:()=>Math.max(140,Math.min(280,renderer.domElement.clientHeight*.35)),
+        activate:target=>{walkGesture.clear();setObjectDragHint({label:target.label,value:target.value})},
+        change:(target,value)=>{pendingObjectDrag={target,value}},
+        finish:()=>{flushObjectDrag();setObjectDragHint(null)}
+      })
+      let holdTimer=0
+      const clearHold=()=>window.clearTimeout(holdTimer)
+      const blockContextMenu=(event:Event)=>event.preventDefault()
+      renderer.domElement.addEventListener('contextmenu',blockContextMenu)
       let press: { x: number; y: number } | null = null
       let orbitPointer: number | null = null
       let orbitMoved = false
@@ -985,6 +1046,11 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if (mode === 'walk') {
           renderer.domElement.focus({ preventScroll: true })
           walkGesture.start(event.pointerId, { x: event.clientX, y: event.clientY })
+          if(event.pointerType==='touch'&&!pointer.isLocked){
+            clearHold()
+            objectDrag.start(event.pointerId,{x:event.clientX,y:event.clientY},performance.now())
+            holdTimer=window.setTimeout(()=>objectDrag.activate(performance.now()),objectHoldMs+5)
+          }
           if (!pointer.isLocked) renderer.domElement.setPointerCapture(event.pointerId)
         } else if (orbitPointer === null) {
           orbitPointer = event.pointerId; press = { x: event.clientX, y: event.clientY }; orbitMoved = false
@@ -996,11 +1062,19 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           return
         }
         if (pointer.isLocked) return
+        if(event.pointerType==='touch'&&objectDrag.move(event.pointerId,{x:event.clientX,y:event.clientY},performance.now()))return
         const view = walkGesture.move(event.pointerId, { x: event.clientX, y: event.clientY }, cameraView(), renderer.domElement.getBoundingClientRect())
         if (view) applyWalkView(view)
       }
       const up = (event: PointerEvent) => {
         const cancelled = event.type === 'pointercancel' || event.type === 'lostpointercapture'
+        if(mode==='walk'&&event.pointerType==='touch'){
+          clearHold()
+          if(objectDrag.end(event.pointerId,cancelled)){
+            walkGesture.end(event.pointerId,{x:event.clientX,y:event.clientY},true)
+            return
+          }
+        }
         const tap = mode === 'walk' ? walkGesture.end(event.pointerId, { x: event.clientX, y: event.clientY }, cancelled)
           : !cancelled && !orbitMoved && event.pointerId === orbitPointer && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) < 5
         if (event.pointerId === orbitPointer) { press = null; orbitPointer = null; orbitMoved = false }
@@ -1070,7 +1144,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           }
         }
       }
-      const clear = () => { if (walker) { walker.keys.clear(); walker.moveVector.x = 0; walker.moveVector.y = 0 }; walkGesture.clear(); press = null; orbitPointer = null; orbitMoved = false }
+      const clear = () => { clearHold(); objectDrag.clear(); if (walker) { walker.keys.clear(); walker.moveVector.x = 0; walker.moveVector.y = 0 }; walkGesture.clear(); press = null; orbitPointer = null; orbitMoved = false }
       const wheel = (event: WheelEvent) => {
         if (!walker) { if (mode === 'orbit') restoreNeighborhoodForMove(); return }
         event.preventDefault()
@@ -1186,6 +1260,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       let lastMotion=0
       renderer.setAnimationLoop(()=>{
         if(contextLost){indicateLight(false);return}
+        flushObjectDrag()
         if(paintFirst)paintFirst=false
         else if(queuedLight){
           const next=queuedLight;queuedLight=undefined
@@ -1348,7 +1423,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         compareCommands.current = null
         if(captureView)captureView.current=null
         siteLayer?.dispose()
-        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); physicsWorld?.dispose(); people.dispose(); windowReflections.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); roomDetail?.dispose(); atmosphere.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); clearHold(); pendingObjectDrag=undefined; renderer.domElement.removeEventListener('contextmenu',blockContextMenu); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); physicsWorld?.dispose(); people.dispose(); windowReflections.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); roomDetail?.dispose(); atmosphere.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
@@ -1641,6 +1716,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     {editingFacade && facadeTarget?.overlay && mode === 'orbit' && !loading && !error && <FacadeOverlay panelRef={overlayRef} target={facadeTarget} areas={editableAreas(facadeTarget.house)} template={houseSettings(facadeTarget.house).composition === 'custom' ? undefined : facadeCompositions.find(option => option.id === houseSettings(facadeTarget.house).composition)?.name} selectedId={selectedAreas[facadeTarget.house]} onSelect={area => focusArea(facadeTarget.house, area)} onAreas={areas => setHouseAreas(facadeTarget.house, areas)} onClose={() => chooseEditMode('none')} />}
     {editingWindows && mode === 'orbit' && !loading && !error && <WindowEditor key={`${windowTarget?.house}-${windowTarget?.id}`} panelRef={overlayRef} target={windowTarget} settings={settings} floors={roof ? floorIds : [floorId]} error={windowError} onSelect={selectWindow} onChange={changeWindow} onReset={target => changeWindow(target)} onToggle={id => { commands.current?.door(id) }} onFocus={target => focusWindow.current?.(target)} onClose={() => chooseEditMode('none')} />}
     {compareTimber && <Suspense fallback={null}><TimberComparison onClose={() => setCompareTimber(false)} /></Suspense>}
+    {objectDragHint && mode==='walk' && !loading && <div className="object-drag-hint" role="status">{objectDragHint.label} · {Math.round(objectDragHint.value*100)} %</div>}
     {preparingWalk && <div className="scene-light-progress" role="status"><span aria-hidden="true"/>Rundgang wird vorbereitet…</div>}
     {loading && <div className="loading" role="status">{sceneGeneration ? 'Raummodell und Licht werden neu aufgebaut…' : 'Raummodell wird aufgebaut…'}</div>}
     {error && <div className="scene-error"><strong>3D ist hier nicht verfügbar.</strong><p>{error}</p><p>Der 2D-Grundriss bleibt verfügbar.</p></div>}

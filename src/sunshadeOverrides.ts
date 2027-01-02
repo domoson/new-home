@@ -55,3 +55,19 @@ export function shadeTargets(group: Object3D, openings: Array<{id: string; label
   })
   return targets.sort((a,b) => a.house.localeCompare(b.house) || a.id.localeCompare(b.id))
 }
+
+
+// Window frames, fixed glazing, movable leaves and the blind itself all
+// address the same per-opening shade override. Roof-window fixed frames
+// are named by the actual skylight id rather than facade editor metadata.
+export function shadeIdForHit(object: Object3D, windowLeafId?: string): string {
+  let house='east',raw='',name=''
+  for(let node:Object3D|null=object;node;node=node.parent){
+    if(node.name==='house-west')house='west'
+    if(typeof node.userData.raffstore==='string')raw=node.userData.raffstore
+    else if(!raw&&typeof node.userData.windowEdit==='string')raw=node.userData.windowEdit
+    if(!name&&node.name.endsWith('-fixed-frame'))name=node.name.slice(0,-12)
+  }
+  const prefix=house==='west'?'west-':''
+  return raw?prefix+raw:windowLeafId?windowLeafId.replace(/-(secondary|tertiary)$/,''):name?prefix+name:''
+}

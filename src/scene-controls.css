@@ -388,3 +388,10 @@
   .app[data-view-mode=orbit] .orbit-refresh-actions .icon-button { width:44px; height:44px; border-radius:9px; background:#fffef9eb; border:1px solid #d8e0d6; }
   .app[data-view-mode=orbit] .mobile-view-presets { left:104px; width:min(142px,calc(100vw - 164px)); }
 }
+.object-drag-hint{
+  position:absolute;z-index:7;top:122px;left:50%;transform:translateX(-50%);
+  pointer-events:none;white-space:nowrap;padding:9px 14px;border-radius:8px;
+  color:white;background:#294435ed;font-size:12px;box-shadow:0 2px 8px #21372226;
+  font-variant-numeric:tabular-nums
+}
+@media(max-width:700px){.object-drag-hint{top:60px}}
