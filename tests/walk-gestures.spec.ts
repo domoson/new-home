@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test('mobile first-person pinch, look and reset operate on the rendered camera', async ({ page, browserName }, testInfo) => {
+test('mobile first-person pinch and look operate on the rendered camera', async ({ page, browserName }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile' || browserName !== 'chromium')
   await page.goto('/')
   await page.getByRole('button', { name: 'Rundgang', exact: true }).click()
@@ -28,12 +28,11 @@ test('mobile first-person pinch, look and reset operate on the rendered camera',
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect.poll(async () => (await view()).yaw).toBeLessThan(zoomed.yaw - .03)
   expect((await view()).fov).toBe(zoomed.fov)
-  const reset = page.getByRole('button', { name: 'Zoom zurücksetzen' })
-  const resetBounds = (await reset.boundingBox())!
-  expect(resetBounds.x).toBeGreaterThanOrEqual(0)
-  expect(resetBounds.x + resetBounds.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-  await reset.tap()
-  await expect.poll(async () => (await view()).fov).toBeCloseTo(start.fov)
+  await expect(page.getByRole('button', { name: 'Zoom zurücksetzen' })).toHaveCount(0)
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touch(60) })
+  for (const spread of [50, 40, 30]) await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touch(spread) })
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await expect.poll(async () => Math.abs((await view()).fov - start.fov)).toBeLessThan(3)
   expect(await page.evaluate(() => window.__house!.snapshot().openings)).toEqual(initialOpenings)
   await page.getByLabel('Szeneneinstellungen',{exact:true}).click()
   await expect(page.getByLabel('Renderqualität')).toHaveCount(0)

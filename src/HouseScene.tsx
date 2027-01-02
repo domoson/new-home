@@ -20,7 +20,7 @@ import { canvasPng } from './exportImage'
 import { awaitExportLight, type RenderedPng } from './renderExportReady'
 import { anchorWalkZoom, createWalkGesture, walkDefaultFov, zoomFov } from './walkGestures'
 import type { WalkView } from './walkGestures'
-import { BrickWall, ChevronDown, Columns3, Copy, DoorOpen, House, MousePointer2, PanelsTopLeft, Plus, RotateCcw, Settings2, Sun, Trash2, X } from 'lucide-react'
+import { BrickWall, ChevronDown, Columns3, Copy, House, MousePointer2, PanelsTopLeft, Plus, RotateCcw, Settings2, Sun, Trash2, X } from 'lucide-react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js'
@@ -395,6 +395,17 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     return () => { document.removeEventListener('pointerdown', dismiss, true); document.removeEventListener('keydown', escape) }
   }, [])
   const [error, setError] = useState(''), [loading, setLoading] = useState(true), [currentFloor, setCurrentFloor] = useState<string>(floorId)
+  // Restart the actual renderer lifecycle, not just the camera. The React
+  // component (including unsaved appearance and interaction settings) stays
+  // mounted; the previous scene, light workers, physics and GPU resources do not.
+  const [sceneGeneration, setSceneGeneration] = useState(0)
+  const refreshScene = () => {
+    closeSettingsMenu()
+    setLoading(true)
+    setError('')
+    if (lightStatus.current) lightStatus.current.hidden = true
+    setSceneGeneration(generation => generation + 1)
+  }
   useEffect(() => { latestSettings.current = settings; commands.current?.settings(settings) }, [settings])
   useEffect(() => {
     const previous = requestedView.current
@@ -428,6 +439,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.DEV })
       renderer.setPixelRatio(realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false))
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor('#f1f4eb'); renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = realtimeExposureForSunAltitude(sunPosition(latestSettings.current.hour,latestSettings.current.season).altitude,latestSettings.current.exposureEV)
+      // Also reclaim a partially initialized renderer if startup throws before
+      // the full scene cleanup is installed.
+      cleanup = () => {
+        renderer.setAnimationLoop(null)
+        renderer.dispose()
+        renderer.forceContextLoss()
+        renderer.domElement.remove()
+      }
       host.appendChild(renderer.domElement); renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('aria-label', 'Interaktives Raummodell')
       const scene = new THREE.Scene(); scene.background = new THREE.Color('#f1f4eb')
       const atmosphere=createDaySky();scene.add(atmosphere.mesh)
@@ -1329,12 +1348,12 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         compareCommands.current = null
         if(captureView)captureView.current=null
         siteLayer?.dispose()
-        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); physicsWorld?.dispose(); people.dispose(); windowReflections.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); roomDetail?.dispose(); atmosphere.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); physicsWorld?.dispose(); people.dispose(); windowReflections.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); roomDetail?.dispose(); atmosphere.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
   // The key in App separates full geometry from each cutaway floor.
-  }, [stairFinish, furnished, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, settings.bathPlan, settings.galleryPlan, windowSignature, settings.westHouseView, cutWalls, carryView, captureView, mobileDevice, onSettings])
+  }, [sceneGeneration, stairFinish, furnished, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, settings.bathPlan, settings.galleryPlan, windowSignature, settings.westHouseView, cutWalls, carryView, captureView, mobileDevice, onSettings])
   const update = (patch: Partial<SceneSettings>) => onSettings({ ...settings, ...patch })
   const selectedFacadeStudy = facadeStudyById(facadeStudyId(settings))
   const canEntryRecess = Boolean(makeFloor('EG', 'east', settings.windows, true).entryRecess)
@@ -1623,5 +1642,11 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     {editingWindows && mode === 'orbit' && !loading && !error && <WindowEditor key={`${windowTarget?.house}-${windowTarget?.id}`} panelRef={overlayRef} target={windowTarget} settings={settings} floors={roof ? floorIds : [floorId]} error={windowError} onSelect={selectWindow} onChange={changeWindow} onReset={target => changeWindow(target)} onToggle={id => { commands.current?.door(id) }} onFocus={target => focusWindow.current?.(target)} onClose={() => chooseEditMode('none')} />}
     {compareTimber && <Suspense fallback={null}><TimberComparison onClose={() => setCompareTimber(false)} /></Suspense>}
     {preparingWalk && <div className="scene-light-progress" role="status"><span aria-hidden="true"/>Rundgang wird vorbereitet…</div>}
-    {loading && <div className="loading">Raummodell wird aufgebaut…</div>}{error && <div className="scene-error"><strong>3D ist hier nicht verfügbar.</strong><p>{error}</p><p>Der 2D-Grundriss bleibt verfügbar.</p></div>}{mode === 'walk' && !loading && !error && <><div className="crosshair" /><Joystick onMove={(x, y) => commands.current?.move(x, y)} /><div className="walk-actions"><button className="icon-button" title="Nächste Tür öffnen/schließen (E)" aria-label="Tür öffnen oder schließen" onClick={() => commands.current?.door()}><DoorOpen size={19} /></button><button className="icon-button" title="Mausblick aktivieren; Escape zum Freigeben" aria-label="Mausblick" onClick={() => commands.current?.lock()}><MousePointer2 size={19} /></button><button className="icon-button" title="Zoom zurücksetzen" aria-label="Zoom zurücksetzen" onClick={() => commands.current?.resetZoom()}>1×</button><button className="icon-button" title="Zum Raumeinstieg zurück" aria-label="Zum Raumeinstieg" onClick={() => commands.current?.home()}><RotateCcw size={19} /></button></div><div className="walk-floor">{currentFloor}</div></>}</>
+    {loading && <div className="loading" role="status">{sceneGeneration ? 'Raummodell und Licht werden neu aufgebaut…' : 'Raummodell wird aufgebaut…'}</div>}
+    {error && <div className="scene-error"><strong>3D ist hier nicht verfügbar.</strong><p>{error}</p><p>Der 2D-Grundriss bleibt verfügbar.</p></div>}
+    {!loading && !comparison && <div className={mode === 'walk' ? 'walk-actions' : 'orbit-refresh-actions'}>
+      {mode === 'walk' && !error && <button className="icon-button" title="Mausblick aktivieren; Escape zum Freigeben" aria-label="Mausblick" onClick={() => commands.current?.lock()}><MousePointer2 size={19} /></button>}
+      <button type="button" className="icon-button scene-refresh" title="Raummodell und Licht neu berechnen (Einstellungen bleiben erhalten)" aria-label="Raummodell und Licht neu berechnen" onClick={refreshScene}><RotateCcw size={19} /></button>
+    </div>}
+    {mode === 'walk' && !loading && !error && <><div className="crosshair" /><Joystick onMove={(x, y) => commands.current?.move(x, y)} /><div className="walk-floor">{currentFloor}</div></>}</>
 }

@@ -376,3 +376,15 @@
 @keyframes lighting-turn{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.scene-light-progress span{animation:none}}
 @media(max-width:700px){.scene-light-progress:not([hidden]){bottom:8px;font-size:11px;padding:7px 10px}}
+
+/* Full scene refresh is independent of the camera-reset control. In orbit mode
+   leave the edit button and perspective picker their own non-overlapping slots. */
+.orbit-refresh-actions { position:absolute; top:74px; left:132px; z-index:7; }
+.orbit-refresh-actions .icon-button { height:38px; width:38px; background:#fff; border:1px solid #b8c5ba; border-radius:4px; color:#385044; }
+.app[data-view-mode=orbit] .e3-view-presets { left:180px; }
+@media (min-width:701px) and (max-width:1100px){ .app[data-view-mode=orbit] .e3-view-presets { top:120px; left:18px; } }
+@media(max-width:700px){
+  .app[data-view-mode=orbit] .orbit-refresh-actions { top:8px; left:56px; }
+  .app[data-view-mode=orbit] .orbit-refresh-actions .icon-button { width:44px; height:44px; border-radius:9px; background:#fffef9eb; border:1px solid #d8e0d6; }
+  .app[data-view-mode=orbit] .mobile-view-presets { left:104px; width:min(142px,calc(100vw - 164px)); }
+}
