@@ -4,7 +4,7 @@ import { partnerEnvelope, siteHouseEnvelope, siteHouseRect } from './context'
 import { terraceMain } from './terrace'
 import type { SiteRect } from './parking'
 
-export const splashStripWidth = .4
+export const splashStripWidth = .35
 export const splashStripLevel = -.29
 export const siteLightWells = [...lightWells.map(well => siteHouseRect(well)), ...lightWells.map(well => siteHouseRect(well, 'west'))]
 export const siteEntrySteps = (['east'] as const).map(side => {

@@ -61,6 +61,7 @@ import { flatGeometry } from './geometry'
 import { interiorAccents } from './interiorAccents'
 import { interiorSurfaces, createStairOakMaterials, layStairOak, layStairHandrailOak, laySurface, skirtingRuns, solidOakTexture, calmOakTexture, tileThresholds, tiledRooms, worktopTexture } from './interiorSurfaces'
 import { createSummerLawnTexture, createSurroundings } from './surroundings'
+import { applyLawnFinish } from './lawnMaterials'
 import { makeSolarRoof } from './solarRoofScene'
 import type { ParkingId } from './parkingPaths'
 
@@ -760,6 +761,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   cladding.set(initialAppearance.composition, initialAppearance.woodTone, initialAppearance.woodProfile)
   const envelope = houseEnvelope()
   const blinds: ReturnType<typeof createRaffstore>[] = []
+  const sillMaterials=new Set<THREE.Material>()
   const roomLighting = createRoomLighting(includeSite ? renderedFloors : [], materials, furnished); group.add(roomLighting.group)
   const party = furnished && includeSite && renderedFloors.includes('KG') && makeFloor('KG').furniture.some(item => item.id === 'party-sofa') ? createPartyRoom(materials) : undefined
   if (party) group.add(party.group)
@@ -779,6 +781,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const texture = floorMap?.clone()
       if (texture) { texture.repeat.set(slab.width / 2, slab.depth / 2); texture.needsUpdate = true; textures.push(texture) }
       const floorMaterial = id === 'KG' ? stone : surfaces?.oak.material ?? mat('#ffffff', .8, texture)
+      sillMaterials.add(floorMaterial)
       const applyParquet = (mesh: THREE.Mesh) => {
         if (surfaces && id !== 'KG') laySurface(mesh.geometry, surfaces.oak, mesh.position.x, mesh.position.z, floorIds.indexOf(id))
       }
@@ -821,6 +824,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       }
     }
     if (surfaces && id !== 'KG') {
+      sillMaterials.add(surfaces.tile.material)
       const addTile = (part: Rect, room: string) => {
         // A very thin finish over the structural top, visually flush at doors.
         const mesh = part.footprint
@@ -1441,7 +1445,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     })
     for (const hole of [...groundHoles, ...wellHoles]) shape.holes.push(new THREE.Path([new THREE.Vector2(hole.x, hole.z), new THREE.Vector2(hole.x + hole.width, hole.z), new THREE.Vector2(hole.x + hole.width, hole.z + hole.depth), new THREE.Vector2(hole.x, hole.z + hole.depth)]))
     const geometry = new THREE.ShapeGeometry(shape); geometry.rotateX(Math.PI / 2); geometry.translate(0, construction.terrain, 0)
-    const lawn = createSummerLawnTexture(); textures.push(lawn); groundMaterial.map = lawn
+    const lawn = createSummerLawnTexture(); textures.push(lawn.map,lawn.bumpMap); applyLawnFinish(groundMaterial,lawn)
     const ground = new THREE.Mesh(geometry, groundMaterial); ground.name = 'site-ground'; ground.receiveShadow = true; siteGroup.add(ground)
     const walkBounds = new THREE.Box2().setFromPoints(shape.getPoints())
     const walkShape = new THREE.Shape([walkBounds.min.clone(), new THREE.Vector2(walkBounds.max.x, walkBounds.min.y), walkBounds.max.clone(), new THREE.Vector2(walkBounds.min.x, walkBounds.max.y)])
@@ -1495,7 +1499,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     group.add(shell)
   }
   const west = includeSite && westHouseView === 'detailed' ? buildScene(floorId, walk, showRoof, furnished, cutWalls, false, { east: entryCanopies.west }, { east: windowEdits.west }, 'hidden') : undefined
-  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials,new Set([frameInsideMaterial,wallReveal]),new Set([doorMaterial]),new Set([roofWindowInterior]),new Set([plaster,doorMaterial,wallReveal]))
+  const indirectLighting = createIndirectLighting(renderedFloors, materials, coordinates, includeSite ? 'east' : 'west', windowEdits.east, windowEdits.bathPlan, entryRecess, windowEdits.galleryPlan, exteriorMaterials,new Set([frameInsideMaterial,wallReveal]),new Set([doorMaterial]),new Set([roofWindowInterior]),new Set([plaster,doorMaterial,wallReveal]),sillMaterials)
   if (west) {
     west.group.name = 'house-west'; west.group.scale.x = -1; west.group.position.set(-housePlacement.x, 0, partner.z + housePlacement.z); group.add(west.group)
     for (const collider of west.colliders) colliders.push({ position: new THREE.Vector3(-collider.position.x - housePlacement.x, collider.position.y, collider.position.z + partner.z + housePlacement.z), size: collider.size.clone(), rotation: new THREE.Quaternion(collider.rotation.x, -collider.rotation.y, -collider.rotation.z, collider.rotation.w) })

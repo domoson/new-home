@@ -43,6 +43,15 @@ test.each(['','sitznische2'])('interior masonry jamb and head use white room-sid
             expect(mat(outer).customProgramCacheKey()).not.toContain('daylight-v9')
             const head=ray(middle+sign*.07,true)
             if(head)expect(mat(head).userData.giWallReveal).toBe(true)
+            // A raised sill is wall masonry, unlike the zero-sill oak slab
+            // tested separately. Its inner half must keep the inset receiver.
+            if(o.sill>.06){
+              const along=start+o.width/2
+              const origin=root.localToWorld(new T.Vector3(alongX?along:middle+sign*.09,elevations[id]+o.sill+.025,alongX?middle+sign*.09:along))
+              const sill=new T.Raycaster(origin,new T.Vector3(0,-1,0),0,.06).intersectObjects(meshes)[0]
+              if(sill)expect(mat(sill).userData.giWallReveal).toBe(true)
+            }
+
             checked++
           }
         }

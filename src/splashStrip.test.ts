@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
-import { house } from './model'
+import { house, lightWells } from './model'
 import { partner, partnerEnvelope, siteHouseEnvelope } from './context'
 import { siteEntrySteps, siteLightWells, splashStripParts, splashStripWidth } from './splashStrip'
 
 test('keeps north and south cellar light wells clear of gravel on both house halves', () => {
-  expect(siteLightWells).toHaveLength(4)
+  expect(siteLightWells).toHaveLength(lightWells.length * 2)
   for (const well of siteLightWells) for (const part of splashStripParts) {
     const overlapEast = Math.min(part.x + part.width, well.x + well.width) - Math.max(part.x, well.x)
     const overlapSouth = Math.min(part.z + part.depth, well.z + well.depth) - Math.max(part.z, well.z)
@@ -13,7 +13,7 @@ test('keeps north and south cellar light wells clear of gravel on both house hal
 })
 
 test('Traufstreifen bleibt vor Fassaden, Lichtschächten und Eingangspodesten', () => {
-  expect(splashStripWidth).toBe(.4)
+  expect(splashStripWidth).toBe(.35)
   expect(splashStripParts.length).toBeGreaterThan(0)
   const obstacles = [siteHouseEnvelope(), partnerEnvelope(), ...siteLightWells, ...siteEntrySteps]
   for (const [index, part] of splashStripParts.entries()) {
@@ -27,7 +27,7 @@ test('Traufstreifen bleibt vor Fassaden, Lichtschächten und Eingangspodesten', 
   }
 })
 
-test('40 cm Kies schließt seitlich an unveränderte Schächte an und folgt den Hausversätzen', () => {
+test('35 cm Kies schließt seitlich an unveränderte Schächte an und folgt den Hausversätzen', () => {
   const covered = (east: number, south: number) => splashStripParts.some(part => east > part.x && east < part.x + part.width && south > part.z && south < part.z + part.depth)
   for (const well of siteLightWells) {
     if (well.width > well.depth) {
@@ -43,8 +43,8 @@ test('40 cm Kies schließt seitlich an unveränderte Schächte an und folgt den 
   expect(covered(-.25, .1)).toBe(true)
   expect(covered(.25, partnerEnvelope().z + partner.depth - .1)).toBe(true)
   expect(covered(0, house.depth / 2)).toBe(false)
-  expect(covered(house.width + .39, 5)).toBe(true)
-  expect(covered(-partner.width - .39, 5)).toBe(true)
-  expect(covered(house.width + .41, 5)).toBe(false)
-  expect(covered(-partner.width - .41, 5)).toBe(false)
+  expect(covered(house.width + .34, 5)).toBe(true)
+  expect(covered(-partner.width - .34, 5)).toBe(true)
+  expect(covered(house.width + .36, 5)).toBe(false)
+  expect(covered(-partner.width - .36, 5)).toBe(false)
 })

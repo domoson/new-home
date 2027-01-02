@@ -1,4 +1,5 @@
-import {doorwayIndex,doorwayShader,tableRows,writeDoorways} from './doorways'
+import {doorwayIndex,doorwayShader,writeDoorways} from './doorways'
+import {sillReceiverIndex,sillReceiverShader,sillTableRows,writeSillReceivers} from './sillReceivers'
 import {paneShader,writePanes,type LightPane} from './windowHighlights'
 import {techStairEnclosure} from '../techStairEnclosure'
 import {materialReflectance} from './textureAlbedo'
@@ -32,7 +33,7 @@ type Options={
 type Domain={ side:'east'|'west'; group:T.Object3D; matrix:T.Matrix4; inverse:T.Matrix4; plans:Floor[]; regions:Map<string,number>; offsetZ:number }
 type LabelGrid={origin:T.Vector2; step:number; dims:T.Vector2; bytes:Uint8Array}
 type ExteriorEnvelope={minX:number;maxX:number;minZ:number;maxZ:number}
-type Layout={thresholds:ReturnType<typeof doorwayIndex>;panes:LightPane[];domains:Domain[]; grid:Grid; labels:LabelGrid; apertures:ApertureSample[]; exterior:ExteriorEnvelope[]; recess?:ExteriorEnvelope}
+type Layout={sills:ReturnType<typeof sillReceiverIndex>;thresholds:ReturnType<typeof doorwayIndex>;panes:LightPane[];domains:Domain[]; grid:Grid; labels:LabelGrid; apertures:ApertureSample[]; exterior:ExteriorEnvelope[]; recess?:ExteriorEnvelope}
 type PackedGeometry={positions:number[];albedo:number[]}
 
 const v=(p:XYZ)=>new T.Vector3(...p)
@@ -341,7 +342,8 @@ export function buildGiLayout(model:SceneModel,settings:SceneSettings,floors:Flo
   panes.sort((a,b)=>b.width*b.height-a.width*a.height)
   const labels={origin:labelOrigin,step:labelStep,dims:labelDims,bytes:labelBytes}
   const thresholds=doorwayIndex(domains,labels,domainFloorLabel)
-  return {thresholds,panes,domains,grid,labels,apertures,exterior,recess}
+  const sills=sillReceiverIndex(domains,labels,domainFloorLabel)
+  return {sills,thresholds,panes,domains,grid,labels,apertures,exterior,recess}
 }
 
 /** Export only relevant opaque geometry. Original meshes are untouched:
@@ -598,10 +600,11 @@ function texture3d(bytes:Uint8Array,dims:XYZ){
   return texture
 }
 function labelTexture(layout:Layout){
-  const bytes=new Uint8Array(layout.labels.bytes.length+layout.thresholds.indices.length)
+  const bytes=new Uint8Array(layout.labels.bytes.length+layout.thresholds.indices.length+layout.sills.indices.length)
   bytes.set(layout.labels.bytes)
   bytes.set(layout.thresholds.indices,layout.labels.bytes.length)
-  const t=new T.DataTexture(bytes,layout.labels.dims.x,layout.labels.dims.y*5,T.RGBAFormat,T.UnsignedByteType)
+  bytes.set(layout.sills.indices,layout.labels.bytes.length+layout.thresholds.indices.length)
+  const t=new T.DataTexture(bytes,layout.labels.dims.x,layout.labels.dims.y*6,T.RGBAFormat,T.UnsignedByteType)
   t.minFilter=t.magFilter=T.NearestFilter;t.generateMipmaps=false;t.colorSpace=T.NoColorSpace;t.needsUpdate=true
   return t
 }
@@ -630,6 +633,7 @@ uniform float giStep,giBlend,giSpillEnabled,giSunlit;
 varying vec3 giWorldPosition;
 ${paneShader}
 ${doorwayShader}
+${sillReceiverShader}
 vec3 giRoomsAt(vec3 p){
   int level=p.y>=6.03 ? 3 : p.y>=3.03 ? 2 : p.y>=0.0 ? 1 : 0;
   if(p.y< -2.91)return vec3(0.);
@@ -696,6 +700,8 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
       region=giRoom(p);
     }
   #endif
+  bool sillAssigned=false;
+  if(region<.5)sillAssigned=giSillReceiver(P,N,p,region);
   exterior=false;
   if(region<.5){
     #if defined(GI_ROOF_REVEAL) || defined(GI_WALL_REVEAL)
@@ -718,7 +724,7 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
     other=p.y<seam?rooms.b:rooms.g;
     if(other>.5)across=1.-smoothstep(0.,giStep,abs(p.y-seam));
   }
-  if(!exterior&&N.y>.8&&across<=0.)giThreshold(p,region,other,across);
+  if(!exterior&&!sillAssigned&&N.y>.8&&across<=0.)giThreshold(p,region,other,across);
   giTransitionRegion=region;
   vec3 grid=(p-giOrigin)/giStep;
   if(exterior&&(any(lessThan(grid,vec3(-1.)))||any(greaterThan(grid,giDims))))return false;
@@ -989,8 +995,8 @@ export function createRealtimeGi(options:Options){
   let texEnergy=texture3d(frame.energy,layout.grid.dims)
   let texDirection=texture3d(frame.direction,layout.grid.dims)
   let texRooms=labelTexture(layout)
-  const roomTable=new Float32Array(256*4*tableRows)
-  const texRoomMean=new T.DataTexture(roomTable,256,tableRows,T.RGBAFormat,T.FloatType)
+  const roomTable=new Float32Array(256*4*sillTableRows)
+  const texRoomMean=new T.DataTexture(roomTable,256,sillTableRows,T.RGBAFormat,T.FloatType)
   texRoomMean.minFilter=texRoomMean.magFilter=T.NearestFilter;texRoomMean.needsUpdate=true
   const makeDirectAtlas=()=>{
     const width=Math.min(1024,renderer.capabilities.maxTextureSize),height=Math.max(1,Math.ceil(frame.direct.length/width))
@@ -1052,7 +1058,7 @@ export function createRealtimeGi(options:Options){
               `)
               .replace('#include <aomap_fragment>',shaderOverride+'\n#include <aomap_fragment>')
           }
-          m.onBeforeCompile=ourCompile;m.customProgramCacheKey=()=>cacheKey+'-realtime-gi-v5'+(surfaceMaterials.has(m)?'-floor-detail':'')+(m.userData.giRoofReveal?'-roof-reveal':'')+(m.userData.giWallReveal?'-wall-reveal':'')
+          m.onBeforeCompile=ourCompile;m.customProgramCacheKey=()=>cacheKey+'-realtime-gi-v6'+(surfaceMaterials.has(m)?'-floor-detail':'')+(m.userData.giRoofReveal?'-roof-reveal':'')+(m.userData.giWallReveal?'-wall-reveal':'')
           m.needsUpdate=true
           hooks.set(m,{compile,key,ourCompile})
         }
@@ -1096,6 +1102,7 @@ export function createRealtimeGi(options:Options){
     const apertures=activeGiApertures(model,layout)
     writePanes(roomTable,layout.panes,apertures,shades,fixture.lamps)
     writeDoorways(roomTable,layout.thresholds.entries,model.doors)
+    writeSillReceivers(roomTable,layout.sills.entries)
     texRoomMean.needsUpdate=true
     // Same-air-space stair/landing transfer is constrained by actual lower
     // floor glazing and open connecting doors; no fictitious roof windows.

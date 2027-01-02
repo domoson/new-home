@@ -1,0 +1,2 @@
+# Garden stepping slabs (CC0)
+The colour and OpenGL normal images are derived from [ambientCG Rock004](https://ambientcg.com/view?id=Rock004), released under CC0. The source 1K JPG texture was downloaded from ambientCG. Colour reduced to a quiet warm mineral grey; scaled to a small local 512px asset with photographic surface detail. Rock004 is a visual proxy for fine-textured natural stone, not a confirmed commercial stone product. No runtime third-party calls.

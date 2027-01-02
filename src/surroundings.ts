@@ -16,59 +16,16 @@ import { addEastBicycles, addEastBinCabinet } from './carportAccessories'
 import { createCarportFixture } from './exteriorFixtures'
 import { createContextTree } from './contextTree'
 import { createFamilyGarden } from './familyGardenMesh'
+import { applyLawnFinish, createLawnTextures } from './lawnMaterials'
 import { createHedge, createShrub } from './outdoorFoliage'
 import { improveNeighborhoodSurfaces, createHedgeTexture, metricUV } from './outdoorSurfaces'
 import { contextVegetation, frontGardenBeds } from './contextVegetation'
 import { splashStripLevel, splashStripParts } from './splashStrip'
+import { createSplashGravelMaterial, gravelTileMetres } from './splashGravel'
+import { createPathStoneMaterial, createPathStoneMesh } from './pathStone'
 import { contextAnnexes, contextBuildings, contextRoofRise, drivewayEnd, footprintPlacement, mapPolygon, neighborhoodParcels, neighborhoodRoads, placementMatrix, polylineZ, reshapePlanMesh } from './neighborhoodLayout'
 
-export function createSummerLawnTexture() {
-  const size = 512, canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const context = canvas.getContext('2d')!
-  let seed = 250925
-  const random = () => { seed = seed * 16807 % 2147483647; return seed / 2147483647 }
-  const layers = [4, 16, 64].map(width => ({ width, values: Array.from({ length: width * width }, random) }))
-  const noise = (east: number, south: number, layer: typeof layers[number]) => {
-    const across = east / size * layer.width, along = south / size * layer.width
-    const column = Math.floor(across), row = Math.floor(along)
-    const smooth = (value: number) => value * value * (3 - 2 * value)
-    const horizontal = smooth(across - column), vertical = smooth(along - row)
-    const sample = (columnIndex: number, rowIndex: number) => layer.values[(rowIndex % layer.width) * layer.width + columnIndex % layer.width]
-    const north = sample(column, row) * (1 - horizontal) + sample(column + 1, row) * horizontal
-    const southValue = sample(column, row + 1) * (1 - horizontal) + sample(column + 1, row + 1) * horizontal
-    return north * (1 - vertical) + southValue * vertical
-  }
-  const pixels = context.createImageData(size, size)
-  for (let south = 0; south < size; south++) for (let east = 0; east < size; east++) {
-    const dryness = Math.min(1, Math.max(0, (noise(east, south, layers[0]) * .65 + noise(east, south, layers[1]) * .25 + noise(east, south, layers[2]) * .1 - .22) * 1.8))
-    const grain = (random() - .5) * 20, offset = (south * size + east) * 4
-    pixels.data[offset] = 98 + dryness * 70 + grain
-    pixels.data[offset + 1] = 108 + dryness * 38 + grain
-    pixels.data[offset + 2] = 58 + dryness * 45 + grain
-    pixels.data[offset + 3] = 255
-  }
-  context.putImageData(pixels, 0, 0)
-  for (let blade = 0; blade < 28000; blade++) {
-    const east = random() * size, south = random() * size, angle = random() * Math.PI * 2
-    const length = .6 + random() * 3
-    context.strokeStyle = ['#c1ab7c80', '#d0bc9260', '#68713f70', '#66573c50'][Math.floor(random() * 4)]
-    context.lineWidth = .4 + random() * .5
-    // Most blades are far from an atlas edge. Only duplicate those that
-    // actually cross an edge, instead of nine canvas draws per blade.
-    const dx=Math.cos(angle)*length, dy=Math.sin(angle)*length
-    const ox=[0],oy=[0];if(east+dx<1||east<1)ox.push(size);if(east+dx>size-1||east>size-1)ox.push(-size)
-    if(south+dy<1||south<1)oy.push(size);if(south+dy>size-1||south>size-1)oy.push(-size)
-    for (const offsetEast of ox) for (const offsetSouth of oy) {
-      context.beginPath(); context.moveTo(east + offsetEast, south + offsetSouth)
-      context.lineTo(east + offsetEast + dx, south + offsetSouth + dy); context.stroke()
-    }
-  }
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.name = 'summer-lawn'; texture.wrapS = texture.wrapT = THREE.RepeatWrapping
-  texture.repeat.set(1 / 8, 1 / 8); texture.colorSpace = THREE.SRGBColorSpace; texture.anisotropy = 8
-  return texture
-}
+export function createSummerLawnTexture() { return createLawnTextures('summer-lawn') }
 
 export function createSurroundings() {
   const neighborhood = new THREE.Group(), garden = new THREE.Group()
@@ -80,7 +37,7 @@ export function createSurroundings() {
   const material = (color: string, map?: THREE.Texture) => {
     const result = new THREE.MeshStandardMaterial({ color, roughness: 1, map: map ?? null }); materials.push(result); return result
   }
-  const lawnTexture = createSummerLawnTexture(); textures.push(lawnTexture)
+  const lawn = createSummerLawnTexture(), lawnTexture=lawn.map; textures.push(lawn.map,lawn.bumpMap)
   const paving = material('#c0c3bd'), walls = material('#dddeda'), roof = material('#838984'), glass = material('#a7b8ba'), fence = material('#64766c'), trunk = material('#6d604b')
   const carportWood = { east: material(woodTones[initialAppearance.woodTone].color), west: material(woodTones[initialAppearance.woodTone].color) }
   const carportGrain = grainTexture(.72, 2); textures.push(carportGrain)
@@ -102,6 +59,7 @@ export function createSurroundings() {
   for (let index = 0; index < 3500; index++) { context.fillStyle = `rgba(55,69,57,${random() * .12})`; context.fillRect(random() * 128, random() * 128, 1, 1) }
   const groundTexture = new THREE.CanvasTexture(canvas); groundTexture.wrapS = groundTexture.wrapT = THREE.RepeatWrapping; groundTexture.repeat.set(20, 20); groundTexture.colorSpace = THREE.SRGBColorSpace; textures.push(groundTexture)
   const groundMaterial = material('#ffffff', lawnTexture), asphalt = material('#989f9f', groundTexture)
+  applyLawnFinish(groundMaterial,lawn)
   const box = (parent: THREE.Group, x: number, y: number, z: number, width: number, height: number, depth: number, finish: THREE.Material) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), finish)
     mesh.position.set(x + width / 2, y + height / 2, z + depth / 2); mesh.castShadow = true; mesh.receiveShadow = true; parent.add(mesh); return mesh
@@ -116,24 +74,15 @@ export function createSurroundings() {
     geometry.rotateX(Math.PI / 2); geometry.translate(0, height, 0); finish.side = THREE.DoubleSide
     const mesh = new THREE.Mesh(geometry, finish); mesh.receiveShadow = true; mesh.name = name; parent.add(mesh); return mesh
   }
-  const gravelCanvas = document.createElement('canvas'); gravelCanvas.width = gravelCanvas.height = 256
-  const gravelContext = gravelCanvas.getContext('2d')!
-  gravelContext.fillStyle = '#898b88'; gravelContext.fillRect(0, 0, 256, 256)
-  let gravelSeed = 250926
-  const gravelRandom = () => { gravelSeed = gravelSeed * 16807 % 2147483647; return gravelSeed / 2147483647 }
-  for (let pebble = 0; pebble < 2600; pebble++) {
-    const east = gravelRandom() * 256, south = gravelRandom() * 256, radius = 1.2 + gravelRandom() * 2.2, angle = gravelRandom() * Math.PI
-    gravelContext.fillStyle = ['#b5b6b2', '#c2c3bf', '#a4a6a2', '#d1d1cc', '#989b97'][Math.floor(gravelRandom() * 5)]
-    for (const offsetEast of [-256, 0, 256]) for (const offsetSouth of [-256, 0, 256]) {
-      gravelContext.beginPath(); gravelContext.ellipse(east + offsetEast, south + offsetSouth, radius, radius * .7, angle, 0, Math.PI * 2); gravelContext.fill()
-    }
+  const gravel=createSplashGravelMaterial(), splashStrip=new THREE.Group()
+  materials.push(gravel.material);textures.push(...gravel.textures)
+  splashStrip.name='splash-strip';garden.add(splashStrip)
+  for(const part of splashStripParts){
+    const surface=band(splashStrip,rectCorners(part),splashStripLevel,gravel.material,'splash-strip-surface')
+    // Equal world-metric scale everywhere, with no stretched grain or seams
+    // where the geometric rectangle decomposition meets.
+    metricUV(surface,gravelTileMetres,gravelTileMetres)
   }
-  const gravelTexture = new THREE.CanvasTexture(gravelCanvas)
-  gravelTexture.name = 'splash-strip-gravel'; gravelTexture.wrapS = gravelTexture.wrapT = THREE.RepeatWrapping
-  gravelTexture.colorSpace = THREE.SRGBColorSpace; gravelTexture.anisotropy = 8; textures.push(gravelTexture)
-  const gravel = material('#ffffff', gravelTexture), splashStrip = new THREE.Group()
-  splashStrip.name = 'splash-strip'; garden.add(splashStrip)
-  for (const part of splashStripParts) band(splashStrip, rectCorners(part), splashStripLevel, gravel, 'splash-strip-surface')
   for (const road of neighborhoodRoads) {
     const inward = (edge: [number, number][], other: [number, number][]) => edge.map(([east, south], index): [number, number] => {
       const length = Math.hypot(other[index][0] - east, other[index][1] - south)
@@ -144,7 +93,7 @@ export function createSurroundings() {
     band(neighborhood, [...road.north, ...north.toReversed()], -.095, paving, 'sidewalk')
     band(neighborhood, [...south, ...road.south.toReversed()], -.095, paving, 'sidewalk')
   }
-  const parcelColors = ['#ffffff', '#e6e7cd', '#d6ddbf'].map(color => material(color, lawnTexture))
+  const parcelColors = ['#ffffff', '#e6e7cd', '#d6ddbf'].map(color => {const finish=material(color, lawnTexture);applyLawnFinish(finish,lawn);return finish})
   const boundaryMaterial = material('#748072')
   neighborhoodParcels.forEach((parcel, index) => {
     const surface = band(neighborhood, parcel.points, -.17, parcelColors[index % parcelColors.length], `neighbor-parcel-${parcel.id}`)
@@ -328,7 +277,12 @@ export function createSurroundings() {
   const eastCarportMetal = material('#504f46'), eastCarportMembrane = material('#74746a')
 
   // E3 Zufahrt & Eingangsweg im Fischgrätenverband + Pflanzband West neben Terrasse
-  if(doubleCarport) for(const [i,plate] of doubleHousePlates.entries()) band(garden,plate,construction.terrain+.016,paving,'double-house-path-plate-'+i)
+  if(doubleCarport) {
+    const stone=createPathStoneMaterial();materials.push(stone.material);textures.push(...stone.textures)
+    for(const [i,plate] of doubleHousePlates.entries()) {
+      const slab=createPathStoneMesh(plate,construction.terrain+.016,stone.material);slab.name='double-house-path-plate-'+i;garden.add(slab)
+    }
+  }
   band(garden, e3DrivewayPolygon, construction.terrain + .012, herringbonePaving, 'e3-driveway')
   const plantBed = siteHouseRect(terracePlantBed)
   band(garden, rectCorners(plantBed), construction.terrain + .015, bedSoil, 'terrace-west-bed').userData.gardenLayer='terrace-bed'

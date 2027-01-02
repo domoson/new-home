@@ -110,8 +110,8 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom,
       <text x="0" y="25" textAnchor="middle" fontSize={overview ? 1.25 : .5} fill="#607068">An der Röth</text>
       <path data-survey-division="50:50" d={`M${siteDivision[0]} L0,${Math.min(siteHouseEnvelope().z, partnerEnvelope().z)} M0,${Math.max(siteHouseEnvelope().z + siteHouseEnvelope().depth, partnerEnvelope().z + partnerEnvelope().depth)} L${siteDivision[1]}`} stroke="#618364" strokeWidth=".10" strokeDasharray=".27 .14"><title>Vorgeschlagene 50:50-Teilung, parallel zur Verbindung der Grenzmitten</title></path>
       <g data-splash-strip="true">
-        <title>Traufstreifen: 40 cm grauer Kies, Lichtschächte ausgespart</title>
-        <defs><pattern id="site-gravel" width=".16" height=".16" patternUnits="userSpaceOnUse"><rect width=".16" height=".16" fill="#c3c5bf" /><circle cx=".04" cy=".05" r=".018" fill="#939891" /><circle cx=".12" cy=".13" r=".014" fill="#e1e2dc" /></pattern></defs>
+        <title>Traufstreifen: 35 cm naturgrauer Splitt, Lichtschächte ausgespart</title>
+        <defs><pattern id="site-gravel" width=".16" height=".16" patternUnits="userSpaceOnUse"><rect width=".16" height=".16" fill="#b1aaa0" /><circle cx=".04" cy=".05" r=".018" fill="#8d857b" /><circle cx=".12" cy=".13" r=".014" fill="#cbc3b7" /></pattern></defs>
         <path d={splashStripParts.map(part => `M${part.x},${part.z}h${part.width}v${part.depth}h${-part.width}Z`).join(' ')} fill="url(#site-gravel)" />
       </g>
       <g fill="#e2e4df" stroke="#8b938d" strokeWidth=".025">

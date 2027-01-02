@@ -1,3 +1,4 @@
+import {applyLawnFinish,createLawnTextures,lawnTileMetres} from './lawnMaterials'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { construction } from './model'
@@ -138,42 +139,6 @@ function organicTexture(name:string,sand=false){
   const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=4;t.name=name;return t
 }
 
-function familyTurfTexture(){
-  // Entirely original seamless procedural albedo: 0.9 m square, 1.76 mm/px.
-  // Layer overlapping grass blades instead of blurry metre-scale blotches.
-  // Each blade is 2–5 mm wide and ~15–46 mm long in the projected texture.
-  const size=512,canvas=document.createElement('canvas');canvas.width=canvas.height=size
-  const ctx=canvas.getContext('2d')!,data=ctx.createImageData(size,size),r=seededRandom(91451)
-  for(let z=0;z<size;z++)for(let x=0;x<size;x++){
-    const a=2*Math.PI*x/size,b=2*Math.PI*z/size
-    const dry=(Math.sin(a*2+b)+Math.sin(a-b*3)*.65+Math.cos(a*4+b*2)*.3+2)/4
-    const noise=(r()-.5)*18,k=(z*size+x)*4
-    data.data[k]=50+dry*14+noise;data.data[k+1]=70+dry*16+noise;data.data[k+2]=32+dry*9+noise;data.data[k+3]=255
-  }
-  ctx.putImageData(data,0,0)
-  const palette=['#506d2d','#66843e','#789343','#688743','#90a552','#3c5a2c','#57753c','#adc17a','#7f925a','#98a45d','#526a36','#7d8a43','#b3ad68']
-  for(let i=0;i<21000;i++){
-    const x=r()*size,z=r()*size,angle=r()*Math.PI*2,len=8+r()*18,width=.65+r()*1.25
-    const dx=Math.cos(angle)*len,dz=Math.sin(angle)*len
-    const curve=(r()-.5)*len*.6,px=-Math.sin(angle)*curve,pz=Math.cos(angle)*curve
-    // Tiny dark base followed by an opaque taper, variation in blade colour
-    // and highlight; seamless wrapping at all four edges.
-    const color=palette[Math.floor(r()*palette.length)]
-    const xs=[0],zs=[0];if(x+dx+px<0||x<3)xs.push(size);if(x+dx+px>size||x>size-3)xs.push(-size)
-    if(z+dz+pz<0||z<3)zs.push(size);if(z+dz+pz>size||z>size-3)zs.push(-size)
-    for(const ox of xs)for(const oz of zs){
-      const bx=x+ox,bz=z+oz,nx=-Math.sin(angle)*width,nz=Math.cos(angle)*width
-      ctx.fillStyle=color;ctx.beginPath()
-      ctx.moveTo(bx+nx,bz+nz);ctx.quadraticCurveTo(bx+dx*.53+px+nx*.65,bz+dz*.53+pz+nz*.65,bx+dx,bz+dz)
-      ctx.quadraticCurveTo(bx+dx*.45+px-nx*.62,bz+dz*.45+pz-nz*.62,bx-nx,bz-nz);ctx.closePath();ctx.fill()
-      if(i%4===0){
-        ctx.strokeStyle='#c2cf8440';ctx.lineWidth=.55;ctx.beginPath();ctx.moveTo(bx,bz);ctx.quadraticCurveTo(bx+dx*.5+px,bz+dz*.5+pz,bx+dx,bz+dz);ctx.stroke()
-      }
-    }
-  }
-  const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;t.name='family-garden-turf';return t
-}
-
 function turfMeshGeometry(shape:THREE.Shape,y:number){
   const source=new THREE.ShapeGeometry(shape);source.rotateX(Math.PI/2);source.translate(0,y,0)
   const p=source.attributes.position,index=source.index,triangles:number[]=[],colors:number[]=[]
@@ -275,7 +240,7 @@ function garageSpecimenGeometry(p:GardenPlant){
 export function createFamilyGarden(material:MaterialFactory,textures:THREE.Texture[],woodMap:THREE.Texture,plan=currentFamilyGardenPlan()){
   const root=new THREE.Group();root.name='family-garden';root.userData.gardenLayer='family';root.visible=false
   const ground=construction.terrain,soilMap=organicTexture('family-garden-mulch'),sandMap=organicTexture('family-garden-sand',true)
-  const turfMap=familyTurfTexture(),turfRelief=turfMap.clone();turfRelief.colorSpace=THREE.NoColorSpace;turfRelief.name='family-garden-turf-relief';textures.push(soilMap,sandMap,turfMap,turfRelief)
+  const turfMaps=createLawnTextures('family-garden-turf',true);textures.push(soilMap,sandMap,turfMaps.map,turfMaps.bumpMap)
   const soil=material('#ffffff',soilMap),sand=material('#ffffff',sandMap)
   const timber=material('#b5a286',woodMap),bark=material('#806750'),logTop=material('#c5ad8a',woodMap)
   const leafMaterial=foliageFinish(material('#ffffff')),treeFoliage=material('#78885d'),trunk=material('#766b55')
@@ -303,8 +268,8 @@ export function createFamilyGarden(material:MaterialFactory,textures:THREE.Textu
   const h=siteHouseEnvelope()
   turfShape.holes.push(new THREE.Path([[h.x,h.z],[h.x+h.width,h.z],[h.x+h.width,h.z+h.depth],[h.x,h.z+h.depth]].map(([x,z])=>new THREE.Vector2(x,z))))
   const turfGeo=turfMeshGeometry(turfShape,ground+.002)
-  const turfMat=material('#d4ecc5',turfMap);turfMat.side=THREE.DoubleSide;turfMat.vertexColors=true;turfMat.bumpMap=turfRelief;turfMat.bumpScale=.009
-  const turf=new THREE.Mesh(turfGeo,turfMat);turf.name='family-garden-turf';turf.receiveShadow=true;metricUV(turf,.90,.90);root.add(turf)
+  const turfMat=material('#ffffff',turfMaps.map);turfMat.side=THREE.DoubleSide;turfMat.vertexColors=true;applyLawnFinish(turfMat,turfMaps)
+  const turf=new THREE.Mesh(turfGeo,turfMat);turf.name='family-garden-turf';turf.receiveShadow=true;metricUV(turf,lawnTileMetres,lawnTileMetres);root.add(turf)
   for(const bed of plan.beds)if(!bed.existing)horizontal(bed.points,ground+.007,soil,'family-garden-bed-'+bed.id)
   if(plan.screens.length){
     // Tufts of real leafy canopy geometry, not a continuous textured core.

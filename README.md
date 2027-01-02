@@ -154,12 +154,13 @@ Ergonomie-, Bewegungsflaechen- oder Barrierefreiheitsnachweis.
 
 ## Traufstreifen
 
-Die Aussenanlagen enthalten einen schlichten, 40 cm breiten grauen Kiesstreifen
+Die Aussenanlagen enthalten einen schlichten, 35 cm breiten, warmgrauen Kiesstreifen
 entlang der freien Fassaden beider Haushaelften, einschliesslich der Hausversaetze.
-Die unveraenderten Lichtschacht-Aussenkanten ragen 10 cm ueber den Kies hinaus; die Oberflaeche liegt
-auf Hoehe der Schachtraender (-0,14 m gegenueber EG-FFB). Lichtschacht-Oeffnungen,
+Soweit vorhanden, ragen die unveraenderten Lichtschacht-Aussenkanten 15 cm ueber den Kies hinaus.
+Lichtschacht-Oeffnungen,
 Eingangspodeste und die gemeinsame Hauswand bleiben frei. Plan und 3D verwenden
 dieselbe Geometrie; in 3D gehoert der Streifen zur Garten-Sichtbarkeit.
+Die 3D-Oberflaeche (-0,29 m gegenueber EG-FFB) zeigt naturgrauen 16–32 mm Splitt mit Normal- und Rauheitsstruktur.
 Material und Hoehe sind Entwurfsannahmen. Kiesaufbau, Entwaesserung, Einfassung
 und Sockelabdichtung sind nicht als Ausfuehrungsdetail geplant.
 

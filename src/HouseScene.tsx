@@ -50,6 +50,7 @@ import { applyFacadeStudy, facadeStudies, facadeStudyAppearance, facadeStudyById
 import type { FacadeStudyAppearance } from './facadeStudies'
 import { ceilingFinishes } from './interiorCeiling'
 import { preloadPhotographicWood } from './woodPhotos'
+import { preloadPathStone } from './pathStone'
 import type { FacadeComposition, HouseAppearance, SceneSettings, WestHouseView, WoodProfile } from './context'
 import { timberAreaExtent, timberPresetAreas } from './timberCladding'
 import type { TimberArea, WindowTimber, WoodSurface } from './timberCladding'
@@ -431,7 +432,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         await physics.initializePhysics()
         return physics
       }
-      await preloadPhotographicWood()
+      await Promise.all([preloadPhotographicWood(),preloadPathStone()])
       if (cancelled) return
       let physics = requestedView.current.mode === 'walk' ? await loadPhysics() : null
       if (cancelled) return
