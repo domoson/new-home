@@ -2,7 +2,7 @@ import {createRoomDetail} from './gi/roomDetail'
 import {createDaySky,solarVector} from './daySky'
 import {applyGardenStyle,gardenStyleFor,gardenStyleOptions,gardenStylePatch,type GardenStyle} from './gardenStyle'
 import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged, clampExposureEV, EXPOSURE_EV_MIN, EXPOSURE_EV_MAX, EXPOSURE_EV_STEP } from './lightCalibration'
-import { createWindowReflections } from './windowReflection'
+import { createWindowReflections, readWindowReflectionQuality, type WindowReflectionQuality } from './windowReflection'
 import {oakFloorFinishes,oakFloorPreview} from './oakFloor'
 import {SunshadeControls} from './SunshadeControls'
 import {shadeTargets, type SunshadeTarget} from './sunshadeOverrides'
@@ -296,6 +296,9 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const container = useRef<HTMLDivElement>(null)
   const lightStatus=useRef<HTMLDivElement>(null)
   const commands = useRef<{ captureImage: () => Promise<RenderedPng>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; resetZoom: () => void; home: () => void; livingView: (name: LivingView) => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
+  const [windowQuality,setWindowQuality]=useState(readWindowReflectionQuality)
+  const windowQualityRef=useRef(windowQuality)
+  const changeWindowQuality=(value:WindowReflectionQuality)=>{windowQualityRef.current=value;setWindowQuality(value);try{localStorage.setItem('windowReflectionQuality',value)}catch{/* optional preference */}}
   const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
   const latestReflections = useRef(mirrorReflections)
   const changeReflections = (enabled: boolean) => {
@@ -1197,6 +1200,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         }
         // No per-frame work for stationary views other than bounded refinement.
         const moving=now-lastMotion<160||orbitPointer!==null||walkGesture.active()||!!walker?.keys.size||!!walker?.moveVector.x||!!walker?.moveVector.y
+        if(windowReflections.setQuality(windowQualityRef.current,moving))renderRequested=true
         const ratio=realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,moving)
         if(Math.abs(renderer.getPixelRatio()-ratio)>.001){renderer.setPixelRatio(ratio);renderRequested=true}
         let refined=false
@@ -1531,6 +1535,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.north} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, north: event.target.checked } })} />Drempelwand Nord</label>
         <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.south} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, south: event.target.checked } })} />Drempelwand Süd</label>
       </fieldset>
+      <fieldset className="finish-settings"><legend>Fensterreflexionen</legend><label>Qualität <select value={windowQuality} onChange={event=>changeWindowQuality(event.target.value as WindowReflectionQuality)}><option value="performance">Performance</option><option value="adaptive">Adaptiv</option><option value="high">Hoch</option></select></label><output>Adaptiv: hohe Auflösung im Stillstand. Hoch: auch während der Bewegung.</output></fieldset>
       <fieldset className="finish-settings"><legend>Spiegel</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
       </SceneSettingsGroup>
   )
