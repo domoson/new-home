@@ -5,6 +5,7 @@ import * as THREE from 'three'
 // Real transmission in the pathtracer still replaces these raster materials.
 export function clearRasterGlazing(balcony=false) {
   const material=new THREE.MeshBasicMaterial({color:'#d6e5e8',transparent:true,opacity:balcony?.035:.055,depthWrite:false,side:THREE.FrontSide})
+  material.userData.skyGlass=!balcony
   material.name=balcony?'Clear safety glass · raster':'Clear insulated window · raster'
   return material
 }

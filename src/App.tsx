@@ -17,7 +17,7 @@ import SetbackDetails from './SetbackDetails'
 import ProviderDetails from './ProviderDetails'
 import { siteItems } from './sitePlanModel'
 import type { SiteItem } from './sitePlanModel'
-import { applyFamilyStudy, danishStandard, deedParcelArea, siteArea, siteHalfArea, studySun } from './context'
+import { applyFamilyStudy, danishStandard, deedParcelArea, siteArea, siteHalfArea, lowSunHours, studySun } from './context'
 import type { SceneSettings } from './context'
 import { readStartupDesignStorage, startupScene, readTerraceShadePreference, writeTerraceShadePreference,readOakFloorPreference,writeOakFloorPreference,readGardenStylePreference,writeGardenStylePreference,readExposurePreference,writeExposurePreference } from './sceneDesigns'
 import { applyFacadeStudy, facadeStudyById } from './facadeStudies'
@@ -65,7 +65,12 @@ export default function App() {
     const chosen = Object.hasOwn(familyStudies, study) ? applyFamilyStudy(saved,study) : saved
     const facade = applyFacadeStudy(chosen, requestedFacadeStudy?.id)
     const value = {...facade,exposureEV:readExposurePreference({getItem:key=>window.localStorage.getItem(key)},facade.exposureEV??0),...gardenStylePatch(readGardenStylePreference({getItem:key=>window.localStorage.getItem(key)},gardenStyleFor(facade))), oakFloor:readOakFloorPreference({getItem:key=>window.localStorage.getItem(key)},facade.oakFloor??'natural'), terraceShade:readTerraceShadePreference({getItem:key=>window.localStorage.getItem(key)}, facade.terraceShade??'none')}
-    if(new URLSearchParams(location.search).get('licht')==='studie')Object.assign(value,studySun)
+    const light=new URLSearchParams(location.search).get('licht')
+    if(light==='studie')Object.assign(value,studySun)
+    if(light==='morgensonne'||light==='abendsonne'){
+      const times=lowSunHours(value.season)
+      value.hour=light==='morgensonne'?times.morning:times.evening
+    }
     return new URLSearchParams(location.search).get('eingang') === 'ruecksprung' ? { ...value, entryRecess: true } : value
   })
   useEffect(()=>writeTerraceShadePreference({setItem:(key,value)=>window.localStorage.setItem(key,value)},settings.terraceShade??'none'),[settings.terraceShade])

@@ -359,3 +359,6 @@
 .exposure-settings .exposure-reset { flex:none; border:1px solid #b8c5ba; background:#fff; color:#385044; border-radius:4px; min-height:32px; padding:4px 8px; font-size:11px; }
 .exposure-settings .exposure-reset:disabled { opacity:.45; }
 @media (pointer:coarse) { .exposure-settings input[type=range],.exposure-settings .exposure-reset { min-height:44px; } }
+
+.scene-time-presets.low-sun-times { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 8px; }
+.scene-time-presets.low-sun-times button { min-height: 42px; }

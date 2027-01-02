@@ -15,7 +15,7 @@ export type ApertureSample = {
 export type LampEmitterSample = {point:XYZ;weight:number;radius:number}
 // Samples describe pieces of the same physical aperture, not independent
 // lamps. The switch, total flux, stable id and atlas row remain singular.
-export type LampSample = {id:string; region?:number; point:XYZ; direction:XYZ; rgb:XYZ; lumens:number; beam:number; radius:number; factor:number; kind?:string; samples?:LampEmitterSample[]}
+export type LampSample = {id:string; region?:number; point:XYZ; direction:XYZ; rgb:XYZ; lumens:number; beam:number; radius:number; factor:number; kind?:string; lensWidth?:number; samples?:LampEmitterSample[]}
 export type Shade = {extension:number;tilt:number}
 export type LightState = { daylight:number; sunDir:XYZ; sunStrength:number; apertures:ApertureSample[]; lamps:LampSample[]; shades:Record<string,Shade>; dynamic:Triangles; stairPrior?:Record<number,number> }
 export type ProbeResult = { energy:Uint8Array; direction:Uint8Array; roomMean:Uint8Array; lampDirect:Uint8Array; lampCount:number; valid:number; exteriorProbes:number; spillWindows:number; spillEnergy:number; milliseconds:number; rays:number; surfaceAudit?:SurfaceAudit; surfacePatch?:SurfaceProbeResult }

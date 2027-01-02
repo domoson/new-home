@@ -1,7 +1,9 @@
+import {paneShader,roomRows,writePanes,type LightPane} from './windowHighlights'
 import {techStairEnclosure} from '../techStairEnclosure'
 import {materialReflectance} from './textureAlbedo'
 import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged } from '../lightCalibration'
 import * as T from 'three'
+import {solarVector} from '../daySky'
 import { sunPosition } from '../context'
 import { fixtureLightFactor, fixtureRoom } from '../lampSwitches'
 import type { SceneSettings } from '../context'
@@ -28,7 +30,7 @@ type Options={
 type Domain={ side:'east'|'west'; group:T.Object3D; matrix:T.Matrix4; inverse:T.Matrix4; plans:Floor[]; regions:Map<string,number>; offsetZ:number }
 type LabelGrid={origin:T.Vector2; step:number; dims:T.Vector2; bytes:Uint8Array}
 type ExteriorEnvelope={minX:number;maxX:number;minZ:number;maxZ:number}
-type Layout={domains:Domain[]; grid:Grid; labels:LabelGrid; apertures:ApertureSample[]; exterior:ExteriorEnvelope[]; recess?:ExteriorEnvelope}
+type Layout={panes:LightPane[];domains:Domain[]; grid:Grid; labels:LabelGrid; apertures:ApertureSample[]; exterior:ExteriorEnvelope[]; recess?:ExteriorEnvelope}
 type PackedGeometry={positions:number[];albedo:number[]}
 
 const v=(p:XYZ)=>new T.Vector3(...p)
@@ -190,15 +192,16 @@ function blockFurniture(d:Domain,world:T.Vector3){
   }
   return false
 }
-function sourcesFor(d:Domain):ApertureSample[]{
+function sourcesFor(d:Domain,panes:LightPane[]):ApertureSample[]{
   const samples:ApertureSample[]=[]
   const prefix=d.side==='west'?'west-':''
-  function add(center:T.Vector3,across:T.Vector3,up:T.Vector3,normal:T.Vector3,width:number,height:number,depth:number,id:string,shade:ApertureSample['shade']){
+  function add(center:T.Vector3,across:T.Vector3,up:T.Vector3,normal:T.Vector3,width:number,height:number,depth:number,id:string,shade:ApertureSample['shade'],bottom=0){
     // Six (or four for a low ribbon) area-weighted points avoid pinholes and
     // preserve which portion is behind a partially lowered blind.
     const nX=Math.max(2,Math.min(4,Math.ceil(width/.7))),nY=height>.7?3:2
     const w=width-.14,h=height-.14
     if(w<.09||h<.06)return
+    const start=samples.length
     for(let x=0;x<nX;x++)for(let y=0;y<nY;y++){
       const u=(x+.5)/nX,v=(y+.5)/nY
       const point=center.clone().addScaledVector(across,(u-.5)*w).addScaledVector(up,(v-.5)*h)
@@ -206,6 +209,10 @@ function sourcesFor(d:Domain):ApertureSample[]{
       samples.push({id:prefix+id,point:asXYZ(point.applyMatrix4(d.matrix)),outside:asXYZ(outside.applyMatrix4(d.matrix)),
         normal:asXYZ(normal.clone().transformDirection(d.matrix)),area:w*h/(nX*nY),across:width,height,v,shade})
     }
+    const mid=center.clone().applyMatrix4(d.matrix),upWorld=up.clone().transformDirection(d.matrix)
+    const sample=samples[start],inside=mid.clone().addScaledVector(v(sample.normal),-depth/2-.12)
+    const region=roomLabelAt([d],inside)||roomLabelAt([d],inside.add(new T.Vector3(0,-.34,0)))
+    if(region)panes.push({sample,center:mid,up:upWorld,width:w,height:h,bottom,region})
   }
   for(const f of d.plans){
     for(const wall of f.walls){
@@ -224,7 +231,7 @@ function sourcesFor(d:Domain):ApertureSample[]{
             // curtain's covered fraction, including unequal lower fields.
             const before=samples.length
             // Panel width already excludes frame. Compensate helper margin.
-            add(point,across,up,n,panel.width+.14,panel.height+.14,thickness,f.id+'-'+o.id,shade)
+            add(point,across,up,n,panel.width+.14,panel.height+.14,thickness,f.id+'-'+o.id,shade,panel.bottom)
             for(let i=before;i<samples.length;i++){
               const s=samples[i]
               s.v=(panel.bottom+s.v*panel.height)/o.height
@@ -327,7 +334,10 @@ export function buildGiLayout(model:SceneModel,settings:SceneSettings,floors:Flo
       break
     }
   }
-  return {domains,grid,labels:{origin:labelOrigin,step:labelStep,dims:labelDims,bytes:labelBytes},apertures:domains.flatMap(sourcesFor),exterior,recess}
+  const panes:LightPane[]=[]
+  const apertures=domains.flatMap(d=>sourcesFor(d,panes))
+  panes.sort((a,b)=>b.width*b.height-a.width*a.height)
+  return {panes,domains,grid,labels:{origin:labelOrigin,step:labelStep,dims:labelDims,bytes:labelBytes},apertures,exterior,recess}
 }
 
 /** Export only relevant opaque geometry. Original meshes are untouched:
@@ -463,7 +473,7 @@ export function fixtureState(model:SceneModel,settings:SceneSettings,altitude:nu
       const count=length>.9?5:3,axis=new T.Vector3(spec.width>=spec.depth?1:0,spec.width>=spec.depth?0:1,0).transformDirection(mesh.matrixWorld)
       samples=Array.from({length:count},(_,i)=>({point:asXYZ(point.clone().addScaledVector(axis,length*((i+.5)/count-.5))),weight:1/count,radius:Math.max(.025,minor/2,length/(2*count))}))
     }
-    lamps.push({id:(west?'west-':'')+spec.id,region:domain?.regions.get(spec.floor+'-'+room),point:asXYZ(point),direction:asXYZ(direction),rgb:[color.r,color.g,color.b],lumens:spec.lumens,beam:spec.beam,radius:length/2,factor,kind:spec.type,samples})
+    lamps.push({id:(west?'west-':'')+spec.id,region:domain?.regions.get(spec.floor+'-'+room),point:asXYZ(point),direction:asXYZ(direction),rgb:[color.r,color.g,color.b],lumens:spec.lumens,beam:spec.beam,radius:length/2,factor,kind:spec.type,lensWidth:minor,samples})
     if(!west&&factor>.001){
       const localPoint=point.clone().applyMatrix4(domain?.inverse??new T.Matrix4())
       fallback.push({floor:spec.floor as FloorId,room,x:localPoint.x,y:localPoint.y,z:localPoint.z,lumens:spec.lumens*factor})
@@ -611,6 +621,7 @@ uniform vec2 giHouseZ;
 uniform vec4 giExteriorEnvelopes[2],giEntryRecess;
 uniform float giStep,giBlend,giSpillEnabled,giSunlit;
 varying vec3 giWorldPosition;
+${paneShader}
 vec3 giRoomsAt(vec3 p){
   int level=p.y>=6.03 ? 3 : p.y>=3.03 ? 2 : p.y>=0.0 ? 1 : 0;
   if(p.y< -2.91)return vec3(0.);
@@ -683,8 +694,10 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
       return false;
     #else
       p=P+N*${GI_RECEIVER_OFFSETS[0]};
-      if(giSpillEnabled<.5||!giOutside(p))return false;
-      exterior=true;region=${GI_EXTERIOR.toFixed(1)};
+      if(!giOutside(p))return false;
+      exterior=true;
+      if(giSpillEnabled<.5)return false;
+      region=${GI_EXTERIOR.toFixed(1)};
     #endif
   }
   // Share the trilinear footprint through the actual stair aperture.
@@ -856,9 +869,20 @@ const shaderOverride=`
         giValid=true;exterior=false;
       }
     }
+    if(exterior){
+      // The exterior gets a broad sky and ground bounce even when the
+      // night-time window spill volume is disabled. Never fill a room on
+      // account of a missing probe or an occluded pane.
+      float skyView=normalWorld.y*.5+.5;
+      vec3 dome=mix(vec3(.24,.205,.168),vec3(.62,.79,1.04),skyView);
+      reflectedLight.indirectDiffuse+=material.diffuseColor*dome*.67*giSunlit*giBlend;
+      // Preserve facade midtones with a gentle highlight shoulder.
+      float beam=dot(reflectedLight.directDiffuse,vec3(.2126,.7152,.0722));
+      reflectedLight.directDiffuse/=1.+giSunlit*(.48+.205*beam);
+    }
     if(giValid){
       if(!exterior)giContactFlow=flow;
-      float directional=clamp(1.+mix(1.06,1.38,giSunlit)*dot(normalWorld,flow),.16,2.38);
+      float directional=clamp(1.+mix(1.06,1.76,giSunlit)*dot(normalWorld,flow),.14,2.42);
       float blend=giBlend*smoothstep(${GI_ROOM_SUPPORT_RANGE[0]},${GI_ROOM_SUPPORT_RANGE[1]},weight);
       // Replace (do NOT add) the legacy indoor diffuse/ambient contribution.
       // Direct sun and its shadow map still enter Three's direct response.
@@ -872,7 +896,7 @@ const shaderOverride=`
         // shoulder preserves hue and texture contrast near large openings.
         vec3 diffuseField=irradiance*directional;
         float brightness=dot(diffuseField,vec3(.2126,.7152,.0722));
-        diffuseField/=1.+giSunlit*(.14+.24*brightness);
+        diffuseField/=1.+giSunlit*(.34*smoothstep(.04,.65,brightness)+.28*brightness);
         reflectedLight.indirectDiffuse=mix(reflectedLight.indirectDiffuse,material.diffuseColor*diffuseField,blend);
       }
       vec3 eye=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
@@ -886,7 +910,13 @@ const shaderOverride=`
         float coherence=length(flow);
         float alignment=max(0.,dot(reflection,flow)/max(.001,coherence));
         float highlight=pow(alignment,mix(18.,2.,material.roughness))*coherence;
-        reflectedLight.indirectSpecular+=reflected*blend*(.22+giSunlit*highlight*2.1);
+        reflectedLight.indirectSpecular+=reflected*blend*(.22+giSunlit*highlight*.66);
+        if(gloss>.008){
+          vec3 highlights=giAreaHighlights(giWorldPosition,reflection,material.roughness,giTransitionRegion);
+          float power=smoothstep(.02,.42,dot(irradiance,vec3(.2126,.7152,.0722)));
+          vec3 F=mix(vec3(.042+.65*pow(1.-clamp(dot(normalWorld,eye),0.,1.),5.)),diffuseColor.rgb,metalnessFactor);
+          reflectedLight.indirectSpecular+=highlights*F*pow(1.-material.roughness,1.6)*blend*power;
+        }
       }
     }
   }
@@ -943,7 +973,8 @@ export function createRealtimeGi(options:Options){
   let texEnergy=texture3d(frame.energy,layout.grid.dims)
   let texDirection=texture3d(frame.direction,layout.grid.dims)
   let texRooms=labelTexture(layout)
-  const texRoomMean=new T.DataTexture(frame.roomMean,256,1,T.RGBAFormat,T.UnsignedByteType)
+  const roomTable=new Float32Array(256*4*roomRows)
+  const texRoomMean=new T.DataTexture(roomTable,256,roomRows,T.RGBAFormat,T.FloatType)
   texRoomMean.minFilter=texRoomMean.magFilter=T.NearestFilter;texRoomMean.needsUpdate=true
   const makeDirectAtlas=()=>{
     const width=Math.min(1024,renderer.capabilities.maxTextureSize),height=Math.max(1,Math.ceil(frame.direct.length/width))
@@ -994,9 +1025,18 @@ export function createRealtimeGi(options:Options){
               #endif
               giWorldPosition=(modelMatrix*giVertex).xyz;`)
             shader.fragmentShader=(m.userData.giRoofReveal?'#define GI_ROOF_REVEAL\n':'')+(m.userData.giWallReveal?'#define GI_WALL_REVEAL\n':'')+(surfaceMaterials.has(m)?'#define GI_SURFACE_REFINED\n':'')+shaderCommon+shader.fragmentShader
+              .replace('#include <lights_physical_fragment>',`
+                // Satin response on mapped wood, without modifying source textures.
+                #ifdef USE_ROUGHNESSMAP
+                  roughnessFactor*=.76;
+                #else
+                  roughnessFactor*=.92;
+                #endif
+                #include <lights_physical_fragment>
+              `)
               .replace('#include <aomap_fragment>',shaderOverride+'\n#include <aomap_fragment>')
           }
-          m.onBeforeCompile=ourCompile;m.customProgramCacheKey=()=>cacheKey+'-realtime-gi-v4'+(surfaceMaterials.has(m)?'-floor-detail':'')+(m.userData.giRoofReveal?'-roof-reveal':'')+(m.userData.giWallReveal?'-wall-reveal':'')
+          m.onBeforeCompile=ourCompile;m.customProgramCacheKey=()=>cacheKey+'-realtime-gi-v5'+(surfaceMaterials.has(m)?'-floor-detail':'')+(m.userData.giRoofReveal?'-roof-reveal':'')+(m.userData.giWallReveal?'-wall-reveal':'')
           m.needsUpdate=true
           hooks.set(m,{compile,key,ourCompile})
         }
@@ -1012,7 +1052,7 @@ export function createRealtimeGi(options:Options){
   let lightState:Omit<LightState,'dynamic'>|undefined
   function setLighting(s:SceneSettings){
     const solar=sunPosition(s.hour,s.season),up=Math.sin(solar.altitude),day=T.MathUtils.smoothstep(up,-.08,.35)
-    const direction=new T.Vector3(-Math.sin(solar.azimuth)*Math.cos(solar.altitude),up,Math.cos(solar.azimuth)*Math.cos(solar.altitude)).normalize()
+    const direction=solarVector(solar)
     uniforms.giSunlit.value=day
     const sunStrength=up>0?3.7*Math.min(1,up*3):0
     const bounds=new T.Box3().setFromPoints(layout.domains.flatMap(d=>[
@@ -1022,7 +1062,7 @@ export function createRealtimeGi(options:Options){
     sun.target.updateMatrixWorld();sun.updateMatrixWorld()
     // The worker already normalizes first-bounce energy separately.
     // Increase beam/sky contrast without multiplying indirect transport.
-    sun.intensity=sunStrength*2.35;sun.color.set('#ffd3ab').lerp(new T.Color('#fff1dc'),T.MathUtils.smoothstep(up,.12,.65));sun.castShadow=sunStrength>.001
+    sun.intensity=sunStrength*T.MathUtils.lerp(8.15,4.2,T.MathUtils.smoothstep(up,.58,.91));sun.color.set('#ff9c52').lerp(new T.Color('#fff2de'),T.MathUtils.smoothstep(up,.015,.52));sun.castShadow=sunStrength>.001
     const shadowExtent=Math.max(12,bounds.getSize(new T.Vector3()).length()*.65)
     const c=sun.shadow.camera
     c.left=-shadowExtent;c.right=shadowExtent;c.top=shadowExtent;c.bottom=-shadowExtent;c.near=8;c.far=75;c.updateProjectionMatrix()
@@ -1045,6 +1085,8 @@ export function createRealtimeGi(options:Options){
     restoreLamps=model.beginPhotoLamps(fixture.fallback)
     const shades=shadeState(model)
     const apertures=activeGiApertures(model,layout)
+    writePanes(roomTable,layout.panes,apertures,shades,fixture.lamps)
+    texRoomMean.needsUpdate=true
     // Same-air-space stair/landing transfer is constrained by actual lower
     // floor glazing and open connecting doors; no fictitious roof windows.
     // Wide rooms retain the spatial probe solution, rather than a blanket fill.
@@ -1052,29 +1094,24 @@ export function createRealtimeGi(options:Options){
     for(const d of layout.domains){
       const windows=d.side==='east'?s.windows:s.west.windows
       const amounts=new Map(model.doors.filter(door=>d.side==='west'?door.id.startsWith('west-'):!door.id.startsWith('west-')).map(door=>[door.id.replace(/^west-/,''),door.amount]))
-      let inheritedTransmission=0
-      for(const f of d.plans.slice().sort((a,b)=>a.elevation-b.elevation)){
+      const sums=new Map<string,{area:number;lit:number}>()
+      for(const a of apertures){
+        if(a.id.startsWith('west-')!==(d.side==='west'))continue
+        const id=a.id.replace(/^west-/,'')
+        const sum=sums.get(id)??{area:0,lit:0}
+        const sky=v(a.normal).add(new T.Vector3(0,.35,0)).normalize()
+        sum.area+=a.area
+        sum.lit+=a.area*shadeTransmission(a,shades[a.id],sky)
+        sums.set(id,sum)
+      }
+      const transmission=new Map(Array.from(sums,([id,sum])=>[id,sum.lit/sum.area]))
+      for(const f of d.plans){
         if(f.id==='KG')continue
-        const landing=stairLanding(f)
-        const indoor=roomDaylight(f.id,d.side,windows,f.bathPlan,!!f.entryRecess,f.galleryPlan,amounts)
+        const indoor=roomDaylight(f.id,d.side,windows,f.bathPlan,!!f.entryRecess,f.galleryPlan,amounts,transmission)
         const source=indoor.find(r=>r.id===f.id+'-stairs')
-        const landingId=d.regions.get(f.id+'-'+landing?.id)??0
         const stairsId=d.regions.get(f.id+'-stairs')??0
-        let area=0,transmitted=0
-        for(const a of apertures){
-          const pt=v(a.point).addScaledVector(v(a.normal),-.24)
-          const label=roomLabelAt([d],pt)
-          if(label!==landingId&&label!==stairsId)continue
-          area+=a.area;transmitted+=a.area*shadeTransmission(a,shades[a.id],v(a.normal))
-        }
-        // Open-door prior is intentionally conservative if there is no
-        // landing glazing; a naturally connected stair inherits lower light.
-        const transmission=area>0?transmitted/area:inheritedTransmission*.85
-        inheritedTransmission=transmission
-        if(!source||source.strength<=0||transmission<=.001)continue
-        // Account for indirect daylight lost by the coarse lattice at
-        // narrow turns, without clamping the stair to a uniform wall colour.
-        const energy=Math.min(.18,source.strength*.21)*transmission
+        if(!source||source.strength<=0)continue
+        const energy=Math.min(.20,source.strength*.29)
         if(stairsId)stairPrior[stairsId]=energy
       }
     }
@@ -1100,7 +1137,8 @@ export function createRealtimeGi(options:Options){
     uniforms.giSurfaceBounds.value.set(...d.bounds);uniforms.giSurfaceSize.value.set(d.width,d.height,d.y,d.region);uniforms.giSurfaceEnabled.value=Number(surfaceVisible)
   }
   function publishField(){
-    texEnergy.image.data=frame.energy;texDirection.image.data=frame.direction;texRoomMean.image.data=frame.roomMean
+    texEnergy.image.data=frame.energy;texDirection.image.data=frame.direction
+    for(let i=0;i<frame.roomMean.length;i++)roomTable[i]=frame.roomMean[i]/255
     texEnergy.needsUpdate=true;texDirection.needsUpdate=true;texRoomMean.needsUpdate=true
     ;(texLampDirect.image.data as Uint8Array).set(frame.direct);texLampDirect.needsUpdate=true
     publishSurface()

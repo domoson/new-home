@@ -32,6 +32,40 @@ aus einer anderen Richtung kommt. Der Teppich im Wohnbereich bekommt eine
 eigene Karte, weil er die Kontakte auf dem Dielenboden verdeckt.
 Direkte Sonne, bewegliche Objekte und Sonnenschutz bleiben dynamisch.
 
+## Himmelslicht und Oberflächen
+
+- Unter **Licht & Sonnenschutz** wählt **Morgensonne** oder **Abendsonne**
+  die Viertelstunde mit etwa fünf Grad Sonnenhöhe am gewählten Datum.
+  Die URL-Parameter `licht=morgensonne` und `licht=abendsonne` nutzen dasselbe
+  Datum wie der aktuelle Entwurf. Die Himmelsrichtung steht beim Datum.
+- `src/daySky.ts` teilt einen normierten Sonnenvektor mit der Hauptlichtquelle
+  und dem Lichttransport. Der Himmel liegt hinter der Geometrie. Die
+  Sonnenscheibe hat etwa 0,53 Grad Durchmesser. Die Wolken sind eine feste
+  prozedurale Schicht, die sich mit dem Sonnenlicht verfärbt. Sie simulieren
+  kein Wetter und werfen keine wandernden Schatten.
+- Auf der Außenseite von Fenstern erscheint eine winkelabhängige Spiegelung
+  des Himmels. Die ausgewählte Terrassenscheibe nutzt weiterhin die lokale
+  Spiegelkamera. Im linearen HDR-Bild entfällt die bisherige Verstärkung
+  der Reflexion im Dunkeln.
+- `src/gi/windowHighlights.ts` nutzt die Aperturen des aktuellen Modells,
+  die Höhe der freien Öffnung und den Lamellenwinkel. In der Raumtextur
+  stehen nach dem diffusen Mittelwert je Raum bis zu sechs Fensterbereiche
+  und drei weitere Plätze für lineare Leuchten. Die Glanzlichter folgen Blick,
+  rauer Oberfläche und Schalterstellung. Die Spiegelung ist analytisch angenähert.
+  Sie kennt die Raumgrenzen, aber keine vollständige Sichtprüfung gegen Möbel.
+- Die offene Treppe erhält auch bei vorhandenem Galeriefenster Licht aus dem
+  Geschoss darunter. Die Transmission jedes Fensters wird vor diesem Austausch
+  gewichtet. Ausgeblendete Etagen liefern keine zusätzlichen Fenstereinträge
+  für die Lichtstütze der Treppe.
+- `src/gi/roomDetail.ts` ergänzt im Rundgang kurze Kontaktschatten aus der
+  Tiefe des Hauptbilds. Das hilft bei beweglichen Gegenständen und kleinen
+  Details. Die Auswertung hat keine Bildhistorie. Sie läuft im linearen
+  HDR-Puffer vor der einmaligen AgX-Ausgabe und braucht einen zusätzlichen
+  Vollbilddurchlauf mit 10 Tiefenproben mobil oder 16 am Desktop sowie
+  Nachbarwerten für die Flächennormale. Wo kein kompatibler RGBA16F-Puffer
+  mit Kantenglättung verfügbar ist, bleibt der direkte Renderpfad aktiv.
+  In der 3D-Übersicht entfällt dieser Zusatzdurchlauf.
+
 ## Bedienung
 
 - In **3D** oder **Rundgang** sind Ansicht und Bedienung aktiv. Auf dem Handy
@@ -40,7 +74,7 @@ Direkte Sonne, bewegliche Objekte und Sonnenschutz bleiben dynamisch.
   Mit dem Mausrad am gewählten Flügel Zwischenstellungen einstellen.
   Leuchten direkt anklicken oder antippen, um sie einzeln an- und auszuschalten;
   Ziehen und Pinch-Zoom schalten keine Lampen.
-- Im Szenemenü Tag, Abend, Nacht oder Uhrzeit auswählen. Unter Licht &
+- Im Szenemenü Studie, Tag, Abend, Nacht oder Uhrzeit auswählen. Unter Licht &
   Sonnenschutz Jahreszeit, gemeinsame Absenkung und Lamellenwinkel sowie
   automatische/manuelle Lampenschalter verwenden. Einzelne Leuchten werden
   direkt im Modell umgeschaltet. Über den Fenster-Auswahlschalter
@@ -120,7 +154,7 @@ Außenseite bleibt unverändert. Die Fenster- und Wandabmessungen bleiben gleich
 Im Rundgang erhalten nahe, große Terrassenscheiben eine echte planare
 Spiegelaufnahme mit blickwinkelabhängiger Fresnel-Gewichtung. Genau eine sichtbare
 koplanare Gruppe erhält die Zusatzaufnahme (mobil höchstens 320 × 240, Desktop
-512 × 384); andere Scheiben behalten die durchsichtige Grunddarstellung.
+512 × 384); andere Scheiben verwenden die transparente Grunddarstellung mit Himmelsreflexion.
 Kamerabewegung kann mobil für bis zu 90 ms dieselbe projektive Aufnahme nutzen,
 Änderungen an Licht, Scheibenebene und Schatten aktualisieren sofort. Auf einem
 dunklen Hintergrund wird die Alpha-Komposition im LDR-Ziel angenähert an lineares

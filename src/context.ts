@@ -138,3 +138,21 @@ export function sunPosition(hour: number, season: SceneSettings['season']) {
   const position = SunCalc.getPosition(date, 49.593, 11.052)
   return { altitude: position.altitude * Math.PI / 180, azimuth: (position.azimuth - 180) * Math.PI / 180 }
 }
+// Snap to the closest quarter-hour at five degrees elevation. Date, time
+// zone and location all come from the same SunCalc path used by the renderer.
+const lowSunCache=new Map<SceneSettings['season'],{morning:number;evening:number}>()
+export function lowSunHours(season:SceneSettings['season']){
+  const cached=lowSunCache.get(season)
+  if(cached)return cached
+  const closest=(start:number)=>{
+    let hour=start,error=Infinity
+    for(let i=0;i<48;i++){
+      const time=start+i*.25,delta=Math.abs(sunPosition(time,season).altitude-5*Math.PI/180)
+      if(delta<error){hour=time;error=delta}
+    }
+    return hour
+  }
+  const times={morning:closest(0),evening:closest(12)}
+  lowSunCache.set(season,times)
+  return times
+}

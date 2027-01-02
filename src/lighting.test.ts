@@ -1,38 +1,43 @@
 import { expect, test } from 'vitest'
 import * as THREE from 'three'
 import { createRoomLighting, daylightLevels, lightingCircuits } from './lighting'
-import { elevations, floorIds, makeFloor, roofHeight, stair } from './model'
+import {createFixtureModels} from './fixtureModels'
+import {initialSettings} from './context'
+import {elevations,makeFloor,roofInnerElevation} from './model'
+import {buildGiLayout,fixtureState} from './gi/realtime'
+import type {SceneModel} from './scene'
 
-test('Jeder Raum hat schaltbare, abgeschattete Leuchten unter seiner Decke', () => {
-  const materials: THREE.Material[] = [], model = createRoomLighting([...floorIds], materials)
-  const allOn = Object.fromEntries(lightingCircuits.map(circuit => [circuit.id, true]))
-  for (const floorId of floorIds) {
-    model.update(allOn, floorId)
-    const stairLamp = model.group.getObjectByName(`${floorId}-stairs-wall-light-0`)!
-    expect(stairLamp.position.x).toBeCloseTo(stair.x + .065)
-    expect(stairLamp.position.z).toBeCloseTo(stair.z + stair.depth / 2)
-    expect(stairLamp.position.y - elevations[floorId]).toBeGreaterThan(1.5)
-    expect(stairLamp.position.y - elevations[floorId]).toBeLessThan(roofHeight(stairLamp.position.z))
-    for (const room of makeFloor(floorId).rooms) {
-      const lamps = model.group.children.filter(object => object.userData.lightCircuit === `${floorId}-${room.id}`)
-      expect(lamps.length).toBeGreaterThan(0)
-      for (const lamp of lamps) {
-        expect(room.parts.some(part => lamp.position.x > part.x && lamp.position.x < part.x + part.width && lamp.position.z > part.z && lamp.position.z < part.z + part.depth)).toBe(true)
-        const ceiling = floorId === 'DG' ? roofHeight(lamp.position.z) : makeFloor(floorId).height
-        expect(lamp.position.y - elevations[floorId]).toBeLessThan(ceiling)
+test('Die physischen Leuchten aller drei Geschosse reagieren auf Schaltkreise ohne doppelte Lichtquellen',()=>{
+  const levels=['EG','OG','DG'] as const
+  const plans=levels.map(id=>makeFloor(id,'east',initialSettings.windows,initialSettings.entryRecess,initialSettings.bathPlan,initialSettings.galleryPlan))
+  const fixtures=createFixtureModels([...levels],true,0,0,{plans})
+  const group=new THREE.Group(),house=new THREE.Group()
+  house.name='house-east';house.add(fixtures.group);group.add(house)
+  const model={group} as SceneModel
+  const old=createRoomLighting([...levels],[])
+  try{
+    // Do not turn the retired duplicate spot-light rig back on.
+    expect(lightingCircuits).toEqual([])
+    expect(old.group.children).toHaveLength(0)
+    const {domains}=buildGiLayout(model,initialSettings,plans,true,true)
+    const on=fixtureState(model,{...initialSettings,lampMode:'on',lights:{}},-.4,domains)
+    for(const level of levels){
+      const lights=on.fallback.filter(l=>l.floor===level)
+      expect(lights.length).toBeGreaterThan(1)
+      for(const light of lights){
+        const ceiling=level==='DG'?roofInnerElevation(light.z):elevations[level]+3
+        expect(light.y).toBeGreaterThan(elevations[level])
+        expect(light.y).toBeLessThan(ceiling)
+        expect(light.lumens).toBeGreaterThan(0)
       }
     }
-    for (const object of model.group.children) if (object instanceof THREE.SpotLight) {
-      expect(object.visible).toBe(object.name.startsWith(floorId))
-      expect(object.castShadow).toBe(true)
-      expect(object.decay).toBe(2)
-      expect(object.distance).toBeLessThanOrEqual(11)
-    }
-  }
-  model.update(Object.fromEntries(lightingCircuits.map(circuit => [circuit.id, false])), 'EG')
-  expect(model.group.children.filter(object => object instanceof THREE.Light && object.visible)).toHaveLength(0)
-  for (const material of materials) material.dispose()
-  model.group.traverse(object => { if (object instanceof THREE.Mesh) object.geometry.dispose() })
+    const living=fixtureState(model,{...initialSettings,lampMode:'off',lights:{'EG-living':true}},-.4,domains)
+    expect(living.fallback.length).toBeGreaterThan(1)
+    expect(living.fallback.every(l=>l.floor==='EG'&&l.room==='living')).toBe(true)
+    const off=fixtureState(model,{...initialSettings,lampMode:'off',lights:{}},-.4,domains)
+    expect(off.fallback).toEqual([])
+    expect(off.lamps.every(l=>l.factor===0)).toBe(true)
+  }finally{fixtures.dispose()}
 })
 
 test('Kein starkes globales Aufhellen am Tag oder bei Nacht', () => {

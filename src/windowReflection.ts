@@ -62,7 +62,7 @@ const fragment=/* glsl */`
 type Candidate={mesh:T.Mesh;plane:GlassPlane;score:number}
 /** Exactly one visible coplanar group and one explicitly low-resolution pass.
  * Other panes use the existing clear glass. No changes to native mirror targets. */
-export function createWindowReflections(model:T.Object3D,mobile:boolean){
+export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTarget=()=>false){
   const panes:T.Mesh[]=[],occluders:T.Mesh[]=[]
   model.traverse(o=>{if(o instanceof T.Mesh){if(o.userData.terraceReflection)panes.push(o);if(o.userData.mirrorOccluder)occluders.push(o)}})
   let target:T.WebGLRenderTarget|undefined,disposed=false,failure=false,passes=0,reused=0,lastPassCalls=0,lastPassTriangles=0,active:T.Mesh[]=[]
@@ -108,7 +108,9 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean){
     const host=houseRoot(chosen.mesh),local=host?.worldToLocal(eye.clone())
     const inside=local&&local.x>house.west&&local.x<house.east&&local.z>house.north&&local.z<house.south
     const luminance=scene.background instanceof T.Color?scene.background.r*.2126+scene.background.g*.7152+scene.background.b*.0722:1
-    material.uniforms.darkTransmission.value=inside?1-T.MathUtils.smoothstep(luminance,.015,.12):0
+    // The HDR walkthrough composites in linear space before tone mapping.
+    // Only the direct-to-display fallback needs the darkness approximation.
+    material.uniforms.darkTransmission.value=inside&&!linearTarget()?1-T.MathUtils.smoothstep(luminance,.015,.12):0
     const reflect=(v:T.Vector3)=>v.sub(p).reflect(n).add(p)
     reflectedCamera.position.copy(reflect(eye.clone()));camera.getWorldDirection(look);look.add(eye);reflect(look)
     up.set(0,1,0).transformDirection(camera.matrixWorld).reflect(n);reflectedCamera.up.copy(up);reflectedCamera.lookAt(look)
