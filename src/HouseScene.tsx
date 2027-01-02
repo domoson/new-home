@@ -307,8 +307,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const settingsMenu = useRef<HTMLDetailsElement>(null)
   const editMenuRef = useRef<HTMLDivElement>(null)
   // A menu close is not navigation. Keep the chosen accordion and the scroll
-  // offset, separately for ordinary and facade-editing context. A new scene
-  // (floor/view/plan) mounts with a compact, collapsed menu again.
+  // offset separately for ordinary and facade-editing context.
   const [settingsSections, setSettingsSections] = useState<Record<'normal' | 'facade', string | null>>({ normal: null, facade: null })
   const settingsScroll = useRef({ normal: 0, facade: 0 })
   const closeSettingsMenu = (restoreFocus = false) => {
@@ -334,6 +333,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     document.addEventListener('keydown', escape)
     return () => { document.removeEventListener('pointerdown', dismiss, true); document.removeEventListener('keydown', escape) }
   }, [])
+  const [compareTimber, setCompareTimber] = useState(false)
+  const [sunshadeTargets, setSunshadeTargets] = useState<SunshadeTarget[]>([])
   const [comparison,setComparison] = useState<SiteComparison | null>(null)
   const [aerialStatus, setAerialStatus] = useState<AerialStatus>('idle')
   const comparisonRef = useRef<SiteComparison | null>(null)
@@ -351,6 +352,10 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const setActiveSettingsSection = (section: string | null) => setSettingsSections(previous => ({ ...previous, [settingsContext]: section }))
   const [windowTarget, setWindowTarget] = useState<WindowTarget | null>(null), [windowError, setWindowError] = useState('')
   const viewIdentity = JSON.stringify([floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.westHouseView])
+  const requestedView = useRef({ floorId, mode, selected, reset, roof, viewIdentity })
+  type ViewRequest = typeof requestedView.current
+  const navigate = useRef<((next: ViewRequest) => void) | null>(null)
+  const [preparingWalk, setPreparingWalk] = useState(false)
   const windowSignature = JSON.stringify([settings.windows, settings.west.windows])
   const frameRef = useRef<FacadeFrame | null>(null), insetRef = useRef(0), overlayRef = useRef<HTMLElement>(null)
   useImperativeHandle(captureImage, () => async () => {
@@ -388,21 +393,41 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const [error, setError] = useState(''), [loading, setLoading] = useState(true), [currentFloor, setCurrentFloor] = useState<string>(floorId)
   useEffect(() => { latestSettings.current = settings; commands.current?.settings(settings) }, [settings])
   useEffect(() => {
+    const previous = requestedView.current
+    const next = { floorId, mode, selected, reset, roof, viewIdentity }
+    requestedView.current = next
+    if (mode !== previous.mode || floorId !== previous.floorId || selected !== previous.selected || reset !== previous.reset) {
+      chooseEditMode('none')
+      setComparison(null)
+      setCompareTimber(false)
+    }
+    navigate.current?.(next)
+  }, [floorId, mode, selected, reset, roof, viewIdentity])
+  useEffect(() => {
     const host = container.current!
     let cancelled = false, cleanup: (() => void) | undefined
     const start = async () => {
-      const physics = mode === 'walk' ? await import('./walk') : null
-      if (physics) await physics.initializePhysics()
+      setError(''); setPreparingWalk(false); setLoading(true); setRealtimeStatus('loading')
+      const loadPhysics = async () => {
+        const physics = await import('./walk')
+        await physics.initializePhysics()
+        return physics
+      }
       await preloadPhotographicWood()
       if (cancelled) return
-      setLoading(true); setRealtimeStatus('loading')
+      let physics = requestedView.current.mode === 'walk' ? await loadPhysics() : null
+      if (cancelled) return
+      // All input handlers and the render loop read the same live view. Navigation
+      // while assets were loading is included even before navigate is installed.
+      let { floorId, mode, selected, reset, roof, viewIdentity } = requestedView.current
+      setCurrentFloor(floorId)
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: import.meta.env.DEV })
       renderer.setPixelRatio(realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false))
       renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.setClearColor('#f1f4eb'); renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = realtimeExposureForSunAltitude(sunPosition(latestSettings.current.hour,latestSettings.current.season).altitude,latestSettings.current.exposureEV)
       host.appendChild(renderer.domElement); renderer.domElement.tabIndex = 0; renderer.domElement.setAttribute('aria-label', 'Interaktives Raummodell')
       const scene = new THREE.Scene(); scene.background = new THREE.Color('#f1f4eb')
       const atmosphere=createDaySky();scene.add(atmosphere.mesh)
-      const roomDetail=mode==='walk'?createRoomDetail(renderer,mobileDevice):undefined
+      let roomDetail=mode==='walk'?createRoomDetail(renderer,mobileDevice):undefined
       renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = true
       const camera = new THREE.PerspectiveCamera(55, 1, .04, 150)
       const walkGesture = createWalkGesture()
@@ -435,7 +460,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       if (!cancelled) setSunshadeTargets(shadeTargets(model.group, model.doors))
       model.setMirrorReflections(latestReflections.current)
       atmosphere.glaze(model.group,houseEnvelope())
-      const windowReflections=createWindowReflections(model.group,mobileDevice,()=>!!gi&&!!roomDetail?.active(),atmosphere.sunHeight)
+      const windowReflections=createWindowReflections(model.group,mobileDevice,()=>mode==='walk'&&!!gi&&!!roomDetail?.active(),atmosphere.sunHeight)
       model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
         if (cancelled) return
@@ -491,7 +516,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if(gi){
           const reflectionState=gi.diagnostics()
           if(mode==='walk'||roof)windowReflections.update(renderer,scene,camera,`${reflectionState.stateRevision}:${reflectionState.settled}`,now,forceReflection)
-          if(roomDetail)roomDetail.render(scene,camera)
+          if(mode==='walk'&&roomDetail)roomDetail.render(scene,camera)
           else renderer.render(scene,camera)
           gi.noteDrawn()
           const info=gi.diagnostics(),status=info.ready?'ready':info.error?'fallback':'loading'
@@ -510,11 +535,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           setAerialStatus(status)
         })
         controls.maxPolarAngle = next ? Math.PI*.58 : Math.PI*.48
-        if (!next) controls.update()
+        if (!next && mode === 'orbit') controls.update()
         siteLayer?.apply(next,latestSettings.current)
         renderRequested = true; renderer.shadowMap.needsUpdate = true
       }
-      let walker: ReturnType<typeof import('./walk').createWalker> | null = null
+      type Walker = ReturnType<typeof import('./walk').createWalker>
+      // Park the collision world in orbit mode. Only the active walker can
+      // move the camera or block an opening with its capsule.
+      let physicsWorld: Walker | null = null, walker: Walker | null = null
       let lastAppliedSettings:SceneSettings|undefined
       let queuedLight:SceneSettings|undefined, paintFirst=false, lightStarted=0, lightUntil=0
       const indicateLight=(active:boolean,immediate=false)=>{
@@ -577,9 +605,9 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           model.setPlasterProfile(value.west.plasterProfile ?? 'smooth', 'west')
           for (const side of ['east', 'west'] as const) model.setFinish('interiorDoor', value.interiorDoor, side)
           model.setSolarVisible(value.showSolar)
-          if(model.setTerraceShade(value.terraceShade??'none'))walker?.setTerraceShade()
+          if(model.setTerraceShade(value.terraceShade??'none'))physicsWorld?.setTerraceShade()
           model.setDrempel(value.dgDrempel)
-          walker?.setDrempel(value.dgDrempel)
+          physicsWorld?.setDrempel(value.dgDrempel)
           model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG,value.interiorCeilingDG)
           model.setOakFloor(value.oakFloor??'natural')
           model.setGroundOpacity(value.transparentGround ? .2 : 1)
@@ -630,11 +658,21 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         }
       }
       const pointer = new PointerLockControls(camera, renderer.domElement); pointer.pointerSpeed = .65
-      const current = latestSettings.current
-      const room = makeFloor(floorId, 'east', current.windows, current.entryRecess, current.bathPlan, current.galleryPlan).rooms.find(room => room.id === selected)
-      const spawn = new THREE.Vector3((room?.spawn[0] ?? 3.32) + housePlacement.x, elevations[floorId], (room?.spawn[1] ?? 6.95) + housePlacement.z)
-      walker = physics ? physics.createWalker(model, camera, spawn) : null
-      walker?.setDrempel(latestSettings.current.dgDrempel)
+      const spawn = new THREE.Vector3()
+      const locateRoom = () => {
+        const current = latestSettings.current
+        const room = makeFloor(floorId, 'east', current.windows, current.entryRecess, current.bathPlan, current.galleryPlan).rooms.find(room => room.id === selected)
+        spawn.set((room?.spawn[0] ?? 3.32) + housePlacement.x, elevations[floorId], (room?.spawn[1] ?? 6.95) + housePlacement.z)
+      }
+      const activateWalker = () => {
+        if (!physicsWorld && physics) {
+          physicsWorld = physics.createWalker(model, camera, spawn)
+          physicsWorld.setDrempel(latestSettings.current.dgDrempel)
+        }
+        return physicsWorld
+      }
+      locateRoom()
+      if (mode === 'walk') walker = activateWalker()
       const toggleOpening = (id?: string) => {
         const result = walker ? walker.toggleDoor(id) : id ? model.toggleOpening(id) : false
         updateOpenings(); return result
@@ -719,7 +757,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         renderer.setPixelRatio(realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false))
         renderer.setSize(host.clientWidth, host.clientHeight)
         camera.aspect = host.clientWidth / Math.max(1, host.clientHeight)
-        if (mode === 'orbit' && camera.aspect < .75) camera.fov = 67
+        if (mode === 'orbit') camera.fov = camera.aspect < .75 ? 67 : 55
         if (mode === 'walk') {
           const magnification = Math.tan(baseWalkFov * Math.PI / 360) / Math.tan(camera.fov * Math.PI / 360)
           baseWalkFov = walkDefaultFov(camera.aspect, architectStudy)
@@ -1108,7 +1146,19 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           }).catch(reason=>console.warn('Statische Zeichenoptimierung nicht verfügbar',reason))
         } catch(reason){failRealtime(reason)}
       }).catch(reason=>{if(!cancelled)failRealtime(reason)})
-      let last = performance.now(), accumulator=0, lastFloor=floorId as string
+      // The GI layout already covers every floor of the complete house.
+      const syncFloor = (found: FloorId) => {
+        if (found === lightingFloor) return
+        lightingFloor = found
+        if (people.setFloor(found) && people.group.visible) {
+          gi?.invalidate('moving')
+          renderer.shadowMap.needsUpdate = true
+        }
+        if (!gi) applyRoomLights(latestSettings.current)
+        setCurrentFloor(found)
+        renderRequested = true
+      }
+      let last = performance.now(), accumulator=0
       const drawnView=new THREE.Matrix4().makeScale(0,0,0), drawnProjection=new THREE.Matrix4()
       let lastMotion=0
       renderer.setAnimationLoop(()=>{
@@ -1123,13 +1173,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if(walker){
           const elevation=walker.position().y-.9
           const found=elevation>5.75?'DG':elevation>2.8?'OG':'EG'
-          if(found!==lastFloor){
-            lastFloor=found;lightingFloor=found
-            if(people.setFloor(found))gi?.invalidate('moving')
-            applyRoomLights(latestSettings.current)
-            gi?.update(latestSettings.current,lightingFloor)
-            renderer.shadowMap.needsUpdate=true;setCurrentFloor(found);renderRequested=true
-          }
+          syncFloor(found)
         }
         const moved=mode==='orbit'&&controls.update()
         const viewMoved=changedCamera(camera,drawnView,drawnProjection)
@@ -1174,7 +1218,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         setOpening:(id,amount)=>{const ok=walker?walker.setOpening(id,amount):model.setOpening(id,amount);updateOpenings();return ok?(model.doors.find(d=>d.id===id)?.amount??false):false},
         lightStats:()=>({engine:renderer.domElement.dataset.realtimeLighting,ratio:renderer.getPixelRatio(),drawAt:lastDraw,shadowNeedsUpdate:renderer.shadowMap.needsUpdate,
           renderCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,geometries:renderer.info.memory.geometries,actualLampMode:latestSettings.current.lampMode??'auto',exposure:renderer.toneMappingExposure,exposureEV:clampExposureEV(latestSettings.current.exposureEV),gi:gi?.diagnostics(),contactAtlas:atlas?.stats(),staticBatches:batches?.stats(),windowReflections:windowReflections.stats(),refined:!!gi?.diagnostics().ready}),
-        door: toggleOpening, mode, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, amount:door.amount, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
+        door: toggleOpening, get mode() { return mode }, meshes, snapshot: () => ({ openings: model.doors.map(door => ({ id: door.id, open: door.open, amount:door.amount, rotation: door.pivot.quaternion.toArray(), tip: door.center.clone().multiplyScalar(2).applyMatrix4(door.pivot.matrixWorld).toArray() })), sun: sun.position.toArray(), slabs: model.group.children.filter(object => object.name.endsWith('-slab')).map(object => { const mesh = object as THREE.Mesh; const materials = mesh.material as THREE.MeshStandardMaterial[]; return { name: mesh.name, colors: materials.map(material => material.color.getHexString()), maps: materials.map(material => !!material.map) } }), site: !!model.group.getObjectByName('site-ground') }) } }
       setLoading(false)
       if (import.meta.env.DEV && window.__house) {
         window.__house.frameTV = () => {
@@ -1213,18 +1257,80 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const rear = car.localToWorld(new THREE.Vector3(0, .58, -2.322)).project(camera)
         return { position: car.position.toArray(), screen: [rear.x, rear.y] }
       }
+      let walkPose: { feet: THREE.Vector3; view: WalkView } | undefined
+      let orbitPose: { position: THREE.Vector3; target: THREE.Vector3 } | undefined
+      const switchView = async (next: ViewRequest) => {
+        if (next.mode === 'walk' && !physics) {
+          setPreparingWalk(true)
+          const loaded = await loadPhysics()
+          // A newer tab/room choice or a new model supersedes this request.
+          if (cancelled || requestedView.current !== next) return
+          physics = loaded
+        }
+        setPreparingWalk(false)
+        setError('')
+        if (next.viewIdentity === viewIdentity) return
+        const changedMode = mode !== next.mode, restart = reset !== next.reset
+        const changedRoom = floorId !== next.floorId || selected !== next.selected
+        clear()
+        if (pointer.isLocked) pointer.unlock()
+        if (changedMode && walker) {
+          const {x,y,z} = walker.position()
+          walkPose = { feet: new THREE.Vector3(x,y-.9,z), view: cameraView() }
+        } else if (changedMode) {
+          orbitPose = { position: camera.position.clone(), target: controls.target.clone() }
+          // Consume residual orbit inertia before the next view starts.
+          controls.enableDamping = false
+          controls.update()
+          controls.enableDamping = true
+        }
+        if (changedRoom || restart) walkPose = undefined
+        ;({ floorId, mode, selected, reset, roof, viewIdentity } = next)
+        locateRoom()
+        controls.enabled = mode === 'orbit'
+        if (mode === 'walk') {
+          restoreNeighborhoodForMove()
+          roomDetail ??= createRoomDetail(renderer,mobileDevice)
+          walker = activateWalker()
+          baseWalkFov = walkDefaultFov(camera.aspect, architectStudy)
+          if (walkPose && walker?.tryTeleport(walkPose.feet)) applyWalkView(walkPose.view)
+          else home()
+          walkPose = undefined
+        } else {
+          walker = null
+          camera.fov = camera.aspect < .75 ? 67 : 55
+          if (changedMode && orbitPose && !restart) {
+            camera.position.copy(orbitPose.position)
+            controls.target.copy(orbitPose.target)
+            controls.update()
+          } else if (changedMode || restart) home()
+        }
+        syncFloor(floorId)
+        camera.updateProjectionMatrix()
+        applyView()
+        camera.updateMatrixWorld()
+        forceLiveReflection = true
+        renderRequested = true
+      }
+      navigate.current = next => {
+        switchView(next).catch(reason => {
+          if (cancelled || requestedView.current !== next) return
+          setPreparingWalk(false)
+          setError(reason instanceof Error ? reason.message : 'Ansicht konnte nicht gewechselt werden.')
+        })
+      }
       cleanup = () => {
+        navigate.current = null
         compareCommands.current = null
         if(captureView)captureView.current=null
         siteLayer?.dispose()
-        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); walker?.dispose(); people.dispose(); windowReflections.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); roomDetail?.dispose(); atmosphere.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
+        savedView.current = { identity: viewIdentity, position: camera.position.clone(), target: controls.target.clone(), ...(walker?{walkView:cameraView(),feet:new THREE.Vector3(walker.position().x,walker.position().y-.9,walker.position().z)}:{}), windows: windowSignature, openings: model.doors.map(door => ({ id: door.id, amount: door.amount })) }; focusWindow.current = null; window.clearTimeout(commitTimer); commands.current = null; delete window.__house; renderer.setAnimationLoop(null); batches?.dispose(); atlas?.dispose(); gi?.dispose(); fallback?.dispose(); contacts?.dispose(); observer.disconnect(); pointer.unlock(); pointer.dispose(); controls.dispose(); physicsWorld?.dispose(); people.dispose(); windowReflections.dispose(); model.dispose(); for (const object of [cellLine, areaLine, areaFill]) object.geometry.dispose(); for (const material of [cellLine.material, areaLine.material, areaFillMaterial, ...handleMaterials]) material.dispose(); handleGeometry.dispose(); roomDetail?.dispose(); atmosphere.dispose(); sun.dispose(); sky.dispose(); renderer.domElement.removeEventListener('webglcontextlost',onPhotoContextLost); renderer.domElement.removeEventListener('webglcontextrestored',onPhotoContextRestored); renderer.dispose(); renderer.domElement.removeEventListener('lostpointercapture', up); walkGesture.clear(); renderer.domElement.remove(); window.removeEventListener('keydown', keydown); window.removeEventListener('keyup', keyup); window.removeEventListener('blur', clear); document.removeEventListener('visibilitychange', clear) }
     }
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
-  }, [floorId, mode, furnished, roof, cutWalls, selected, reset, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, settings.bathPlan, settings.galleryPlan, windowSignature, viewIdentity])
+  // The key in App separates full geometry from each cutaway floor.
+  }, [furnished, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, settings.bathPlan, settings.galleryPlan, windowSignature, settings.westHouseView, cutWalls, carryView, captureView, mobileDevice, onSettings])
   const update = (patch: Partial<SceneSettings>) => onSettings({ ...settings, ...patch })
-  const [compareTimber, setCompareTimber] = useState(false)
-  const [sunshadeTargets, setSunshadeTargets] = useState<SunshadeTarget[]>([])
   const selectedFacadeStudy = facadeStudyById(facadeStudyId(settings))
   const canEntryRecess = Boolean(makeFloor('EG', 'east', settings.windows, true).entryRecess)
   const hasEntryRecess = canEntryRecess && Boolean(settings.entryRecess)
@@ -1509,5 +1615,6 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     {editingFacade && facadeTarget?.overlay && mode === 'orbit' && !loading && !error && <FacadeOverlay panelRef={overlayRef} target={facadeTarget} areas={editableAreas(facadeTarget.house)} template={houseSettings(facadeTarget.house).composition === 'custom' ? undefined : facadeCompositions.find(option => option.id === houseSettings(facadeTarget.house).composition)?.name} selectedId={selectedAreas[facadeTarget.house]} onSelect={area => focusArea(facadeTarget.house, area)} onAreas={areas => setHouseAreas(facadeTarget.house, areas)} onClose={() => chooseEditMode('none')} />}
     {editingWindows && mode === 'orbit' && !loading && !error && <WindowEditor key={`${windowTarget?.house}-${windowTarget?.id}`} panelRef={overlayRef} target={windowTarget} settings={settings} floors={roof ? floorIds : [floorId]} error={windowError} onSelect={selectWindow} onChange={changeWindow} onReset={target => changeWindow(target)} onToggle={id => { commands.current?.door(id) }} onFocus={target => focusWindow.current?.(target)} onClose={() => chooseEditMode('none')} />}
     {compareTimber && <Suspense fallback={null}><TimberComparison onClose={() => setCompareTimber(false)} /></Suspense>}
+    {preparingWalk && <div className="scene-light-progress" role="status"><span aria-hidden="true"/>Rundgang wird vorbereitet…</div>}
     {loading && <div className="loading">Raummodell wird aufgebaut…</div>}{error && <div className="scene-error"><strong>3D ist hier nicht verfügbar.</strong><p>{error}</p><p>Der 2D-Grundriss bleibt verfügbar.</p></div>}{mode === 'walk' && !loading && !error && <><div className="crosshair" /><Joystick onMove={(x, y) => commands.current?.move(x, y)} /><div className="walk-actions"><button className="icon-button" title="Nächste Tür öffnen/schließen (E)" aria-label="Tür öffnen oder schließen" onClick={() => commands.current?.door()}><DoorOpen size={19} /></button><button className="icon-button" title="Mausblick aktivieren; Escape zum Freigeben" aria-label="Mausblick" onClick={() => commands.current?.lock()}><MousePointer2 size={19} /></button><button className="icon-button" title="Zoom zurücksetzen" aria-label="Zoom zurücksetzen" onClick={() => commands.current?.resetZoom()}>1×</button><button className="icon-button" title="Zum Raumeinstieg zurück" aria-label="Zum Raumeinstieg" onClick={() => commands.current?.home()}><RotateCcw size={19} /></button></div><div className="walk-floor">{currentFloor}</div></>}</>
 }
