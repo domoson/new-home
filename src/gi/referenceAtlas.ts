@@ -58,7 +58,7 @@ const nowMs=()=>typeof performance!=='undefined'?performance.now():Date.now()
  */
 export function contactStructureKey(s:SceneSettings) {
   return JSON.stringify([s.familyStudy,s.bathPlan,s.galleryPlan,s.entryRecess,s.windows,s.west?.windows,s.westHouseView,
-    s.interiorCeiling,s.interiorCeilingOG,s.dgDrempel])
+    s.interiorCeiling,s.interiorCeilingOG,s.interiorCeilingDG,s.dgDrempel])
 }
 
 function chartsFor(object:T.Mesh):Receiver|null {

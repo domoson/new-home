@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { woodPhoto } from './woodPhotos'
-import { disjointRectangles } from './geometry'
-import { elevations, floorSlabs, house, rect, slabThickness } from './model'
+import { disjointRectangles, flatGeometry } from './geometry'
+import { pairedRoofOpenings } from './skylightRafter'
+import { elevations, floorSlabs, house, rect, roofInnerElevation, roofEdgeDetail, roofVerticalThickness, roofWindowsFor, slabThickness } from './model'
 import type { FloorId, Rect } from './model'
 
 export const ceilingFinishes = [
@@ -14,9 +15,60 @@ export const ceilingFinishes = [
 export type CeilingFinish = typeof ceilingFinishes[number]['id']
 type TimberFinish = Exclude<CeilingFinish, 'plaster'>
 export const isTimberCeiling = (finish: CeilingFinish): finish is TimberFinish => finish !== 'plaster'
-// A missing OG override is the legacy shared setting. DG and KG remain as built.
-export const ceilingForFloor = (floor: FloorId, ground: CeilingFinish, upper: CeilingFinish = ground): CeilingFinish => floor === 'EG' ? ground : floor === 'OG' ? upper : 'plaster'
+// Legacy EG/OG selection remains shared; DG is independently plastered unless explicitly selected.
+export const ceilingForFloor = (floor: FloorId, ground: CeilingFinish, upper: CeilingFinish = ground, attic: CeilingFinish = 'plaster'): CeilingFinish => floor === 'EG' ? ground : floor === 'OG' ? upper : floor === 'DG' ? attic : 'plaster'
 export const exposedBeam = { width: .12, plasterBuildUp: .04, height: .25, pitch: .63, chamfer: .0035 } as const
+
+// Visible portion of roof rafters, not a structural calculation. Keep the
+// existing roof skin and insulated core, reveal a modest 10 cm of timber
+// normal to the slope. The section shows the resulting lower edge exactly.
+export const atticRafter = { width:.12, pitch:.63, normalDepth:.10, openingClearance:.10 } as const
+export const atticRafterVertical = atticRafter.normalDepth / Math.cos(house.pitch*Math.PI/180)
+export type AtticRafter = Rect & { row:number; slope:'north'|'south' }
+export function atticRafters(windows:ReturnType<typeof roofWindowsFor>):AtticRafter[] {
+  const ridge=house.depth/2, paired=pairedRoofOpenings(windows)
+  const pairedIds=new Set(paired.flatMap(p=>[p.left.id,p.right.id]))
+  const openings=[...windows.filter(w=>!pairedIds.has(w.id)),...paired.map(p=>p.bounds)]
+  const splay=(roofVerticalThickness-roofEdgeDetail.thickness)/Math.tan(house.pitch*Math.PI/180)
+  const count=Math.round((house.east-house.west)/atticRafter.pitch)
+  const pitch=(house.east-house.west)/count
+  const out:AtticRafter[]=[]
+  for(let row=0;row<count;row++){
+    const x=house.west+(row+.5)*pitch-atticRafter.width/2
+    for(const slope of ['north','south'] as const){
+      const lo=slope==='north'?house.north:ridge, hi=slope==='north'?ridge:house.south
+      let spans:[number,number][]=[[lo,hi]]
+      for(const w of openings){
+        const margin=atticRafter.openingClearance
+        if(x+atticRafter.width<=w.x-margin||x>=w.x+w.width+margin)continue
+        // The ridge-facing inside reveal is splayed; extra clearance also
+        // protects the swing envelope and the shared two-window opening.
+        const a=w.z-(slope==='south'?splay:0)-margin,b=w.z+w.depth+(slope==='north'?splay:0)+margin
+        if(w.z>=ridge&&slope==='north'||w.z+w.depth<=ridge&&slope==='south')continue
+        spans=spans.flatMap(([l,r])=>a>=r||b<=l?[[l,r]]:([[l,Math.min(r,a)],[Math.max(l,b),r]] as [number,number][]).filter(([u,v])=>v-u>.10))
+      }
+      for(const [z,end] of spans)if(end-z>.10)out.push({...rect(x,z,atticRafter.width,end-z),row,slope})
+    }
+  }
+  return out
+}
+
+// Vertical-sided prism following the true roof pitch; mapped grain runs along
+// the length. Upper face overlaps the existing lining by 1 mm (not a gap).
+function atticRafterGeometry(beam:AtticRafter) {
+  const {x,z,width,depth,row}=beam,r=x+width,s=z+depth,a=roofInnerElevation(z),b=roofInnerElevation(s)
+  const vertices=new Float32Array([x,a-atticRafterVertical,z,r,a-atticRafterVertical,z,r,b-atticRafterVertical,s,x,b-atticRafterVertical,s,x,a+.001,z,r,a+.001,z,r,b+.001,s,x,b+.001,s])
+  const geometry=flatGeometry(vertices,new Uint32Array([0,1,2,0,2,3,4,6,5,4,7,6,0,4,5,0,5,1,3,2,6,3,6,7,0,3,7,0,7,4,1,5,6,1,6,2]))
+  const position=geometry.getAttribute('position'),normal=geometry.getAttribute('normal'),uv=new Float32Array(position.count*2)
+  const cos=Math.cos(house.pitch*Math.PI/180)
+  for(let i=0;i<position.count;i++){
+    const end=Math.abs(normal.getZ(i))>.85,px=position.getX(i)-x,pz=position.getZ(i),height=roofInnerElevation(pz)-position.getY(i)
+    uv[i*2]=(end?px/.65:pz/cos/3.12)+row*.183
+    uv[i*2+1]=(end||Math.abs(normal.getX(i))>.7?height:px)/.32+row*.267
+  }
+  geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));return geometry
+}
+
 export type CeilingBeam = Rect & { row: number; top: number; bottom: number; floor: 'EG' | 'OG' }
 
 export function timberCeilingLevels(floor: FloorId) {
@@ -222,7 +274,7 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
   group.name = 'east-exposed-timber-ceilings'
   group.visible = false
   const beams = floors.flatMap(ceilingBeams)
-  const choices = beams.length ? (() => {
+  const choices = beams.length || floors.includes('DG') ? (() => {
     const natural = photographicCeilingTexture('spruce-beam-color') ?? beamTexture(), washed = washableGrain(natural)
     const photoLining=photographicCeilingTexture('spruce-lining-color')
     const liningNatural = photoLining ?? liningTexture(natural), liningWashed = photoLining ? washableGrain(photoLining) : liningTexture(washed), liningWhite = liningTexture(null)
@@ -252,6 +304,9 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
     } satisfies Record<TimberFinish, { joist: THREE.MeshStandardMaterial; bay: THREE.MeshStandardMaterial }>
   })() : undefined
   const joists: THREE.Mesh[] = [], bays: THREE.Mesh[] = []
+  const atticGroup = new THREE.Group(); atticGroup.name='east-exposed-timber-roof';atticGroup.visible=false
+  const roofLinings:{mesh:THREE.Mesh; plaster:THREE.Material[]}[]=[]
+  const rafters:THREE.Mesh[]=[]
   if (choices) {
     for (const beam of beams) {
       const mesh = new THREE.Mesh(beamGeometry(beam), choices.beams.joist)
@@ -265,7 +320,25 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
     }
   }
   return {
-    group,
+    group, atticGroup,
+    addAtticRafters(windows:ReturnType<typeof roofWindowsFor>) {
+      if(!choices)return
+      for(const beam of atticRafters(windows)){
+        const mesh=new THREE.Mesh(atticRafterGeometry(beam),choices.beams.joist)
+        mesh.name=`DG-exposed-joist-${beam.slope}-${beam.row}`; mesh.userData.ceilingFloor='DG'; mesh.userData.mirrorOccluder=true
+        mesh.castShadow=mesh.receiveShadow=true;mesh.layers.disable(0);atticGroup.add(mesh);rafters.push(mesh)
+      }
+    },
+    addRoofLining(mesh:THREE.Mesh) {
+      if(!choices||!Array.isArray(mesh.material))return
+      const pos=mesh.geometry.getAttribute('position'),uv=new Float32Array(pos.count*2),cos=Math.cos(house.pitch*Math.PI/180)
+      for(let i=0;i<pos.count;i++){
+        // Existing core face order: the first six vertices are the room-facing roof.
+        // Keep all exterior material slots unmodified; no duplicate overlay face.
+        if(i<6){uv[i*2]=pos.getX(i)/3.12;uv[i*2+1]=pos.getZ(i)/cos/.60}
+      }
+      mesh.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));roofLinings.push({mesh,plaster:mesh.material.slice()})
+    },
     addBay(floor: FloorId, bounds: Rect, underside: number) {
       if (!choices) return
       const geometry = new THREE.PlaneGeometry(bounds.width, bounds.depth)
@@ -284,7 +357,12 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
       group.add(mesh)
       bays.push(mesh)
     },
-    set(ground: CeilingFinish, upper: CeilingFinish = ground) {
+    set(ground: CeilingFinish, upper: CeilingFinish = ground, attic: CeilingFinish = 'plaster') {
+      atticGroup.visible=isTimberCeiling(attic)
+      if(choices){
+        for(const mesh of rafters){mesh.visible=atticGroup.visible;mesh.visible?mesh.layers.enable(0):mesh.layers.disable(0);if(isTimberCeiling(attic))mesh.material=choices[attic].joist}
+        for(const {mesh,plaster} of roofLinings){const selected=isTimberCeiling(attic)?choices[attic].bay:plaster[0];if(Array.isArray(mesh.material)&&mesh.material[0]!==selected)mesh.material=[selected,...plaster.slice(1)]}
+      }
       group.visible = isTimberCeiling(ground) || isTimberCeiling(upper)
       if (choices) {
         for (const mesh of joists) {

@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import fixtures from './photoFixtures.json'
 import { floorSlabs, house, makeFloor, roofInnerElevation, roofWindowsFor } from './model'
 import type { Floor, FloorId, Rect } from './model'
-import { ceilingBeams, ceilingForFloor, exposedMountRise, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
+import { atticRafters, ceilingBeams, ceilingForFloor, exposedMountRise, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
 import type { CeilingFinish } from './interiorCeiling'
 
 type Fixture = Omit<typeof fixtures[number], 'ceilingY'> & { ceilingY?: number }
@@ -133,19 +133,25 @@ function supportedFixture(spec:Fixture,plan:Floor):Fixture|undefined {
 // The sloped roof has true openings at its roof windows and a crease at the
 // ridge. Select the nearest solid patch over the room and actual walkable
 // slab, rather than hanging a lamp over a stair opening or glazing.
-function dgCeilingAnchor(spec:Fixture,plan:Floor):[number,number]|undefined {
+function dgCeilingAnchor(spec:Fixture,plan:Floor, beams:ReturnType<typeof atticRafters>=[], sameSlope?:number):[number,number]|undefined {
   const [x,,z]=spec.position, radius=Math.max(spec.width,spec.depth)/2+.035
   const room=plan.rooms.find(r=>r.id===spec.room)
   if(!room) return
   const slabs=floorSlabs('DG'),windows=roofWindowsFor(plan.bathPlan)
   const acceptable=(px:number,pz:number)=>{
     const points=[[px,pz],...[1,-1].flatMap(a=>[1,-1].map(b=>[px+a*radius,pz+b*radius]))]
-    return Math.abs(pz-house.depth/2)>radius && points.every(([u,v])=>room.parts.some(p=>inside(p,u,v)) && slabs.some(p=>inside(p,u,v)))
+    return (sameSlope===undefined||(pz-house.depth/2)*(sameSlope-house.depth/2)>0) && !beams.some(b=>intersects(b,px,pz,radius,radius)) && Math.abs(pz-house.depth/2)>radius && points.every(([u,v])=>room.parts.some(p=>inside(p,u,v)) && slabs.some(p=>inside(p,u,v)))
       && !windows.some(w=>intersects(w,px,pz,radius,radius))
       && Math.min(roofInnerElevation(pz-radius),roofInnerElevation(pz+radius))-plan.elevation>2.20
   }
   if(acceptable(x,z))return [x,z]
+  // The roof grid has narrow free bays; look continuously across the intended
+  // anchor before trying more distant points. No beam recess for a lamp.
+  if(beams.length)for(let i=1;i<=180;i++)for(const px of [x-i*.005,x+i*.005])if(acceptable(px,z))return [px,z]
   const candidates: [number,number][]=[]
+  const rowCenters=[...new Set(beams.map(b=>b.x+b.width/2))].sort((a,b)=>a-b)
+  const bayCenters=rowCenters.slice(1).map((right,i)=>(right+rowCenters[i])/2)
+  for(const px of bayCenters)for(const part of room.parts)for(let v=part.z;v<=part.z+part.depth;v+=.05)if(acceptable(px,v))candidates.push([px,v])
   for(const part of room.parts) for(let u=part.x;u<=part.x+part.width;u+=.05) for(let v=part.z;v<=part.z+part.depth;v+=.05)
     if(acceptable(u,v)) candidates.push([u,v])
   return candidates.sort((a,b)=>(a[0]-x)**2+(a[1]-z)**2-(b[0]-x)**2-(b[1]-z)**2)[0]
@@ -173,10 +179,10 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
   const disk = new THREE.CircleGeometry(.5, 28)
   const stripFace = new THREE.PlaneGeometry(1,1)
   const box = new THREE.BoxGeometry(1, 1, 1)
-  const models: { spec: Fixture; fixture: THREE.Group; beamRise: number; diffuser: THREE.MeshStandardMaterial; position: THREE.Vector3; rotation: THREE.Quaternion; color: THREE.Color; globe: boolean; strip: boolean }[] = []
+  const models: { spec: Fixture; fixture: THREE.Group; beamRise: number; dgTimberOffset?:THREE.Vector3; diffuser: THREE.MeshStandardMaterial; position: THREE.Vector3; rotation: THREE.Quaternion; color: THREE.Color; globe: boolean; strip: boolean }[] = []
   const beams = { EG: ceilingBeams('EG'), OG: ceilingBeams('OG') }
   const adjustCables: {floor:FloorId; adjust:(exposed:boolean)=>void}[] = []
-  let groundFinish: CeilingFinish = 'plaster', upperFinish: CeilingFinish = 'plaster'
+  let groundFinish: CeilingFinish = 'plaster', upperFinish: CeilingFinish = 'plaster', atticFinish: CeilingFinish = 'plaster'
   const plans=new Map((geometry.plans??(floors??['EG','OG','DG']).map(f=>makeFloor(f as FloorId))).map(f=>[f.id,f]))
   for (const source of lamps) {
     const id = source.id,floor=source.floor as FloorId,plan=plans.get(floor)
@@ -189,6 +195,8 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     if(openDg&&!anchor)continue
     const south=anchor?.[1]??original.position[2]
     const roofMount = anchor ? roofInnerElevation(south) : undefined
+    const timberAnchor=anchor?dgCeilingAnchor({...original,position:[anchor[0],original.position[1],anchor[1]]},plan,atticRafters(roofWindowsFor(plan.bathPlan)),anchor[1]):undefined
+    const dgTimberOffset=anchor&&timberAnchor?new THREE.Vector3(timberAnchor[0]-anchor[0],roofInnerElevation(timberAnchor[1])-roofInnerElevation(anchor[1]),timberAnchor[1]-anchor[1]):undefined
     const roofPoint=anchor&&new THREE.Vector3(anchor[0]+offsetX,roofMount!,south+offsetZ)
     // The local upward axis must be the actual roof normal. A +z rising
     // plane has a north-facing normal, not a +z normal.
@@ -430,22 +438,23 @@ export function createFixtureModels(floors: FloorId[] | null, furnished: boolean
     // even behind closed shutters and opaque roofs. Do not make their tiny
     // analytical emitters self-occlude: retain the existing no-cast policy.
     fixture.traverse(part=>{if(part instanceof THREE.Mesh){part.receiveShadow=true;part.castShadow=false}})
-    models.push({ spec, fixture, diffuser, beamRise, position: aim.position, rotation: aim.quaternion, color, globe, strip })
+    models.push({ spec, fixture, diffuser, beamRise, dgTimberOffset, position: aim.position, rotation: aim.quaternion, color, globe, strip })
   }
   return {
     group, models,
-    setCeiling(ground: CeilingFinish, upper: CeilingFinish = ground) {
-      if (ground === groundFinish && upper === upperFinish) return false
+    setCeiling(ground: CeilingFinish, upper: CeilingFinish = ground, attic: CeilingFinish = 'plaster') {
+      if (ground === groundFinish && upper === upperFinish && attic === atticFinish) return false
       for (const model of models) {
-        const exposed = isTimberCeiling(ceilingForFloor(model.spec.floor as FloorId,ground,upper))
-        model.fixture.position.y = exposed ? model.beamRise : 0
+        const exposed = isTimberCeiling(ceilingForFloor(model.spec.floor as FloorId,ground,upper,attic))
+        if(model.dgTimberOffset)model.fixture.position.copy(exposed?model.dgTimberOffset:new THREE.Vector3())
+        else model.fixture.position.y = exposed ? model.beamRise : 0
       }
       for (const cable of adjustCables) {
         const exposed=isTimberCeiling(ceilingForFloor(cable.floor,ground,upper))
         const before=isTimberCeiling(ceilingForFloor(cable.floor,groundFinish,upperFinish))
         if (exposed!==before) cable.adjust(exposed)
       }
-      groundFinish=ground; upperFinish=upper
+      groundFinish=ground; upperFinish=upper;atticFinish=attic
       return true
     },
     dispose() {

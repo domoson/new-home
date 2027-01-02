@@ -129,6 +129,7 @@ export function readSceneSettings(value: unknown): SceneSettings {
     // A legacy single ceiling selection applied to both storeys. Missing meant plaster.
     interiorCeiling: settings.interiorCeiling === undefined ? 'plaster' : choice(settings.interiorCeiling, ceilingFinishes.map(finish => finish.id)),
     ...(settings.interiorCeilingOG === undefined ? {} : { interiorCeilingOG: choice(settings.interiorCeilingOG, ceilingFinishes.map(finish => finish.id)) }),
+    ...(settings.interiorCeilingDG === undefined ? {} : { interiorCeilingDG: choice(settings.interiorCeilingDG, ceilingFinishes.map(finish => finish.id)) }),
     oakFloor: settings.oakFloor === undefined ? 'natural' : choice(settings.oakFloor,oakFloorIds),
     westHouseView: settings.westHouseView !== undefined ? choice(settings.westHouseView, ['shell', 'detailed', 'hidden'])
       : settings.showWestHouse === undefined ? initialSettings.westHouseView : boolean(settings.showWestHouse) ? 'detailed' : 'hidden',

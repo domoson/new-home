@@ -551,7 +551,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if(model.setTerraceShade(value.terraceShade??'none'))walker?.setTerraceShade()
         model.setDrempel(value.dgDrempel)
         walker?.setDrempel(value.dgDrempel)
-        model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG)
+        model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG,value.interiorCeilingDG)
         model.setOakFloor(value.oakFloor??'natural')
         model.setRaffstores(value.raffstoreExtension, value.raffstoreTilt, value.raffstoreOverrides)
         model.setGroundOpacity(value.transparentGround ? .2 : 1)
@@ -1283,7 +1283,11 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         <select id="interior-ceiling-og" value={settings.interiorCeilingOG ?? settings.interiorCeiling} onChange={event => update({ interiorCeilingOG: event.target.value as SceneSettings['interiorCeiling'] })}>
           {ceilingFinishes.map(finish => <option key={finish.id} value={finish.id}>{finish.label}</option>)}
         </select>
-        <output>EG und OG unabhängig einstellen. Das DG bleibt bis unter die weiß verkleideten Dachschrägen offen.</output>
+        <label htmlFor="interior-ceiling-dg">Dachschrägen · DG</label>
+        <select id="interior-ceiling-dg" value={settings.interiorCeilingDG ?? 'plaster'} onChange={event => update({ interiorCeilingDG: event.target.value as SceneSettings['interiorCeiling'] })}>
+          {ceilingFinishes.map(finish => <option key={finish.id} value={finish.id}>{finish.label}</option>)}
+        </select>
+        <output>Alle Geschosse unabhängig einstellen. DG: sichtbare Sparren und Schalung, Kinderzimmer und Treppenhaus; Dachfenster bleiben frei (Modellannahme).</output>
       </fieldset>
       <fieldset className="finish-settings"><legend>Innentüren · alle Geschosse</legend><div className="finish-row"><span>Türen & Zargen</span><div>{finishes.interiorDoor.map(finish => <button key={finish.color} className="color-swatch" style={{ backgroundColor: finish.color }} title={finish.name} aria-label={`Innentüren ${finish.name}`} aria-pressed={settings.interiorDoor === finish.color} onClick={() => update({ interiorDoor: finish.color })} />)}</div></div></fieldset>
       </SceneSettingsGroup>
