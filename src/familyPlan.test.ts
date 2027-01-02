@@ -68,7 +68,9 @@ for (const [study,bathPlan] of [['paar','quer'],['paar','ost'],['paar-alt','quer
     }
     const [,og,dg] = floors
     const axes = (floor: typeof og) => floor.walls.find(w=>w.id==='east')!.openings.map(o=>o.start+o.width/2)
-    axes(dg).forEach((a,i)=>{if(study!=='paar'||i!==1) expect(a).toBeCloseTo(axes(og)[i],5)})
+    // The revised gallery follows only the fixed north field, while the
+    // revised south child keeps the existing 4 cm ridgeward shift.
+    axes(dg).forEach((a,i)=>{if(study!=='paar') expect(a).toBeCloseTo(axes(og)[i],5)})
     const kids = dg.rooms.filter(r=>r.id.startsWith('child-')).map(r=>roomArea(r,'DG').living)
     expect(Math.abs(kids[0]-kids[1])).toBeLessThan(.02)
     for (const f of floors) for (const item of f.furniture) {
@@ -196,7 +198,7 @@ test('family roof fits 25 portrait modules around the south light and north-west
   expect(chair.z).toBeGreaterThan(desk.z+desk.depth)
   expect(roofHeight(chair.z+chair.depth)).toBeGreaterThan(2)
   expect(roomDaylight('DG','east',s.windows,s.bathPlan).find(r=>r.id==='DG-child-north')!.glazing)
-    .toBeCloseTo(2*.94*1.4+.82*2.22)
+    .toBeCloseTo(2*.94*1.4+1.16*2.22)
   expect(openingLabels(f).filter(o=>o.id.includes('skylight'))).toHaveLength(3)
   const scene=buildScene('DG',true,true,true,false,true,{east:false},{east:s.windows,bathPlan:s.bathPlan},'shell',true)
   try {
@@ -333,7 +335,7 @@ test('revised A is an asymmetrical two-field study with unchanged terrace and fl
     expect(p.map(p=>p.width)).toEqual([expect.closeTo(.51),expect.closeTo(1.09)])
     expect(windowDraft(o).windowLayout.split).toBeCloseTo(.62/1.82)
   }
-  for(const [id,width] of [['d01-child1-east',.82],['d02-child2-east',1.16]] as const) {
+  for(const [id,width] of [['d01-child1-east',1.16],['d02-child2-east',1.16]] as const) {
     const o=opening(dg,id)
     expect(o.sill).toBe(0)
     expect(o.height).toBeCloseTo(2.22)
@@ -341,7 +343,9 @@ test('revised A is an asymmetrical two-field study with unchanged terrace and fl
     expect(frenchBalconyTop(o)).toBe(1.05)
   }
   const north=opening(dg,'d01-child1-east'), gallery=opening(og,'o03a-gallery-east'), child=opening(dg,'d02-child2-east'), office=opening(og,'o03-study-east')
-  expect([gallery.start,gallery.width,gallery.sill,gallery.height]).toEqual([north.start,north.width,north.sill,north.height])
+  expect([gallery.start,gallery.width,gallery.sill,gallery.height]).toEqual([north.start,.494,north.sill,north.height])
+  expect(gallery.width).toBeCloseTo(windowMullionStarts(north)[0]+.04)
+  expect(windowPanels(north).map(p=>p.fixed)).toEqual([true,false])
   expect(frenchBalconyTop(gallery)).toBe(0)
   expect(windowPanels(gallery).map(p=>p.fixed)).toEqual([true])
   expect(og.furniture.some(f=>f.id==='gallery-window-seat')).toBe(false)

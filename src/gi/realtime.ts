@@ -5,7 +5,7 @@ import * as T from 'three'
 import { sunPosition } from '../context'
 import { fixtureLightFactor, fixtureRoom } from '../lampSwitches'
 import type { SceneSettings } from '../context'
-import { house,elevations,makeFloor,roofWindowsFor,roofInnerElevation,roofOuterElevation,roofOuterElevationFor,roofVerticalThickness,construction,stairOpeningPartsFor,furnitureVolumes,wallSolids,floorSlabs } from '../model'
+import { house,elevations,makeFloor,roofWindowsFor,roofInnerElevation,roofOuterElevation,roofOuterElevationFor,roofVerticalThickness,construction,stairOpeningPartsFor,stairSolids,storeyRise,furnitureVolumes,wallSolids,floorSlabs } from '../model'
 import type { Floor,FloorId,Rect } from '../model'
 import type { SceneModel } from '../scene'
 import { windowPanels } from '../windowLayout'
@@ -78,9 +78,29 @@ function pointInRect(p:Rect,x:number,z:number){
 function planarDistance(p:Rect,x:number,z:number){
   return Math.hypot(Math.max(p.x-x,0,x-p.x-p.width),Math.max(p.z-z,0,z-p.z-p.depth))
 }
+// Exact tread outlines are triangular/winding in places. Their receiver
+// tolerance must follow the actual polygon, not an enlarged bounding box.
+function stairReceiverDistance(p:Rect,x:number,z:number){
+  if(!p.footprint)return planarDistance(p,x,z)
+  if(pointInRect(p,x,z))return 0
+  let nearest=Infinity
+  for(let i=0;i<p.footprint.length;i++){
+    const [a,b]=p.footprint[i],[c,d]=p.footprint[(i+1)%p.footprint.length]
+    const dx=c-a,dz=d-b,den=dx*dx+dz*dz
+    const t=den>0?T.MathUtils.clamp(((x-a)*dx+(z-b)*dz)/den,0,1):0
+    nearest=Math.min(nearest,Math.hypot(x-a-t*dx,z-b-t*dz))
+  }
+  return nearest
+}
 // The EG service room extends underneath the north flight. Its 2D
 // footprint ends at two different soffit heights. Bake those boundaries
 // into the label texture alongside the air-space above the lining.
+// Occupied stair air also lies above the actual upward treads. The
+// upper slab's void deliberately begins after the lowest tread; using
+// only its footprint for the receiving-room atlas omitted the 26 cm
+// first-tread strip between opening and adjacent living-room polygon.
+// Keep actual tread geometry separate from the slab transfer aperture.
+const stairReceiverTreads={EG:stairSolids(storeyRise('EG'),'EG'),OG:stairSolids(storeyRise('OG'),'OG')}
 const soffits=techStairEnclosure().filter(part=>part.id.endsWith('soffit-west')||part.id.endsWith('soffit-east'))
 function splitHeight(f:Floor,x:number,z:number){
   if(f.id!=='EG')return 0
@@ -95,7 +115,8 @@ function domainFloorLabel(d:Domain,f:Floor,x:number,z:number,y=f.elevation){
   if(split && y>=split)return d.regions.get(f.id+'-stairs')??0
   const r=f.rooms.find(r=>r.parts.some(p=>pointInRect(p,x,z)))
   if(r)return d.regions.get(f.id+'-'+r.id)??0
-  if(stairOpeningPartsFor(f.id).some(p=>pointInRect(p,x,z)))return d.regions.get(f.id+'-stairs')??0
+  if(stairOpeningPartsFor(f.id).some(p=>pointInRect(p,x,z))||
+    ((f.id==='EG'||f.id==='OG')&&stairReceiverTreads[f.id].some(p=>pointInRect(p,x,z))))return d.regions.get(f.id+'-stairs')??0
   // Exposed half-height service blocks and linings have narrow gaps between
   // their floor-area polygons. Assign at most 12cm on room-facing surfaces.
   let nearest=.12,label=0
@@ -104,6 +125,12 @@ function domainFloorLabel(d:Domain,f:Floor,x:number,z:number,y=f.elevation){
   // returns and the open stairwell all belong to the same indoor air.
   for(const p of stairOpeningPartsFor(f.id)){
     const distance=planarDistance(p,x,z)
+    if(distance<nearest){
+      nearest=distance;label=d.regions.get(f.id+'-stairs')??0
+    }
+  }
+  if(f.id==='EG'||f.id==='OG')for(const p of stairReceiverTreads[f.id]){
+    const distance=stairReceiverDistance(p,x,z)
     if(distance<nearest){
       nearest=distance;label=d.regions.get(f.id+'-stairs')??0
     }

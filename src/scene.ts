@@ -40,6 +40,7 @@ import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting, type PhotoLamp } from './indirectLighting'
 import { stairPrism } from './winderStair'
 import { dgStairGuardId, dgStairGuardPrism, dgStairGuardTop } from './dgStairGuard'
+import { dgStairCoping, dgStairReturnId } from './dgStairCoping'
 import { clearRasterGlazing,setGlazingDaylight } from './windowGlazing'
 import { terraceReflectionOpening } from './windowReflection'
 import { pairedRoofOpenings } from './skylightRafter'
@@ -880,6 +881,15 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         mesh.name = `${id}-wall-${wall.id}`; mesh.castShadow = true; mesh.receiveShadow = true
         mesh.userData.mirrorOccluder = true; group.add(mesh)
         triangles.push({vertices, indices})
+        const landing = floor.walls.find(w=>w.id===dgStairReturnId)
+        if(landing&&stairOak){
+          const geometry=dgStairCoping(wall,landing,profile,base)
+          const coping=new THREE.Mesh(geometry,stairOak.faces)
+          coping.name='DG-stair-oak-coping';coping.castShadow=true;coping.receiveShadow=true
+          coping.userData.mirrorOccluder=true;group.add(coping)
+          const vertices=geometry.getAttribute('position').array as Float32Array
+          triangles.push({vertices,indices:Uint32Array.from({length:vertices.length/3},(_,i)=>i)})
+        }
         continue
       }
       const drempel = includeSite && id === 'DG' ? drempelSide(wall.id) : undefined

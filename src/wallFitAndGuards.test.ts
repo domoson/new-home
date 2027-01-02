@@ -44,7 +44,7 @@ test.each(['','sitznische2'])('retained plan %s renders matching partial guards 
    expect(frenchBalconySpans(o),id).toEqual([])
   }
   expect(frenchBalconySpans(lookup(og,'o04-sleep-south'))).toEqual([{start:0,width:expect.closeTo(1.20)}])
-  expect(frenchBalconySpans(lookup(dg,'d01-child1-east'))).toEqual([{start:0,width:.82}])
+  expect(frenchBalconySpans(lookup(dg,'d01-child1-east'))).toEqual([{start:expect.closeTo(.464),width:expect.closeTo(.696)}])
   expect(frenchBalconySpans(lookup(dg,'d02-child2-east'))).toEqual([{start:0,width:expect.closeTo(.696)}])
   for(const floor of [eg,og,dg]){
    const markup=renderToStaticMarkup(createElement(FloorPlan,{floor,selected:'hall',dimensions:true,showCanopy:false,furnished:true,zoom:1,onZoom:()=>{},onSelect:()=>{}}))
@@ -55,6 +55,21 @@ test.each(['','sitznische2'])('retained plan %s renders matching partial guards 
   const model=buildScene('EG',true,true,true,false,true,{}, {east:windows,bathPlan:s.bathPlan,galleryPlan:s.galleryPlan},'shell',s.entryRecess)
   try {
    model.group.updateMatrixWorld(true)
+   // Children have one glass light plus one actual opening leaf on the
+   // mirrored side, not just a rotated facade drawing.
+   const nLeaf=model.doors.find(d=>d.id==='DG-d01-child1-east-secondary')!,sLeaf=model.doors.find(d=>d.id==='DG-d02-child2-east')!
+   expect(nLeaf).toBeDefined();expect(sLeaf).toBeDefined()
+   expect(model.doors.some(d=>d.id==='DG-d01-child1-east'||d.id==='DG-d02-child2-east-secondary')).toBe(false)
+   expect(nLeaf.size.x).toBeCloseTo(sLeaf.size.x)
+   expect(sLeaf.direction).toBeDefined()
+   expect(nLeaf.direction).toBe(-sLeaf.direction!)
+   expect(model.group.getObjectByName('DG-d01-child1-east-fixed-0')).toBeDefined()
+   expect(model.group.getObjectByName('DG-d02-child2-east-fixed-1')).toBeDefined()
+   for(const leaf of [nLeaf,sLeaf]){
+    expect(model.setOpening(leaf.id,1)).toBe(true)
+    expect(leaf.amount).toBe(1)
+    expect(model.setOpening(leaf.id,0)).toBe(true)
+   }
    expect(model.group.getObjectByName('OG-o03a-gallery-east-french-balcony')).toBeUndefined()
    expect(model.group.getObjectByName('EG-e03-hall-fixed-french-balcony')).toBeUndefined()
    for(const [floor,id] of [[og,'o04-sleep-south'],[dg,'d01-child1-east'],[dg,'d02-child2-east']] as const){
@@ -66,7 +81,8 @@ test.each(['','sitznische2'])('retained plan %s renders matching partial guards 
     expect(min).toBeCloseTo(span.start+.015,4)
     expect(max).toBeCloseTo(span.start+span.width-.015,4)
     expect(bounds.max.y).toBeCloseTo(elevations[floor.id]+1.05)
-    if(span.width<o.width)expect(max).toBeLessThan(o.width-.1)
+    if(span.start>0)expect(min).toBeGreaterThan(.1)
+    if(span.start+span.width<o.width-1e-6)expect(max).toBeLessThan(o.width-.1)
    }
    for(const floorId of ['EG','OG'] as const){
     const steps=stairSolids(storeyRise(floorId),floorId)
