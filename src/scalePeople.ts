@@ -1,3 +1,4 @@
+import { styleFamily } from './familyStyling'
 import * as THREE from 'three'
 import { createGardenFootball } from './gardenFootball'
 import { makeFloor } from './model'
@@ -177,6 +178,7 @@ export function createScalePeople(
       const gltf = await new GLTFLoader().loadAsync(new URL('family/family.glb', base).href)
       if (disposed) { releaseAssets(gltf.scene); return }
       assets = gltf.scene
+      styleFamily(assets)
       const sources = members.map(({ index, placement }) => {
         if (placement.showerScale) return undefined
         const source = assets!.getObjectByName(`${family[index]}_${placement.pose}`)
