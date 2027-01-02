@@ -1,10 +1,9 @@
+import {exteriorGlassShader} from './windowGlazing'
 import * as T from 'three'
 import {house} from './model'
 
-/** A bounded visual reflection for the large terrace glazing only. This is
- * not optical simulation: the existing transparent transmission is the main
- * scene and reflected linear radiance is mixed by framebuffer alpha blending.
- * The latter can be output-space on the default LDR framebuffer. */
+/** Indoors only the terrace needs live reflections. From the garden,
+ * reuse the same single pass for the dominant visible window plane. */
 export const terraceReflectionOpening = (floor:string,id:string) => floor==='EG' && /^(?:e06w-living-south|e06-terrace|garden-fixed|terrace|garden-door-.*)$/.test(id)
 export const windowFresnel=(cos:number)=>.04+.96*Math.pow(1-T.MathUtils.clamp(Math.abs(cos),0,1),5)
 // Default framebuffer blend is display-space on typical LDR WebGL. In a
@@ -19,7 +18,7 @@ const houseOf=(o:T.Object3D|null)=>houseRoot(o)?.name??'house-east'
  * the mirrored west house. Front-side box rendering composites only one face. */
 export function glassPlane(o:T.Mesh,eye:T.Vector3):GlassPlane{
   o.updateWorldMatrix(true,false);const g=o.geometry as T.BufferGeometry
-  g.computeBoundingBox();const b=g.boundingBox!,s=b.getSize(new T.Vector3()),point=b.getCenter(new T.Vector3()).applyMatrix4(o.matrixWorld)
+  if(!g.boundingBox)g.computeBoundingBox();const b=g.boundingBox!,s=b.getSize(new T.Vector3()),point=b.getCenter(new T.Vector3()).applyMatrix4(o.matrixWorld)
   const n=s.x<=s.y&&s.x<=s.z?new T.Vector3(1,0,0):s.y<=s.z?new T.Vector3(0,1,0):new T.Vector3(0,0,1)
   n.applyNormalMatrix(new T.Matrix3().getNormalMatrix(o.matrixWorld));if(n.dot(eye.clone().sub(point))<0)n.negate()
   return {point,normal:n,bounds:b.clone().applyMatrix4(o.matrixWorld),house:houseOf(o)}
@@ -42,7 +41,8 @@ const vertex=/* glsl */`
 const fragment=/* glsl */`
   uniform sampler2D reflectionImage;
   uniform vec3 paneNormalWorld;
-  uniform float darkTransmission;
+  uniform float darkTransmission,exteriorHeight;
+  ${exteriorGlassShader}
   varying vec4 vReflection;
   varying vec3 vNormalView;
   varying vec3 vEyeView;
@@ -55,23 +55,34 @@ const fragment=/* glsl */`
     vec2 uv=vReflection.xy/vReflection.w;
     if(vReflection.w<=0.||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)discard;
     float alpha=mix(f,sqrt(f),.75*darkTransmission);
-    gl_FragColor=vec4(texture2D(reflectionImage,uv).rgb,alpha);
+    vec3 reflected=texture2D(reflectionImage,uv).rgb;
+    gl_FragColor=exteriorHeight < -1.5 ? vec4(reflected,alpha)
+      : exteriorGlass(reflected,abs(dot(n,v)),exteriorHeight);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`
-type Candidate={mesh:T.Mesh;plane:GlassPlane;score:number}
+type Candidate={mesh:T.Mesh;plane:GlassPlane;score:number;outside:boolean}
 /** Exactly one visible coplanar group and one explicitly low-resolution pass.
- * Other panes use the existing clear glass. No changes to native mirror targets. */
-export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTarget=()=>false){
+ * Other panes use the shared sky shader. No changes to native mirror targets. */
+export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTarget=()=>false,sunHeight?:()=>number){
   const panes:T.Mesh[]=[],occluders:T.Mesh[]=[]
-  model.traverse(o=>{if(o instanceof T.Mesh){if(o.userData.terraceReflection)panes.push(o);if(o.userData.mirrorOccluder)occluders.push(o)}})
+  const centers=new Map<T.Mesh,T.Vector3>()
+  model.traverse(o=>{
+    if(!(o instanceof T.Mesh))return
+    if(o.userData.mirrorOccluder)occluders.push(o)
+    const window=sunHeight&&o.userData.glazing&&o.material instanceof T.MeshBasicMaterial&&o.material.userData.skyGlass
+    if(!o.userData.terraceReflection&&!window)return
+    panes.push(o)
+    const host=houseRoot(o)
+    if(host)centers.set(o,host.localToWorld(new T.Vector3(house.width/2,0,house.depth/2)))
+  })
   let target:T.WebGLRenderTarget|undefined,disposed=false,failure=false,passes=0,reused=0,lastPassCalls=0,lastPassTriangles=0,active:T.Mesh[]=[]
   let lastRefresh=-Infinity,lastState='',lastPlaneKey='';const lastCamera=new T.Matrix4(),lastProjection=new T.Matrix4()
   const original=new Map<T.Mesh,T.Material|T.Material[]>()
   const reflectedCamera=new T.PerspectiveCamera(),matrix=new T.Matrix4(),point=new T.Vector3(),eye=new T.Vector3(),look=new T.Vector3(),up=new T.Vector3()
   const frustum=new T.Frustum(),pv=new T.Matrix4(),viewport=new T.Vector4(),scissor=new T.Vector4(),bufferSize=new T.Vector2()
   const raycaster=new T.Raycaster(),hits:T.Intersection[]=[]
-  const material=new T.ShaderMaterial({name:'TerraceWindowReflection',vertexShader:vertex,fragmentShader:fragment,uniforms:{reflectionImage:{value:null},reflectionMatrix:{value:matrix},paneNormalWorld:{value:new T.Vector3()},darkTransmission:{value:0}},transparent:true,opacity:1,depthWrite:false,side:T.FrontSide})
+  const material=new T.ShaderMaterial({name:'TerraceWindowReflection',vertexShader:vertex,fragmentShader:fragment,uniforms:{reflectionImage:{value:null},reflectionMatrix:{value:matrix},paneNormalWorld:{value:new T.Vector3()},darkTransmission:{value:0},exteriorHeight:{value:-2}},transparent:true,opacity:1,depthWrite:false,side:T.FrontSide})
   const restore=()=>{for(const mesh of active){const m=original.get(mesh);if(m)mesh.material=m;original.delete(mesh)}active=[]}
   const visible=(c:Candidate)=>{
     const p=c.plane.point,dist=p.distanceTo(eye); if(dist>.02){raycaster.set(eye,point.copy(p).sub(eye).divideScalar(dist));raycaster.near=.03;raycaster.far=dist-.05
@@ -85,7 +96,13 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTa
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
     const candidates:Candidate[]=[]
     for(const mesh of panes){if(!shown(mesh)||!mesh.layers.test(camera.layers))continue
-      const plane=glassPlane(mesh,eye),dist=plane.point.distanceTo(eye);if(dist>(mobile?6:9)||dist<.16||!frustum.intersectsBox(plane.bounds))continue
+      const center=centers.get(mesh)
+      const outside=!!center&&(Math.abs(eye.x-center.x)>house.width/2||Math.abs(eye.z-center.z)>house.depth/2||eye.y>9.6)
+      const exterior=outside&&!!sunHeight
+      if(!mesh.userData.terraceReflection&&(!exterior||sunHeight!()<-.09))continue
+      const plane=glassPlane(mesh,eye),dist=plane.point.distanceTo(eye)
+      if(dist>(exterior?24:mobile?6:9)||dist<.16||!frustum.intersectsBox(plane.bounds))continue
+      if(exterior&&plane.normal.dot(point.copy(plane.point).sub(center!))<.35)continue
       const s=plane.bounds.getSize(new T.Vector3()),a=Math.max(s.x*s.y,s.x*s.z,s.y*s.z)
       const facing=Math.max(.02,plane.normal.dot(eye.clone().sub(plane.point).normalize()))
       // Conservative projected area estimate, independent of framebuffer DPR.
@@ -94,16 +111,17 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTa
       const projected=plane.point.clone().project(camera)
       const screenFraction=a*facing/(4*halfHeight*halfHeight*camera.aspect*Math.max(.16,dist*dist))
       const prominence=1/(1+Math.hypot(projected.x,projected.y))
-      const threshold=(mobile?.035:.018)*(active.includes(mesh)?.7:1)
+      const threshold=(exterior?(mobile?.010:.006):(mobile?.035:.018))*(active.includes(mesh)?.7:1)
       const score=screenFraction>=threshold?screenFraction*prominence:0
-      candidates.push({mesh,plane,score})}
+      candidates.push({mesh,plane,score,outside:exterior})}
     candidates.sort((a,b)=>b.score-a.score||a.mesh.id-b.mesh.id)
     const chosen=candidates.find(c=>c.score>0&&visible(c));if(!chosen){restore();return false}
-    const group=candidates.filter(c=>coplanar(c.plane,chosen.plane)).map(c=>c.mesh).sort((a,b)=>a.id-b.id)
+    material.uniforms.exteriorHeight.value=chosen.outside?sunHeight!():-2
+    const group=candidates.filter(c=>c.outside===chosen.outside&&coplanar(c.plane,chosen.plane)).map(c=>c.mesh).sort((a,b)=>a.id-b.id)
     const {point:p,normal:n}=chosen.plane
     const planeKey=JSON.stringify([n.toArray().map(v=>Math.round(v*100000)),...group.map(o=>[o.id,...o.matrixWorld.elements.map(v=>Math.round(v*100000))])])
     const same=target&&active.length===group.length&&group.every(o=>active.includes(o))&&lastPlaneKey===planeKey&&lastState===stateKey&&!renderer.shadowMap.needsUpdate
-    if(!force&&same&&(lastCamera.equals(camera.matrixWorld)&&lastProjection.equals(camera.projectionMatrix)||mobile&&now-lastRefresh<90)){reused++;return true}
+    if(!force&&same&&(lastCamera.equals(camera.matrixWorld)&&lastProjection.equals(camera.projectionMatrix)||(mobile||chosen.outside)&&now-lastRefresh<(mobile?90:48))){reused++;return true}
     restore();material.uniforms.paneNormalWorld.value.copy(n)
     const host=houseRoot(chosen.mesh),local=host?.worldToLocal(eye.clone())
     const inside=local&&local.x>house.west&&local.x<house.east&&local.z>house.north&&local.z<house.south

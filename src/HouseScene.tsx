@@ -294,6 +294,7 @@ const portraitViews: Record<LivingView, [number, number, number, number]> = {
 
 export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, selected, reset, settings, onSettings, priorFacadeStudy, captureImage, captureView, carryView, designs }: { floorId: FloorId; mode: 'orbit' | 'walk'; furnished: boolean; roof: boolean; cutWalls: boolean; selected: string; reset: number; settings: SceneSettings; onSettings: (settings: SceneSettings) => void; priorFacadeStudy: RefObject<{ designId: string; appearance: FacadeStudyAppearance } | null>; captureImage: RefObject<(() => Promise<RenderedPng>) | null>; captureView?: RefObject<(() => RealtimeViewPose) | null>; carryView?:RefObject<RealtimeViewPose|null>; designs: Omit<SceneDesignControlsProps, 'settings' | 'onSettings'> }) {
   const container = useRef<HTMLDivElement>(null)
+  const lightStatus=useRef<HTMLDivElement>(null)
   const commands = useRef<{ captureImage: () => Promise<RenderedPng>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; resetZoom: () => void; home: () => void; livingView: (name: LivingView) => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
   const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
   const latestReflections = useRef(mirrorReflections)
@@ -434,7 +435,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       if (!cancelled) setSunshadeTargets(shadeTargets(model.group, model.doors))
       model.setMirrorReflections(latestReflections.current)
       atmosphere.glaze(model.group,houseEnvelope())
-      const windowReflections=createWindowReflections(model.group,mobileDevice,()=>!!gi&&!!roomDetail?.active())
+      const windowReflections=createWindowReflections(model.group,mobileDevice,()=>!!gi&&!!roomDetail?.active(),atmosphere.sunHeight)
       model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
         if (cancelled) return
@@ -489,14 +490,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if(contacts)contacts.mesh.visible=!gi
         if(gi){
           const reflectionState=gi.diagnostics()
-          if(mode==='walk')windowReflections.update(renderer,scene,camera,`${reflectionState.stateRevision}:${reflectionState.acceptedRevision}:${reflectionState.blend===1}`,now,forceReflection)
+          if(mode==='walk'||roof)windowReflections.update(renderer,scene,camera,`${reflectionState.stateRevision}:${reflectionState.settled}`,now,forceReflection)
           if(roomDetail)roomDetail.render(scene,camera)
           else renderer.render(scene,camera)
           gi.noteDrawn()
           const info=gi.diagnostics(),status=info.ready?'ready':info.error?'fallback':'loading'
           if(renderer.domElement.dataset.realtimeLighting!==status)reportEngine(status)
         }
-        else if(fallback)fallback.draw(camera,()=>{if(mode==='walk')windowReflections.update(renderer,scene,camera,'fallback',now,forceReflection);renderer.render(scene,camera)})
+        else if(fallback)fallback.draw(camera,()=>{if(mode==='walk'||roof)windowReflections.update(renderer,scene,camera,'fallback',now,forceReflection);renderer.render(scene,camera)})
         else renderer.render(scene,camera)
         lastDraw=now
       }
@@ -515,6 +516,22 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       }
       let walker: ReturnType<typeof import('./walk').createWalker> | null = null
       let lastAppliedSettings:SceneSettings|undefined
+      let queuedLight:SceneSettings|undefined, paintFirst=false, lightStarted=0, lightUntil=0
+      const indicateLight=(active:boolean,immediate=false)=>{
+        const node=lightStatus.current
+        if(!node||cancelled)return
+        const now=performance.now()
+        if(active){
+          if(!lightStarted)lightStarted=now
+          if(node.hidden&&(immediate||now-lightStarted>240)){
+            node.hidden=false
+            lightUntil=now+320
+          }
+        }else{
+          lightStarted=0
+          if(!node.hidden&&now>=lightUntil)node.hidden=true
+        }
+      }
       const applySettings = (value: SceneSettings) => {
         renderRequested = true
         // The EV slider changes only the final framebuffer tone mapping.
@@ -527,6 +544,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           gi?.update(value,lightingFloor)
           return
         }
+        const previous=lastAppliedSettings
         lastAppliedSettings=value
         // Actual geometry/material options invalidate cached visibility; lamp/time
         // changes and blinds use the cheaper dynamic update.
@@ -548,36 +566,53 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         sun.intensity = levels.sun; sky.intensity = levels.sky
         sun.color.set(solar.altitude < .25 ? '#ffd2a3' : '#fff7e9'); ambient.intensity = levels.ambient
         applyRoomLights(value)
-        for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value[key])
-        model.setCladding(value.composition, value.woodTone, value.woodProfile, 'east', value.timber)
-        model.setPlasterProfile(value.plasterProfile ?? 'smooth')
-        for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value.west[key], 'west')
-        model.setCladding(value.west.composition, value.west.woodTone, value.west.woodProfile, 'west', value.west.timber)
-        model.setPlasterProfile(value.west.plasterProfile ?? 'smooth', 'west')
-        for (const side of ['east', 'west'] as const) model.setFinish('interiorDoor', value.interiorDoor, side)
-        model.setSolarVisible(value.showSolar)
-        if(model.setTerraceShade(value.terraceShade??'none'))walker?.setTerraceShade()
-        model.setDrempel(value.dgDrempel)
-        walker?.setDrempel(value.dgDrempel)
-        model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG,value.interiorCeilingDG)
-        model.setOakFloor(value.oakFloor??'natural')
-        model.setRaffstores(value.raffstoreExtension, value.raffstoreTilt, value.raffstoreOverrides)
-        model.setGroundOpacity(value.transparentGround ? .2 : 1)
-        const neighborhood = model.group.getObjectByName('neighborhood'), garden = model.group.getObjectByName('landscaping')
-        if (neighborhood) neighborhood.visible = value.surroundings
-        if (garden) {garden.visible=!comparisonRef.current||comparisonRef.current.mode==='planned';applyGardenStyle(garden,gardenStyleFor(value))}
+        // A time or circuit change must not rebuild facade finishes, garden,
+        // floors or collision geometry. Shading also has a dynamic path.
+        if(changedGeometry){
+          for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value[key])
+          model.setCladding(value.composition, value.woodTone, value.woodProfile, 'east', value.timber)
+          model.setPlasterProfile(value.plasterProfile ?? 'smooth')
+          for (const key of ['facade', 'roof', 'roofTrim', 'entryDoor', 'frame', 'frameInside'] as const) model.setFinish(key, value.west[key], 'west')
+          model.setCladding(value.west.composition, value.west.woodTone, value.west.woodProfile, 'west', value.west.timber)
+          model.setPlasterProfile(value.west.plasterProfile ?? 'smooth', 'west')
+          for (const side of ['east', 'west'] as const) model.setFinish('interiorDoor', value.interiorDoor, side)
+          model.setSolarVisible(value.showSolar)
+          if(model.setTerraceShade(value.terraceShade??'none'))walker?.setTerraceShade()
+          model.setDrempel(value.dgDrempel)
+          walker?.setDrempel(value.dgDrempel)
+          model.setInteriorCeiling(value.interiorCeiling,value.interiorCeilingOG,value.interiorCeilingDG)
+          model.setOakFloor(value.oakFloor??'natural')
+          model.setGroundOpacity(value.transparentGround ? .2 : 1)
+          const neighborhood = model.group.getObjectByName('neighborhood'), garden = model.group.getObjectByName('landscaping')
+          if (neighborhood) neighborhood.visible = value.surroundings
+          if (garden) {garden.visible=!comparisonRef.current||comparisonRef.current.mode==='planned';applyGardenStyle(garden,gardenStyleFor(value))}
+        }
+        const shadesChanged=changedGeometry||previous?.raffstoreExtension!==value.raffstoreExtension||
+          previous?.raffstoreTilt!==value.raffstoreTilt||previous?.raffstoreOverrides!==value.raffstoreOverrides
+        if(shadesChanged)model.setRaffstores(value.raffstoreExtension,value.raffstoreTilt,value.raffstoreOverrides)
         scene.background = levels.background
         scene.fog = value.surroundings ? new THREE.Fog(levels.background, 48, 115) : null
         // Update only after the actual model has received EVERY setter and
         // after matrices are current (including newly fitted fixtures).
-        model.group.updateMatrixWorld(true)
+        if(changedGeometry||shadesChanged)model.group.updateMatrixWorld(true)
         if(gi){
           // Retire changed static draw proxies before updating irradiance.
-          if(batches?.sync())renderer.shadowMap.needsUpdate=true
+          if((changedGeometry||shadesChanged)&&batches?.sync())renderer.shadowMap.needsUpdate=true
           gi.update(value,lightingFloor)
           if(changedGeometry)gi.invalidate('geometry')
           atlas?.update(value)
         }else fallback?.update(value)
+      }
+      // Give the browser a paint before changing the GPU light set. While
+      // scrubbing, consume only the latest settings once per render frame.
+      const scheduleSettings=(s:SceneSettings)=>{
+        const old=lastAppliedSettings
+        if(queuedLight||old&&(s.hour!==old.hour||s.season!==old.season||s.lampMode!==old.lampMode||
+            (s.lights!==old.lights&&JSON.stringify(s.lights)!==JSON.stringify(old.lights)))){
+          if(!queuedLight&&lightStatus.current?.hidden)paintFirst=true
+          indicateLight(true,true)
+          queuedLight=s
+        }else applySettings(s)
       }
       applySettings(latestSettings.current)
       const updateOpenings = () => { renderer.shadowMap.needsUpdate=true; renderRequested=true; gi?.invalidate('opening') }
@@ -1028,6 +1063,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         const requestedCamera=camera.clone()
         const complete=await awaitExportLight(()=>{
           if(cancelled)return 'obsolete'
+          if(queuedLight)return 'pending'
           if(contextLost||renderer.getContext().isContextLost())return 'pending'
           if(!gi)return renderer.domElement.dataset.realtimeLighting==='fallback' ? 'fallback' : 'pending'
           const info=gi.diagnostics() as ReturnType<typeof gi.diagnostics>&{settled?:boolean}
@@ -1045,7 +1081,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           image=canvasPng(renderer.domElement)
         }finally{camera.copy(liveCamera,false);camera.updateMatrixWorld(true);editor.visible=visible;renderRequested=true;forceLiveReflection=true}
         return {blob:await image,preview:!complete}
-      }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, resetZoom, home, livingView, facade: facadeView, presetView, settings: applySettings, reflections(enabled) { model.setMirrorReflections(enabled); renderRequested = true }, park(id) { if (model.activateVehicleId(id)) { if(mode==='orbit')presetView('site'); renderRequested = true } }, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
+      }, key(key, pressed) { if (pressed) walker?.keys.add(key); else walker?.keys.delete(key) }, move(x, y) { if (walker) { walker.moveVector.x = x; walker.moveVector.y = y } }, door: toggleOpening, opening(id, amount) { const result = walker ? walker.setOpening(id, amount) : model.setOpening(id, amount); updateOpenings(); return result }, lock() { if (pointer.isLocked) pointer.unlock(); else pointer.lock() }, resetZoom, home, livingView, facade: facadeView, presetView, settings: scheduleSettings, reflections(enabled) { model.setMirrorReflections(enabled); renderRequested = true }, park(id) { if (model.activateVehicleId(id)) { if(mode==='orbit')presetView('site'); renderRequested = true } }, facadeFrame(value) { if (!drag) showFrame(value) }, viewInset(pixels) { viewInset = pixels; applyView(); scaleHandles(); renderRequested = true } }
       showFrame(frameRef.current)
       // Load the new lighting engine without ever replacing the live canvas,
       // camera, model or its input listeners. Geometry changes cancel pending
@@ -1076,7 +1112,12 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const drawnView=new THREE.Matrix4().makeScale(0,0,0), drawnProjection=new THREE.Matrix4()
       let lastMotion=0
       renderer.setAnimationLoop(()=>{
-        if(contextLost)return
+        if(contextLost){indicateLight(false);return}
+        if(paintFirst)paintFirst=false
+        else if(queuedLight){
+          const next=queuedLight;queuedLight=undefined
+          applySettings(next)
+        }
         const now=performance.now(),delta=Math.min((now-last)/1000,.1);accumulator+=delta;last=now
         while(accumulator>=1/60){walker?.tick(true);accumulator-=1/60}
         if(walker){
@@ -1126,6 +1167,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           }
           drawnView.copy(camera.matrixWorld);drawnProjection.copy(camera.projectionMatrix);renderRequested=false;forceLiveReflection=false
         }
+        indicateLight(!!queuedLight||!!gi?.isCalculating())
       })
       if (import.meta.env.DEV) { let meshes = 0; model.group.traverse(object => { if (object instanceof THREE.Mesh) meshes++ }); window.__house = { position: () => walker?.position() ?? camera.position, cameraView, teleport: (x, y, z) => {walker?.teleport(new THREE.Vector3(x,y,z));renderRequested=true}, look: yaw => { camera.rotation.set(0,yaw,0,'YXZ');renderRequested=true },
         lookAt:(x,y,z)=>{camera.lookAt(x,y,z);renderRequested=true},
@@ -1411,6 +1453,9 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         chooseEditMode('none')
         setComparison(next)
       }} onView={view => compareCommands.current?.view(view)} />}
+    <div className="scene-light-progress" ref={lightStatus} hidden role="status" aria-live="polite">
+      <span aria-hidden="true"/>Licht wird berechnet…
+    </div>
     {realtimeStatus==='fallback' && !loading && !error && <div className="scene-light-fallback" role="status">Echtzeitlicht · kompatible Beleuchtung</div>}
     {!comparison && mode === 'orbit' && !loading && !error && <div ref={editMenuRef} className="scene-edit-control" data-edit-mode={editMode}>
       <button type="button" className="window-edit-toggle" aria-label="Bearbeitungsmodus" aria-expanded={editMenuOpen} aria-pressed={editMode !== 'none'} title={editingWindows ? 'Fensterbearbeitung aktiv' : editingFacade ? 'Fassadenbearbeitung aktiv' : 'Fenster oder Fassade bearbeiten'} onClick={() => { setEditMenuOpen(open => !open); closeSettingsMenu() }}>

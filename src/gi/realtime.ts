@@ -1,4 +1,5 @@
-import {paneShader,roomRows,writePanes,type LightPane} from './windowHighlights'
+import {doorwayIndex,doorwayShader,tableRows,writeDoorways} from './doorways'
+import {paneShader,writePanes,type LightPane} from './windowHighlights'
 import {techStairEnclosure} from '../techStairEnclosure'
 import {materialReflectance} from './textureAlbedo'
 import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged } from '../lightCalibration'
@@ -30,7 +31,7 @@ type Options={
 type Domain={ side:'east'|'west'; group:T.Object3D; matrix:T.Matrix4; inverse:T.Matrix4; plans:Floor[]; regions:Map<string,number>; offsetZ:number }
 type LabelGrid={origin:T.Vector2; step:number; dims:T.Vector2; bytes:Uint8Array}
 type ExteriorEnvelope={minX:number;maxX:number;minZ:number;maxZ:number}
-type Layout={panes:LightPane[];domains:Domain[]; grid:Grid; labels:LabelGrid; apertures:ApertureSample[]; exterior:ExteriorEnvelope[]; recess?:ExteriorEnvelope}
+type Layout={thresholds:ReturnType<typeof doorwayIndex>;panes:LightPane[];domains:Domain[]; grid:Grid; labels:LabelGrid; apertures:ApertureSample[]; exterior:ExteriorEnvelope[]; recess?:ExteriorEnvelope}
 type PackedGeometry={positions:number[];albedo:number[]}
 
 const v=(p:XYZ)=>new T.Vector3(...p)
@@ -337,7 +338,9 @@ export function buildGiLayout(model:SceneModel,settings:SceneSettings,floors:Flo
   const panes:LightPane[]=[]
   const apertures=domains.flatMap(d=>sourcesFor(d,panes))
   panes.sort((a,b)=>b.width*b.height-a.width*a.height)
-  return {panes,domains,grid,labels:{origin:labelOrigin,step:labelStep,dims:labelDims,bytes:labelBytes},apertures,exterior,recess}
+  const labels={origin:labelOrigin,step:labelStep,dims:labelDims,bytes:labelBytes}
+  const thresholds=doorwayIndex(domains,labels,domainFloorLabel)
+  return {thresholds,panes,domains,grid,labels,apertures,exterior,recess}
 }
 
 /** Export only relevant opaque geometry. Original meshes are untouched:
@@ -594,7 +597,10 @@ function texture3d(bytes:Uint8Array,dims:XYZ){
   return texture
 }
 function labelTexture(layout:Layout){
-  const t=new T.DataTexture(layout.labels.bytes,layout.labels.dims.x,layout.labels.dims.y*4,T.RGBAFormat,T.UnsignedByteType)
+  const bytes=new Uint8Array(layout.labels.bytes.length+layout.thresholds.indices.length)
+  bytes.set(layout.labels.bytes)
+  bytes.set(layout.thresholds.indices,layout.labels.bytes.length)
+  const t=new T.DataTexture(bytes,layout.labels.dims.x,layout.labels.dims.y*5,T.RGBAFormat,T.UnsignedByteType)
   t.minFilter=t.magFilter=T.NearestFilter;t.generateMipmaps=false;t.colorSpace=T.NoColorSpace;t.needsUpdate=true
   return t
 }
@@ -607,7 +613,7 @@ const shaderCommon=`
 uniform highp sampler3D giEnergy,giDirection;
 uniform sampler2D giRooms,giRoomMean,giLampDirect,giRegionState;
 vec3 giContactFlow;
-float giTransitionRegion,giFineDirectFraction;
+float giTransitionRegion,giFineDirectFraction,giPeer,giPeerMix;
 #ifdef GI_SURFACE_REFINED
 uniform sampler2D giSurface;
 uniform vec4 giSurfaceBounds,giSurfaceSize;
@@ -622,6 +628,7 @@ uniform vec4 giExteriorEnvelopes[2],giEntryRecess;
 uniform float giStep,giBlend,giSpillEnabled,giSunlit;
 varying vec3 giWorldPosition;
 ${paneShader}
+${doorwayShader}
 vec3 giRoomsAt(vec3 p){
   int level=p.y>=6.03 ? 3 : p.y>=3.03 ? 2 : p.y>=0.0 ? 1 : 0;
   if(p.y< -2.91)return vec3(0.);
@@ -710,6 +717,7 @@ bool giSample(vec3 P, vec3 N, out vec3 irradiance, out vec3 flow, out float stre
     other=p.y<seam?rooms.b:rooms.g;
     if(other>.5)across=1.-smoothstep(0.,giStep,abs(p.y-seam));
   }
+  if(!exterior&&N.y>.8&&across<=0.)giThreshold(p,region,other,across);
   giTransitionRegion=region;
   vec3 grid=(p-giOrigin)/giStep;
   if(exterior&&(any(lessThan(grid,vec3(-1.)))||any(greaterThan(grid,giDims))))return false;
@@ -848,13 +856,18 @@ const shaderOverride=`
     vec3 plane=cross(dFdx(giWorldPosition),dFdy(giWorldPosition));
     vec3 surfaceNormal=dot(plane,plane)>1e-18?normalize(plane):surfaceFacing;
     if(dot(surfaceNormal,surfaceFacing)<0.)surfaceNormal=-surfaceNormal;
-    giTransitionRegion=0.;
+    giTransitionRegion=0.;giPeer=0.;giPeerMix=0.;
     bool giValid=giSample(giWorldPosition,surfaceNormal,irradiance,flow,weight,exterior);
     #ifdef GI_SURFACE_REFINED
       if(giValid&&!exterior)giRefineSurface(giWorldPosition,surfaceNormal,irradiance,flow);
     #endif
     if(giTransitionRegion>.5&&giTransitionRegion<255.){
       vec4 local=texelFetch(giRegionState,ivec2(int(giTransitionRegion),0),0);
+      if(giPeerMix>0.){
+        vec4 peer=texelFetch(giRegionState,ivec2(int(giPeer),0),0);
+        local.rgb=sqrt(mix(local.rgb*local.rgb,peer.rgb*peer.rgb,giPeerMix));
+        local.a=mix(local.a,peer.a,giPeerMix);
+      }
       if(local.a<.999){
         giFineDirectFraction*=local.a;
         vec3 currentFallback=local.rgb*local.rgb*4.;
@@ -913,6 +926,7 @@ const shaderOverride=`
         reflectedLight.indirectSpecular+=reflected*blend*(.22+giSunlit*highlight*.66);
         if(gloss>.008){
           vec3 highlights=giAreaHighlights(giWorldPosition,reflection,material.roughness,giTransitionRegion);
+          if(giPeerMix>0.)highlights=mix(highlights,giAreaHighlights(giWorldPosition,reflection,material.roughness,giPeer),giPeerMix);
           float power=smoothstep(.02,.42,dot(irradiance,vec3(.2126,.7152,.0722)));
           vec3 F=mix(vec3(.042+.65*pow(1.-clamp(dot(normalWorld,eye),0.,1.),5.)),diffuseColor.rgb,metalnessFactor);
           reflectedLight.indirectSpecular+=highlights*F*pow(1.-material.roughness,1.6)*blend*power;
@@ -945,6 +959,7 @@ export function createRealtimeGi(options:Options){
   let disposed=false,layout=buildGiLayout(model,options.settings,options.floors,options.mobile,options.furnished)
   let measuredAlbedo=options.measuredTextureAlbedo??true
   let settings=options.settings,revision=0,stateRevision=0,worker:Worker|undefined,initialized=false,busy=false,dirty=true,requested=true
+  let cacheHit=false
   let ready=false,pending=false,failed='',rays=0,probes=0,exteriorProbes=0,spillWindows=0,spillEnergy=0,lastSolveMs=0,lastKey='',geometryKey='',lastSent=-Infinity
   let lastRender=0,restoreLamps:(()=>void)|undefined,rebuildAt=0,lastScan=0,lastVehicleKey=vehiclePoseKey(model),lastVehicleCheck=0
   let acceptedRevision=-1,displayedRevision=-1,blendProgress=0,displayedBlend=0
@@ -973,8 +988,8 @@ export function createRealtimeGi(options:Options){
   let texEnergy=texture3d(frame.energy,layout.grid.dims)
   let texDirection=texture3d(frame.direction,layout.grid.dims)
   let texRooms=labelTexture(layout)
-  const roomTable=new Float32Array(256*4*roomRows)
-  const texRoomMean=new T.DataTexture(roomTable,256,roomRows,T.RGBAFormat,T.FloatType)
+  const roomTable=new Float32Array(256*4*tableRows)
+  const texRoomMean=new T.DataTexture(roomTable,256,tableRows,T.RGBAFormat,T.FloatType)
   texRoomMean.minFilter=texRoomMean.magFilter=T.NearestFilter;texRoomMean.needsUpdate=true
   const makeDirectAtlas=()=>{
     const width=Math.min(1024,renderer.capabilities.maxTextureSize),height=Math.max(1,Math.ceil(frame.direct.length/width))
@@ -1086,6 +1101,7 @@ export function createRealtimeGi(options:Options){
     const shades=shadeState(model)
     const apertures=activeGiApertures(model,layout)
     writePanes(roomTable,layout.panes,apertures,shades,fixture.lamps)
+    writeDoorways(roomTable,layout.thresholds.entries,model.doors)
     texRoomMean.needsUpdate=true
     // Same-air-space stair/landing transfer is constrained by actual lower
     // floor glazing and open connecting doors; no fictitious roof windows.
@@ -1219,6 +1235,7 @@ export function createRealtimeGi(options:Options){
         if(!submitted||data.stateRevision!==submitted.stateRevision||data.revision!==submitted.revision)return
         busy=false;inFlight=undefined
         if(data.stateRevision!==stateRevision){requested=true;dirty=true;return}
+        cacheHit=!!data.cacheHit
         acceptResult(data as ProbeResult,submitted.lamps,data.stateRevision)
       }
       const geometry=collectOccluders(model,layout,measuredAlbedo)
@@ -1255,8 +1272,13 @@ export function createRealtimeGi(options:Options){
         // lamp. If an extinguished source actually reached a further room,
         // hide that stale contribution too, but do not reset disconnected
         // rooms merely because an open stair connects the floor plans.
+        // A solar change masks every old indoor field. Install the final
+        // spotlight set alongside the sun and exterior lights, avoiding
+        // a second shader variant with a temporary number of shadow maps.
+        // On local changes, keep the old atlas slots until the blend ends.
+        if(affected.global)chooseLocalSlots()
         const extraRemoved=new Set<number>()
-        if(accepted){
+        if(accepted&&!affected.global){
           const n=layout.grid.labels.length
           const nextLamps=new Map(snapshot.light.lamps.map(l=>[l.id,l]))
           for(let index=0;index<accepted.lamps.length;index++){
@@ -1334,7 +1356,8 @@ export function createRealtimeGi(options:Options){
         renderer.toneMappingExposure=realtimeExposureForSunAltitude(sunPosition(s.hour,s.season).altitude,s.exposureEV)
         dirty=true;return
       }
-      settings=s;installMaterials()
+      if(settings.people!==s.people)installMaterials()
+      settings=s
       const key=geometrySignature(s)
       if(key!==geometryKey){
         geometryKey=key
@@ -1360,7 +1383,7 @@ export function createRealtimeGi(options:Options){
       if(reason==='geometry'){queueGeometry();return}
       // Geometry setter changes are handled by update signature. Door/window
       // interaction is evaluated from the actual pivot on this frame.
-      installMaterials();refreshState(false)
+      refreshState(false)
     },
     beforeRender(now:number){
       if(disposed)return false
@@ -1398,7 +1421,8 @@ export function createRealtimeGi(options:Options){
     // revision, source terms, and camera stay identical for the A/B image.
     setSurfaceRefinement(enabled:boolean){surfaceVisible=enabled;publishSurface();dirty=true},
     noteDrawn(){displayedRevision=ready?acceptedRevision:-1;displayedBlend=ready?blendProgress:0},
-    diagnostics(){return {ready,revision,stateRevision,probes,exteriorProbes,spillWindows,spillEnergy,localLamps:localSelection.filter((id,i)=>!!id&&localLights[i]?.visible),acceptedRevision,displayedRevision,blend:blendProgress,displayedBlend,surfacePatch:surfaceStats?{...surfaceStats,enabled:uniforms.giSurfaceEnabled.value===1}:undefined,settled:ready&&displayedRevision===stateRevision&&acceptedRevision===stateRevision&&!pending&&!busy&&!transition&&displayedBlend===1,retained:ready&&displayedRevision!==stateRevision,fallbackRegions:ready?(requestedTopology?.regions??[]).filter(id=>regionWeights[id]<255):[],rays,lastSolveMs,pending:pending||busy,mode:ready?'probes' as const:'fallback' as const,error:failed||undefined}},
+    isCalculating(){return !disposed&&!failed&&(pending||busy||requested||!!transition||!!rebuildAt)},
+    diagnostics(){return {ready,cacheHit,revision,stateRevision,probes,exteriorProbes,spillWindows,spillEnergy,localLamps:localSelection.filter((id,i)=>!!id&&localLights[i]?.visible),acceptedRevision,displayedRevision,blend:blendProgress,displayedBlend,surfacePatch:surfaceStats?{...surfaceStats,enabled:uniforms.giSurfaceEnabled.value===1}:undefined,settled:ready&&displayedRevision===stateRevision&&acceptedRevision===stateRevision&&!pending&&!busy&&!transition&&displayedBlend===1,retained:ready&&displayedRevision!==stateRevision,fallbackRegions:ready?(requestedTopology?.regions??[]).filter(id=>regionWeights[id]<255):[],rays,lastSolveMs,pending:pending||busy,mode:ready?'probes' as const:'fallback' as const,error:failed||undefined}},
     dispose(){
       if(disposed)return;disposed=true;worker?.terminate();restoreLamps?.()
       for(const [m,h] of hooks)if(m.onBeforeCompile===h.ourCompile){m.onBeforeCompile=h.compile;m.customProgramCacheKey=h.key;m.needsUpdate=true}

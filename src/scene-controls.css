@@ -362,3 +362,17 @@
 
 .scene-time-presets.low-sun-times { grid-template-columns: repeat(2,minmax(0,1fr)); margin-top: 8px; }
 .scene-time-presets.low-sun-times button { min-height: 42px; }
+
+.scene-light-progress:not([hidden]){
+  position:absolute;bottom:16px;left:50%;transform:translateX(-50%);z-index:9;
+  display:flex;align-items:center;gap:8px;white-space:nowrap;pointer-events:none;
+  padding:8px 13px;border-radius:20px;color:#fff;background:#233e34ed;
+  box-shadow:0 2px 10px #18252024;font-size:12px;font-weight:500;
+}
+.scene-light-progress span{
+  width:14px;height:14px;border:2px solid #ffffff50;border-top-color:#fff;
+  border-radius:50%;animation:lighting-turn .85s linear infinite;
+}
+@keyframes lighting-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.scene-light-progress span{animation:none}}
+@media(max-width:700px){.scene-light-progress:not([hidden]){bottom:8px;font-size:11px;padding:7px 10px}}

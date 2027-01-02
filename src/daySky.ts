@@ -1,3 +1,4 @@
+import {exteriorGlassShader} from './windowGlazing'
 import * as T from 'three'
 
 /** Unit direction from a surface towards the sun. +x east, +z south. */
@@ -115,7 +116,7 @@ export function createDaySky(){
         const pane=o.material
         if(!(pane instanceof T.MeshBasicMaterial)||!pane.userData.skyGlass||seen.has(pane))return
         seen.add(pane)
-        pane.customProgramCacheKey=()=>'sky-glass-v1'
+        pane.customProgramCacheKey=()=>'sky-glass-v2'
         pane.onBeforeCompile=shader=>{
           Object.assign(shader.uniforms,material.uniforms,{houseCenter:{value:center}})
           const varyings='varying vec3 panePoint,paneFacing;\n'
@@ -124,18 +125,22 @@ export function createDaySky(){
             panePoint=(modelMatrix*vec4(transformed,1.)).xyz;
             paneFacing=mat3(modelMatrix)*normal;
           `)
-          shader.fragmentShader=varyings+'uniform vec3 houseCenter;\n'+skyFunction+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          shader.fragmentShader=varyings+'uniform vec3 houseCenter;\n'+skyFunction+exteriorGlassShader+shader.fragmentShader.replace('#include <opaque_fragment>',`
             vec3 outward=normalize(paneFacing);
             vec3 eyeRay=normalize(cameraPosition-panePoint);
             vec3 skyRay=reflect(-eyeRay,outward);
             vec3 skyLight=skyRadiance(skyRay);
-            // Reject room faces, horizontal box edges, and low rays which
-            // would hit the ground or neighbours before reaching the sky.
-            float side=abs(outward.y)<.98?step(.35,dot(outward,panePoint-houseCenter)):0.;
-            float visibility=side*smoothstep(-.045,.17,skyRay.y)*smoothstep(-.13,.14,toSun.y);
-            float fresnel=.079+.88*pow(1.-clamp(dot(outward,eyeRay),0.,1.),5.);
-            diffuseColor.a=mix(diffuseColor.a,fresnel,visibility);
-            outgoingLight=mix(outgoingLight,min(skyLight,vec3(8.)),visibility);
+            // Distant glass sees the same cloud deck and sky as the camera.
+            // Below the horizon use a subdued ground lobe. The closest
+            // prominent facade instead receives a live planar site image.
+            if(abs(outward.y)<.98 && dot(outward,panePoint-houseCenter)>.35){
+              float daylight=smoothstep(-.1,.29,toSun.y);
+              vec3 ground=mix(vec3(.012,.017,.024),vec3(.39,.48,.35),daylight);
+              vec3 environment=mix(ground,skyLight,smoothstep(-.12,.17,skyRay.y));
+              vec4 glass=exteriorGlass(environment,dot(outward,eyeRay),toSun.y);
+              diffuseColor.a=glass.a;
+              outgoingLight=glass.rgb;
+            }
             #include <opaque_fragment>
           `)
         }
@@ -143,5 +148,5 @@ export function createDaySky(){
       })
     }
   }
-  return {mesh,glaze,update(direction:T.Vector3){toSun.copy(direction)},dispose(){mesh.removeFromParent();mesh.geometry.dispose();material.dispose();clouds.dispose()}}
+  return {mesh,glaze,sunHeight:()=>toSun.y,update(direction:T.Vector3){toSun.copy(direction)},dispose(){mesh.removeFromParent();mesh.geometry.dispose();material.dispose();clouds.dispose()}}
 }

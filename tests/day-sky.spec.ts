@@ -55,3 +55,43 @@ test('sky, glazing and contact resolve share one sun and retain occlusion after 
   expect(result.behindPane).toBeLessThan(410)
   expect(result.night).toBeLessThan(230)
 })
+
+test('daylight reduces the contrast seen from the garden only, night and open sashes stay clear',async({page})=>{
+  await page.goto('/src/daySky.ts')
+  const result=await page.evaluate(async()=>{
+    const T=await import('/node_modules/.vite/deps/three.js')
+    const {createDaySky}=await import('/src/daySky.ts')
+    const {clearRasterGlazing}=await import('/src/windowGlazing.ts')
+    const renderer=new T.WebGLRenderer({preserveDrawingBuffer:true})
+    renderer.setSize(96,96)
+    const gl=renderer.getContext(),scene=new T.Scene(),sky=createDaySky()
+    const camera=new T.PerspectiveCamera(54,1,.04,150)
+    const home=new T.Group();home.name='house-east';scene.add(home)
+    const pane=new T.Mesh(new T.BoxGeometry(2,2,.02),clearRasterGlazing())
+    pane.userData.glazing=true;pane.position.set(3.5,1,10);home.add(pane)
+    sky.glaze(scene,{width:7,depth:10})
+    const px=new Uint8Array(4)
+    function sample(color:number){
+      scene.background=new T.Color(color)
+      renderer.render(scene,camera)
+      gl.readPixels(48,48,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px)
+      return px[1]
+    }
+    function contrast(x:number,z:number,sun:number){
+      camera.position.set(x,1,z);camera.lookAt(pane.position)
+      sky.update(new T.Vector3(0,sun,1).normalize())
+      return sample(0xffffff)-sample(0)
+    }
+    const day=contrast(3.5,13,1),oblique=contrast(9,11,1),night=contrast(3.5,13,-1),inside=contrast(3.5,7,1)
+    pane.visible=false
+    const open=contrast(3.5,13,1)
+    pane.geometry.dispose();pane.material.dispose();sky.dispose();renderer.dispose()
+    return {day,night,inside,oblique,open}
+  })
+  expect(result.day).toBeGreaterThan(5)
+  expect(result.day).toBeLessThan(24)
+  expect(result.oblique).toBeLessThan(result.day)
+  expect(result.night).toBeGreaterThan(225)
+  expect(result.inside).toBeGreaterThan(225)
+  expect(result.open).toBe(255)
+})
