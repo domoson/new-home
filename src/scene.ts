@@ -705,18 +705,26 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const geometry = flatGeometry(vertices, indices)
     if (solid.kind === 'stair') layStairOak(geometry, footprint, (Number(solid.id.split('-').at(-1)) || 0) + Math.round(base) * 17, Array.isArray(material))
     if (solid.kind === 'stair' && stairWhite && Array.isArray(material)) {
-      const normal=geometry.getAttribute('normal')
-      const previous=geometry.groups.slice()
-      geometry.clearGroups()
-      for(const g of previous){
-        for(let i=g.start;i<g.start+g.count;i+=3){
-          const index=Math.abs(normal.getY(i))<.7?2:g.materialIndex??0
-          const last=geometry.groups.at(-1)
-          if(last&&last.materialIndex===index&&last.start+last.count===i)last.count+=3
-          else geometry.addGroup(i,3,index)
-        }
+      // Split the actual prism into a 40 mm oak board and a painted core.
+      // Keep finished tread elevations and the original collision volume.
+      const thickness=Math.min(.04,solid.height)
+      const phase=(Number(solid.id.split('-').at(-1))||0)+Math.round(base)*17
+      const top=base+solid.bottom+solid.height
+      const board=stairPrism(footprint,top-thickness,thickness)
+      const boardGeometry=flatGeometry(board.vertices,board.indices)
+      layStairOak(boardGeometry,footprint,phase,true)
+      const tread=new THREE.Mesh(boardGeometry,material)
+      tread.name=`stair-${solid.id}-oak-tread`
+      tread.castShadow=true;tread.receiveShadow=true;group.add(tread)
+      geometry.dispose()
+      if(solid.height>thickness+.0001){
+        const core=stairPrism(footprint,base+solid.bottom,solid.height-thickness)
+        const coreMesh=new THREE.Mesh(flatGeometry(core.vertices,core.indices),stairWhite)
+        coreMesh.name=`stair-${solid.id}-white-riser`
+        coreMesh.castShadow=true;coreMesh.receiveShadow=true;group.add(coreMesh)
       }
-      material=[...material,stairWhite]
+      if(collide)triangles.push({vertices,indices})
+      return tread
     }
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = solid.id === 'stair-center-wall' ? solid.id : `stair-${solid.id}`; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh)
