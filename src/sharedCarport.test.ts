@@ -24,7 +24,7 @@ test('Default exterior keeps E3.1 north-east entry and two independently reachab
  expect(doubleSharedPassage.width).toBe(1.1)
  expect(doubleSharedPassage.x).toBe(doubleStalls[1].x)
  expect(doubleStalls[0].x+doubleStalls[0].width).toBeCloseTo(doubleStalls[1].x)
- expect(doubleRearOpening.to-doubleRearOpening.from).toBeCloseTo(1.3)
+ expect(doubleRearOpening.to-doubleRearOpening.from).toBeCloseTo(1.8)
  expect(doubleScreens.find(s=>s.id==='double-back-west')!.span+.20).toBeCloseTo(doubleRearOpening.from)
  expect(doubleScreens.find(s=>s.id==='double-back-east')!.x).toBe(doubleRearOpening.to)
  for(const line of doubleScreens.filter(s=>s.axis==='z'))expect(doubleRoof.depth-line.z-line.span).toBeGreaterThanOrEqual(2.5)
@@ -45,7 +45,7 @@ test('Stepping plates remain on the property, and alternative area counts only s
  expect(doubleHousePlates.length).toBeGreaterThan(15)
  const dx=straightPathStart[0]-straightPathEnd[0],dz=straightPathStart[1]-straightPathEnd[1]
  for(const plate of doubleHousePlates){const x=plate.reduce((s,p)=>s+p[0],0)/4,z=plate.reduce((s,p)=>s+p[1],0)/4;expect((x-straightPathEnd[0])*dz-(z-straightPathEnd[1])*dx).toBeCloseTo(0,8)}
- const [northWest,northEast]=eastBinAccessOutline;expect(northEast[0]-northWest[0]).toBeCloseTo(1);expect(eastBins.x).toBeCloseTo(northEast[0]);expect(straightPathPoint(0,0)).toEqual(straightPathStart)
+ const [northWest,northEast]=eastBinAccessOutline;expect(northEast[0]-northWest[0]).toBeGreaterThanOrEqual(1-1e-8);expect(eastBins.x).toBeCloseTo(northEast[0]);expect(straightPathPoint(0,0)).toEqual(straightPathStart)
  const house=siteHouseEnvelope()
  for(const plate of doubleHousePlates){expect(polygonArea(plate)).toBeCloseTo(.8*.35);for(const p of plate){expect(p[0]).toBeGreaterThan(house.width);expect(boundaryDistance(p,1)).toBeGreaterThan(0)}}
  expect(doubleHousePath.some(p=>p[1]<2.2)).toBe(true)
@@ -92,7 +92,7 @@ test('Both illustrated routes clear the other vehicle and carport structure; fro
  }
 })
 
-test('shared right bay has a continuous 1.10 m route and 1.30 m rear opening in the actual 3D scene',async()=>{
+test('shared right bay has a continuous 1.10 m route and 1.80 m rear opening in the actual 3D scene',async()=>{
  const THREE=await import('three')
  const {buildScene}=await import('./scene')
  if(!('document' in globalThis)){
@@ -115,7 +115,7 @@ test('shared right bay has a continuous 1.10 m route and 1.30 m rear opening in 
    const bounds=(o:import('three').InstancedMesh)=>{
      o.computeBoundingBox();return o.boundingBox!
    }
-   expect(bounds(rearE).min.x-bounds(rearW).max.x).toBeGreaterThanOrEqual(1.30-1e-6)
+   expect(bounds(rearE).min.x-bounds(rearW).max.x).toBeGreaterThanOrEqual(1.80-1e-6)
    const cabinet=group.getObjectByName('carport-removable-storage') as import('three').Mesh
    cabinet.geometry.computeBoundingBox()
    expect(cabinet.position.x+cabinet.geometry.boundingBox!.min.x).toBeGreaterThan(doubleSharedPassage.x+doubleSharedPassage.width)

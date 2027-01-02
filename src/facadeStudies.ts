@@ -106,7 +106,7 @@ export function facadeStudyAppearance(value: HouseAppearance): FacadeStudyAppear
 export function facadeStudyId(appearance: HouseAppearance): string {
   const signature = (value: HouseAppearance | FacadeStudyAppearance) => {
     const { facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, timber, plasterProfile } = value
-    return JSON.stringify([facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, plasterProfile ?? 'smooth', timber?.surface ?? 'fresh', timber?.windows ?? 'none', composition === 'custom' ? (timber?.areas ?? []).map(area => [area.id, area.face, area.floor, area.from, area.to, area.bottom, area.top, area.material, area.enabled !== false]) : []])
+    return JSON.stringify([facade, roof, roofTrim, entryDoor, frame, composition, woodTone, woodProfile, plasterProfile ?? 'smooth', timber?.surface ?? 'fresh', timber?.windows ?? 'none', composition==='custom'&&timber?.recessLining===true, composition === 'custom' ? (timber?.areas ?? []).map(area => [area.id, area.face, area.floor, area.from, area.to, area.bottom, area.top, area.material, area.enabled !== false]) : []])
   }
   return facadeStudies.find(study => signature(study.appearance) === signature(appearance))?.id ?? ''
 }

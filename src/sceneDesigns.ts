@@ -108,7 +108,7 @@ function readHouse(value: unknown, side: 'east' | 'west' = 'east'): HouseAppeara
     plasterProfile: house.plasterProfile === undefined ? undefined : choice(house.plasterProfile, ['smooth', 'fine', 'comb-vertical']),
     woodTone, woodProfile: choice(house.woodProfile, woodProfiles.map(option => option.id)), entryCanopy: house.entryCanopy === undefined ? true : boolean(house.entryCanopy),
     ...(windows && Object.keys(windows).length ? { windows } : {}),
-    timber: { surface: timber.surface === undefined ? 'fresh' : choice(timber.surface, ['fresh', 'oiled', 'weathered']), windows: timber.windows === undefined ? 'none' : choice(timber.windows, ['none', 'reveals', 'screen']), ...(timber.areas === undefined ? {} : { areas }) },
+    timber: { surface: timber.surface === undefined ? 'fresh' : choice(timber.surface, ['fresh', 'oiled', 'weathered']), windows: timber.windows === undefined ? 'none' : choice(timber.windows, ['none', 'reveals', 'screen']), ...(timber.areas === undefined ? {} : { areas }), ...(timber.recessLining===undefined ? {} : { recessLining:boolean(timber.recessLining) }) },
   }
 }
 export function readSceneSettings(value: unknown): SceneSettings {

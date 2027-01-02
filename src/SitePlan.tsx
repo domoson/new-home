@@ -147,7 +147,7 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom,
           {[covered,open].map((r,i)=><polygon key={i} data-double-bay={i} points={rectCorners(r).map(([x,z])=>point(x,z).join(',')).join(' ')} fill="none" stroke="#698478" strokeWidth=".028" strokeDasharray=".13 .10" pointerEvents="none"/>)}
           {doubleBikes && <polygon data-shared-throughway="true" points={rectCorners(doubleSharedPassage).map(([x,z])=>point(x,z).join(',')).join(' ')} fill="#a1beaf" fillOpacity=".24" stroke="#698478" strokeWidth=".022" strokeDasharray=".10 .07" pointerEvents="none"/>}
           {doubleBikes && <text x={point(3.15,3.8)[0]} y={point(3.15,3.8)[1]} textAnchor="middle" fill="#284c3b" fontSize=".19" transform={`rotate(-90 ${point(3.15,3.8).join(" ")})`}>Weg in Bucht 2</text>}
-          {dimensions && <Dimension start={point(doubleRearOpening.from,0)} end={point(doubleRearOpening.to,0)} offset={-.20} label="1,30 m offen" />}
+          {dimensions && <Dimension start={point(doubleRearOpening.from,0)} end={point(doubleRearOpening.to,0)} offset={-.20} label={`${(doubleRearOpening.to-doubleRearOpening.from).toFixed(2).replace('.',',')} m offen`} />}
           <text x={point(1.40,3.8)[0]} y={point(1.40,3.8)[1]} textAnchor="middle" fill="#284c3b" fontSize=".23">Pkw 1</text>
           <text x={point(3.80,3.8)[0]} y={point(3.80,3.8)[1]} textAnchor="middle" fill="#284c3b" fontSize=".23">{doubleBikes?'Rad / Gerät':'Pkw 2'}</text>
           {doubleBikes && <polygon data-equipment-cabinet='true' points={rectCorners(doubleStorageCabinet).map(([x,z])=>point(x,z).join(',')).join(' ')} fill='#b9a17b' stroke='#7c6347' strokeWidth='.025'/>}
