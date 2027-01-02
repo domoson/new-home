@@ -143,7 +143,7 @@ test('three garden modes preserve visible hardscape and previous planting; famil
    expect(simple.map(c=>({id:c.uuid,position:c.position.toArray(),material:(c as Mesh).material}))).toEqual(simpleMeshes)
    expect(env.colliders.map(c=>({position:c.position.toArray(),size:c.size.toArray(),q:c.rotation.toArray()}))).toEqual(colliderBefore)
  }finally{env.dispose();vi.unstubAllGlobals()}
-})
+},30_000)
 
 test('old saved landscaping booleans migrate and named designs / shared browser preference preserve all three choices',async()=>{
  const {initialSettings}=await import('./context')

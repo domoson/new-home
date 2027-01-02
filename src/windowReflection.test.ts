@@ -51,7 +51,7 @@ test('one pass, visibility and shadow flags restore, mobile camera-only reuse, a
     getRenderTarget:()=>target,setRenderTarget:(value:any)=>{target=value},getViewport:(v:T.Vector4)=>v.set(0,0,640,480),getScissor:(v:T.Vector4)=>v.set(0,0,640,480),getScissorTest:()=>false,setViewport:()=>{},setScissor:()=>{},setScissorTest:()=>{},
     render:()=>{expect(pane.visible).toBe(false);expect(hidden.visible).toBe(false);shadowOnPass.push(fake.shadowMap.needsUpdate);draws++;fake.shadowMap.needsUpdate=false}}
   const r=createWindowReflections(home,true),draw=(key:string,now:number)=>r.update(fake as unknown as T.WebGLRenderer,scene,camera,key,now)
-  expect(draw('a',1000)).toBe(true);expect(draws).toBe(1);expect(r.stats()).toMatchObject({passes:1,active:1,target:[320,240],lastPassCalls:44})
+  expect(draw('a',1000)).toBe(true);expect(draws).toBe(1);expect(r.stats()).toMatchObject({passes:1,active:1,target:[480,360],lastPassCalls:44})
   expect(target).toBeNull();expect(pane.visible).toBe(true);expect(hidden.visible).toBe(false);expect(fake.xr.enabled).toBe(true);expect(fake.shadowMap.needsUpdate).toBe(false);expect(shadowOnPass).toEqual([true])
   expect(draw('a',1010)).toBe(true);expect(draws).toBe(1)
   camera.position.x+=.03;camera.lookAt(pane.position);expect(draw('a',1040)).toBe(true);expect(draws).toBe(1)

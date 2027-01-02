@@ -1,5 +1,6 @@
-import {exteriorGlassShader} from './windowGlazing'
+import {exteriorGlassShader,makeWindowEnvironment,windowEnvironmentShader,type WindowEnvironmentUniforms} from './windowGlazing'
 import * as T from 'three'
+import {createWindowEnvironment} from './windowEnvironment'
 import {house} from './model'
 
 /** Indoors only the terrace needs live reflections. From the garden,
@@ -33,12 +34,14 @@ const vertex=/* glsl */`
   varying vec4 vReflection;
   varying vec3 vNormalView;
   varying vec3 vEyeView;
+  varying vec3 vWorldPoint;
   #include <common>
   #include <logdepthbuf_pars_vertex>
   void main(){
     vec4 p=modelViewMatrix*vec4(position,1.0);
     vEyeView=-p.xyz;vNormalView=normalize(normalMatrix*normal);
-    vReflection=reflectionMatrix*modelMatrix*vec4(position,1.0);
+    vWorldPoint=(modelMatrix*vec4(position,1.)).xyz;
+    vReflection=reflectionMatrix*vec4(vWorldPoint,1.);
     gl_Position=projectionMatrix*p;
     #include <logdepthbuf_vertex>
   }`
@@ -47,9 +50,11 @@ const fragment=/* glsl */`
   uniform vec3 paneNormalWorld;
   uniform float darkTransmission,exteriorHeight;
   ${exteriorGlassShader}
+  ${windowEnvironmentShader}
   varying vec4 vReflection;
   varying vec3 vNormalView;
   varying vec3 vEyeView;
+  varying vec3 vWorldPoint;
   #include <logdepthbuf_pars_fragment>
   void main(){
     #include <logdepthbuf_fragment>
@@ -57,18 +62,28 @@ const fragment=/* glsl */`
     if(abs(dot(n,normalize(mat3(viewMatrix)*paneNormalWorld)))<.9)discard; // box edge, not the broad glass face
     float f=.04+.96*pow(1.-clamp(abs(dot(n,v)),0.,1.),5.);
     vec2 uv=vReflection.xy/vReflection.w;
-    if(vReflection.w<=0.||min(uv.x,uv.y)<0.||max(uv.x,uv.y)>1.)discard;
+    bool valid=vReflection.w>0.&&min(uv.x,uv.y)>=0.&&max(uv.x,uv.y)<=1.;
+    bool fallback=exteriorHeight>=-1.5&&environmentReady>.5;
+    if(!valid&&!fallback)discard;
     float alpha=mix(f,sqrt(f),.75*darkTransmission);
-    vec3 reflected=texture2D(reflectionImage,uv).rgb;
+    vec3 reflected=valid?texture2D(reflectionImage,uv).rgb:vec3(0.);
+    if(fallback){
+      vec3 ray=reflect(-normalize(cameraPosition-vWorldPoint),normalize(paneNormalWorld));
+      vec3 cached=neighborhoodReflection(vWorldPoint,ray);
+      float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
+      reflected=mix(cached,reflected,valid?smoothstep(0.,.08,edge):0.);
+    }
     gl_FragColor=exteriorHeight < -1.5 ? vec4(reflected,alpha)
-      : exteriorGlass(reflected,abs(dot(n,v)),exteriorHeight);
+      : exteriorGlass(reflected,abs(dot(n,v)),exteriorHeight,length(vEyeView));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`
 type Candidate={mesh:T.Mesh;plane:GlassPlane;score:number;outside:boolean}
 /** Exactly one visible coplanar group and one explicitly low-resolution pass.
  * Other panes use the shared sky shader. No changes to native mirror targets. */
-export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTarget=()=>false,sunHeight?:()=>number){
+export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTarget=()=>false,sunHeight?:()=>number,environmentKey=()=>'environment'){
+  const neighborhood=createWindowEnvironment(mobile),noEnvironment=makeWindowEnvironment()
+  const environments=new Map<T.Mesh,WindowEnvironmentUniforms>()
   const panes:T.Mesh[]=[],occluders:T.Mesh[]=[]
   const centers=new Map<T.Mesh,T.Vector3>()
   model.traverse(o=>{
@@ -78,15 +93,17 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTa
     if(!o.userData.terraceReflection&&!window)return
     panes.push(o)
     const host=houseRoot(o)
-    if(host)centers.set(o,host.localToWorld(new T.Vector3(house.width/2,0,house.depth/2)))
+    if(host){const center=host.localToWorld(new T.Vector3(house.width/2,0,house.depth/2));centers.set(o,center)
+      const environment=(o.material as T.Material).userData.windowEnvironment as WindowEnvironmentUniforms|undefined
+      if(environment){environments.set(o,environment);neighborhood.register(host,center,environment)}}
   })
   let target:T.WebGLRenderTarget|undefined,disposed=false,failure=false,passes=0,reused=0,lastPassCalls=0,lastPassTriangles=0,active:T.Mesh[]=[]
-  let quality:WindowReflectionQuality='adaptive',moving=true,lastQuality='';let lastRefresh=-Infinity,lastState='',lastPlaneKey='';const lastCamera=new T.Matrix4(),lastProjection=new T.Matrix4()
+  let quality:WindowReflectionQuality='adaptive',moving=true,lastQuality='',needsPlanar=false;let lastRefresh=-Infinity,lastState='',lastPlaneKey='';const lastCamera=new T.Matrix4(),lastProjection=new T.Matrix4()
   const original=new Map<T.Mesh,T.Material|T.Material[]>()
   const reflectedCamera=new T.PerspectiveCamera(),matrix=new T.Matrix4(),point=new T.Vector3(),eye=new T.Vector3(),look=new T.Vector3(),up=new T.Vector3()
   const frustum=new T.Frustum(),pv=new T.Matrix4(),viewport=new T.Vector4(),scissor=new T.Vector4(),bufferSize=new T.Vector2()
   const raycaster=new T.Raycaster(),hits:T.Intersection[]=[]
-  const material=new T.ShaderMaterial({name:'TerraceWindowReflection',vertexShader:vertex,fragmentShader:fragment,uniforms:{reflectionImage:{value:null},reflectionMatrix:{value:matrix},paneNormalWorld:{value:new T.Vector3()},darkTransmission:{value:0},exteriorHeight:{value:-2}},transparent:true,opacity:1,depthWrite:false,side:T.FrontSide})
+  const material=new T.ShaderMaterial({name:'TerraceWindowReflection',vertexShader:vertex,fragmentShader:fragment,uniforms:{reflectionImage:{value:null},reflectionMatrix:{value:matrix},paneNormalWorld:{value:new T.Vector3()},darkTransmission:{value:0},exteriorHeight:{value:-2},...noEnvironment},transparent:true,opacity:1,depthWrite:false,side:T.FrontSide})
   const restore=()=>{for(const mesh of active){const m=original.get(mesh);if(m)mesh.material=m;original.delete(mesh)}active=[]}
   const visible=(c:Candidate)=>{
     const p=c.plane.point,dist=p.distanceTo(eye); if(dist>.02){raycaster.set(eye,point.copy(p).sub(eye).divideScalar(dist));raycaster.near=.03;raycaster.far=dist-.05
@@ -94,17 +111,19 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTa
     return true
   }
   function renderReflection(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,stateKey='',now=performance.now(),force=false){
-    lastPassCalls=lastPassTriangles=0;if(disposed||failure||!(camera instanceof T.PerspectiveCamera)||!panes.length){restore();return false}
+    lastPassCalls=lastPassTriangles=0;needsPlanar=false;if(disposed||!(camera instanceof T.PerspectiveCamera)||!panes.length){restore();return false}
     scene.updateMatrixWorld();camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld)
     reflectedCamera.layers.mask=camera.layers.mask
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    const candidates:Candidate[]=[]
+    const candidates:Candidate[]=[],wanted=new Set<string>(['house-east'])
     for(const mesh of panes){if(!shown(mesh)||!mesh.layers.test(camera.layers))continue
       const center=centers.get(mesh)
       const outside=!!center&&(Math.abs(eye.x-center.x)>house.width/2||Math.abs(eye.z-center.z)>house.depth/2||eye.y>9.6)
       const exterior=outside&&!!sunHeight
-      if(!mesh.userData.terraceReflection&&(!exterior||sunHeight!()<-.09))continue
       const plane=glassPlane(mesh,eye),dist=plane.point.distanceTo(eye)
+      const exteriorFacing=exterior&&plane.normal.dot(point.copy(plane.point).sub(center!))>.35
+      if(exteriorFacing&&frustum.intersectsBox(plane.bounds)&&environments.has(mesh))wanted.add(plane.house)
+      if(!mesh.userData.terraceReflection&&(!exterior||sunHeight!()<-.09))continue
       if(dist>(exterior?24:mobile?6:9)||dist<.16||!frustum.intersectsBox(plane.bounds))continue
       if(exterior&&plane.normal.dot(point.copy(plane.point).sub(center!))<.35)continue
       const s=plane.bounds.getSize(new T.Vector3()),a=Math.max(s.x*s.y,s.x*s.z,s.y*s.z)
@@ -118,7 +137,12 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTa
       const threshold=(exterior?(mobile?.010:.006):(mobile?.035:.018))*(active.includes(mesh)?.7:1)
       const score=screenFraction>=threshold?screenFraction*prominence:0
       candidates.push({mesh,plane,score,outside:exterior})}
-    candidates.sort((a,b)=>b.score-a.score||a.mesh.id-b.mesh.id)
+    neighborhood.request(wanted,environmentKey(),now)
+    if(!moving&&neighborhood.capture(renderer,scene,camera,now)){needsPlanar=true;return true}
+    if(failure){restore();return false}
+    // Prefer a previously selected coplanar group until a genuinely more
+    // prominent one appears. Other groups always use the scene cube cache.
+    candidates.sort((a,b)=>b.score*(active.includes(b.mesh)?1.35:1)-a.score*(active.includes(a.mesh)?1.35:1)||a.mesh.id-b.mesh.id)
     const chosen=candidates.find(c=>c.score>0&&visible(c));if(!chosen){restore();return false}
     material.uniforms.exteriorHeight.value=chosen.outside?sunHeight!():-2
     const group=candidates.filter(c=>c.outside===chosen.outside&&coplanar(c.plane,chosen.plane)).map(c=>c.mesh).sort((a,b)=>a.id-b.id)
@@ -128,7 +152,7 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTa
     const tier=high?'high':'low'
     const same=lastQuality===tier&&target&&active.length===group.length&&group.every(o=>active.includes(o))&&lastPlaneKey===planeKey&&lastState===stateKey&&!renderer.shadowMap.needsUpdate
     if(!force&&same&&(lastCamera.equals(camera.matrixWorld)&&lastProjection.equals(camera.projectionMatrix)||!high&&(mobile||chosen.outside)&&now-lastRefresh<(mobile?45:32))){reused++;return true}
-    restore();material.uniforms.paneNormalWorld.value.copy(n)
+    restore();material.uniforms.paneNormalWorld.value.copy(n);Object.assign(material.uniforms,environments.get(chosen.mesh)??noEnvironment)
     const host=houseRoot(chosen.mesh),local=host?.worldToLocal(eye.clone())
     const inside=local&&local.x>house.west&&local.x<house.east&&local.z>house.north&&local.z<house.south
     const luminance=scene.background instanceof T.Color?scene.background.r*.2126+scene.background.g*.7152+scene.background.b*.0722:1
@@ -165,5 +189,5 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTa
     for(const mesh of group){original.set(mesh,mesh.material);mesh.material=material;active.push(mesh)}return true
   }
   const update=(...args:Parameters<typeof renderReflection>)=>{try{return renderReflection(...args)}catch(error){failure=true;restore();target?.dispose();target=undefined;console.warn('Terrassenreflexion nicht verfügbar',error);return false}}
-  return {update,setQuality(value:WindowReflectionQuality,isMoving:boolean){const changed=quality!==value||(value==='adaptive'&&moving!==isMoving);quality=value;moving=isMoving;return changed},stats:()=>({passes,reused,lastPassCalls,lastPassTriangles,panes:panes.length,active:active.length,activeMeshes:active.map(o=>o.name||o.parent?.name||String(o.id)),normal:active.length?material.uniforms.paneNormalWorld.value.toArray():null,target:target?[target.width,target.height]:[0,0],failed:failure}),invalidate(){failure=false;restore();target?.dispose();target=undefined},dispose(){disposed=true;restore();target?.dispose();material.dispose()}}
+  return {update,setQuality(value:WindowReflectionQuality,isMoving:boolean){const changed=quality!==value||moving!==isMoving;quality=value;moving=isMoving;return changed},stats:()=>({passes,reused,lastPassCalls,lastPassTriangles,panes:panes.length,active:active.length,activeMeshes:active.map(o=>o.name||o.parent?.name||String(o.id)),normal:active.length?material.uniforms.paneNormalWorld.value.toArray():null,target:target?[target.width,target.height]:[0,0],failed:failure,environment:neighborhood.stats()}),pending(now:number){return !moving&&(needsPlanar||neighborhood.pending(now))},invalidate(){failure=false;restore();target?.dispose();target=undefined;neighborhood.invalidate()},dispose(){disposed=true;restore();target?.dispose();material.dispose();neighborhood.dispose()}}
 }

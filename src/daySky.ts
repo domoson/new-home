@@ -1,4 +1,4 @@
-import {exteriorGlassShader} from './windowGlazing'
+import {exteriorGlassShader,makeWindowEnvironment,windowEnvironmentShader} from './windowGlazing'
 import * as T from 'three'
 
 /** Unit direction from a surface towards the sun. +x east, +z south. */
@@ -116,16 +116,18 @@ export function createDaySky(){
         const pane=o.material
         if(!(pane instanceof T.MeshBasicMaterial)||!pane.userData.skyGlass||seen.has(pane))return
         seen.add(pane)
-        pane.customProgramCacheKey=()=>'sky-glass-v2'
+        const environment=makeWindowEnvironment()
+        pane.userData.windowEnvironment=environment
+        pane.customProgramCacheKey=()=>'sky-glass-v3'
         pane.onBeforeCompile=shader=>{
-          Object.assign(shader.uniforms,material.uniforms,{houseCenter:{value:center}})
+          Object.assign(shader.uniforms,material.uniforms,environment,{houseCenter:{value:center}})
           const varyings='varying vec3 panePoint,paneFacing;\n'
           shader.vertexShader=varyings+shader.vertexShader.replace('#include <project_vertex>',`
             #include <project_vertex>
             panePoint=(modelMatrix*vec4(transformed,1.)).xyz;
             paneFacing=mat3(modelMatrix)*normal;
           `)
-          shader.fragmentShader=varyings+'uniform vec3 houseCenter;\n'+skyFunction+exteriorGlassShader+shader.fragmentShader.replace('#include <opaque_fragment>',`
+          shader.fragmentShader=varyings+'uniform vec3 houseCenter;\n'+skyFunction+exteriorGlassShader+windowEnvironmentShader+shader.fragmentShader.replace('#include <opaque_fragment>',`
             vec3 outward=normalize(paneFacing);
             vec3 eyeRay=normalize(cameraPosition-panePoint);
             vec3 skyRay=reflect(-eyeRay,outward);
@@ -137,7 +139,8 @@ export function createDaySky(){
               float daylight=smoothstep(-.1,.29,toSun.y);
               vec3 ground=mix(vec3(.012,.017,.024),vec3(.39,.48,.35),daylight);
               vec3 environment=mix(ground,skyLight,smoothstep(-.12,.17,skyRay.y));
-              vec4 glass=exteriorGlass(environment,dot(outward,eyeRay),toSun.y);
+              if(environmentReady>.5)environment=neighborhoodReflection(panePoint,skyRay);
+              vec4 glass=exteriorGlass(environment,dot(outward,eyeRay),toSun.y,length(cameraPosition-panePoint));
               diffuseColor.a=glass.a;
               outgoingLight=glass.rgb;
             }

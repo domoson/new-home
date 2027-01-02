@@ -481,7 +481,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       if (!cancelled) setSunshadeTargets(sceneShadeTargets)
       model.setMirrorReflections(latestReflections.current)
       atmosphere.glaze(model.group,houseEnvelope())
-      const windowReflections=createWindowReflections(model.group,mobileDevice,()=>mode==='walk'&&!!gi&&!!roomDetail?.active(),atmosphere.sunHeight)
+      const windowReflections=createWindowReflections(model.group,mobileDevice,()=>mode==='walk'&&!!gi&&!!roomDetail?.active(),atmosphere.sunHeight,()=>{const s=latestSettings.current;return JSON.stringify([s.hour,s.season,s.surroundings,s.landscaping,s.gardenStyle,s.westHouseView,s.west,s.terraceShade,s.facade,s.roof,s.frame,s.composition,s.woodTone,s.woodProfile,s.timber])})
       model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
         if (cancelled) return
@@ -1290,8 +1290,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
           }
         }
         // No per-frame work for stationary views other than bounded refinement.
-        const moving=now-lastMotion<160||orbitPointer!==null||walkGesture.active()||!!walker?.keys.size||!!walker?.moveVector.x||!!walker?.moveVector.y
-        if(windowReflections.setQuality(windowQualityRef.current,moving))renderRequested=true
+        const moving=now-lastMotion<160||orbitPointer!==null||walkGesture.active()||objectDrag.active()||!!walker?.keys.size||!!walker?.moveVector.x||!!walker?.moveVector.y
+        if(windowReflections.setQuality(windowQualityRef.current,moving)||windowReflections.pending(now))renderRequested=true
         const ratio=realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,moving)
         if(Math.abs(renderer.getPixelRatio()-ratio)>.001){renderer.setPixelRatio(ratio);renderRequested=true}
         let refined=false

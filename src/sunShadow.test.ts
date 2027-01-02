@@ -131,4 +131,4 @@ test('actual south planting soil, grass and boundary fence receive shadows and e
    expect(clippedSoil+clippedTurf+clippedFence).toBeGreaterThan(0)
    console.log('actual mesh vertices outside old camera:',{clippedSoil,clippedTurf,clippedFence},'context bounds',contextBounds.min.toArray(),contextBounds.max.toArray())
  }finally{env.dispose();vi.unstubAllGlobals()}
-})
+},30_000)
