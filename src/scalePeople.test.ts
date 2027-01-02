@@ -3,7 +3,8 @@ import { expect, test } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { createScalePeople, familySizes, peoplePlacements } from './scalePeople'
 import { floorIds, makeFloor } from './model'
-import { Box3, Vector3 } from 'three'
+import { styleFamily } from './familyStyling'
+import { Box3, Group, Mesh, Vector3 } from 'three'
 import { crossShower as q } from './crossShower'
 
 test('family sizes and per-floor furniture anchors', () => {
@@ -78,4 +79,29 @@ test('B shower scale replaces the adult2 placement with one anonymous upright 16
   people.set(false,false)
   expect(people.group.visible).toBe(false)
   people.dispose()
+})
+
+test('hair details follow each pose and preserve the original scale heights',()=>{
+  const assets=new Group()
+  const roles=['adult1','adult2','child6','child4']
+  const seated=[0,.942,.665,.617]
+  for(const [i,role] of roles.entries()){
+    for(const pose of i===0?['standing']:['standing','sitting']){
+      const root=new Group()
+      root.name=role+'_'+pose
+      assets.add(root)
+    }
+  }
+  styleFamily(assets)
+  for(const root of assets.children){
+    const [role,pose]=root.name.split('_'),i=roles.indexOf(role)
+    const hair=root.getObjectByName(role+'-locks') as Mesh
+    expect(hair.isMesh).toBe(true)
+    const bounds=new Box3().setFromObject(hair)
+    const height=pose==='standing'?familySizes[i]:seated[i]
+    expect(bounds.max.y).toBeLessThanOrEqual(height)
+    expect(bounds.max.y).toBeGreaterThan(height-.06)
+    expect(bounds.min.y).toBeGreaterThan(height-.42)
+    hair.geometry.dispose()
+  }
 })
