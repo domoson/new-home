@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { createGardenFootball } from './gardenFootball'
 import { makeFloor } from './model'
 import type { FloorId } from './model'
 import type { BathPlan } from './familyWindows'
@@ -146,6 +147,11 @@ export function createScalePeople(
   group.visible = false
   let moving = true, disposed = false, inFlight = false, assets: THREE.Group | undefined
   let activeFloor = floors[0]
+  let game: ReturnType<typeof createGardenFootball> | undefined
+  function placeFamily(outside:boolean){
+    for(const member of members)member.root.visible=!outside&&member.floor===activeFloor
+    if(game)game.group.visible=outside
+  }
   const members: { root: THREE.Group; floor: FloorId; index: number; placement: Placement }[] = []
   for (const floor of floors) {
     const elevation = makeFloor(floor).elevation
@@ -202,17 +208,38 @@ export function createScalePeople(
     set(visible: boolean, animate: boolean) {
       group.visible = visible; moving = animate
       if (!animate) reset()
+      if (!visible && game) {
+        game.dispose()
+        game=undefined
+        placeFamily(false)
+      }
       if (visible && !assets && !inFlight && typeof document !== 'undefined') void install()
     },
     setFloor(floor: FloorId) {
       if (activeFloor === floor || !floors.includes(floor)) return false
       activeFloor = floor
-      for (const member of members) member.root.visible = member.floor === floor
+      placeFamily(!!game?.group.visible)
+      return true
+    },
+    // Keep the game out of static house batching and GI baking. Use the same
+    // loaded GLB and never show a second family in the house at the same time.
+    garden(scene: THREE.Scene, goal: THREE.Object3D | undefined, delta: number) {
+      const outside=!!(goal && group.visible && assets)
+      const changed=outside!==!!game?.group.visible
+      if(outside && !game){
+        game=createGardenFootball(family.map(id=>assets!.getObjectByName(id+'_standing')!),familySizes)
+        goal!.getWorldPosition(game.group.position)
+        game.group.position.y+=.002
+        scene.add(game.group)
+      }
+      if(changed)placeFamily(outside)
+      if(!outside || !moving || !delta)return changed
+      game!.advance(delta)
       return true
     },
     freeze: reset,
     update(seconds: number) {
-      if (!group.visible || !moving || !assets) return false
+      if (!group.visible || game?.group.visible || !moving || !assets) return false
       for (const { root, floor, index, placement } of members) {
         if (floor !== activeFloor || placement.showerScale) continue
         // Small stance changes. The model stays planted instead of sliding across the floor.
@@ -224,6 +251,7 @@ export function createScalePeople(
     },
     dispose() {
       disposed = true
+      game?.dispose()
       for (const { root, placement } of members) if (placement.showerScale) releaseAssets(root)
       group.clear()
       if (assets) releaseAssets(assets)

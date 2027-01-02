@@ -66,6 +66,7 @@ export default function App() {
     const facade = applyFacadeStudy(chosen, requestedFacadeStudy?.id)
     const value = {...facade,exposureEV:readExposurePreference({getItem:key=>window.localStorage.getItem(key)},facade.exposureEV??0),...gardenStylePatch(readGardenStylePreference({getItem:key=>window.localStorage.getItem(key)},gardenStyleFor(facade))), oakFloor:readOakFloorPreference({getItem:key=>window.localStorage.getItem(key)},facade.oakFloor??'natural'), terraceShade:readTerraceShadePreference({getItem:key=>window.localStorage.getItem(key)}, facade.terraceShade??'none')}
     const light=new URLSearchParams(location.search).get('licht')
+    if(new URLSearchParams(location.search).get('fussball')==='1')Object.assign(value,gardenStylePatch('family'),{people:true,peopleMoving:true})
     if(light==='studie')Object.assign(value,studySun)
     if(light==='morgensonne'||light==='abendsonne'){
       const times=lowSunHours(value.season)

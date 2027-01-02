@@ -493,6 +493,11 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       people.setFloor(floorId)
       people.group.position.set(housePlacement.x, 0, housePlacement.z)
       scene.add(people.group)
+      const familyGoal=model.group.getObjectByName('family-garden-football-goal')
+      const envelopeForPeople=houseEnvelope()
+      const pitch=familyGoal?.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,.82,-2.05))
+      const pitchBounds=pitch && new THREE.Sphere(pitch,2.52)
+      const pitchView=new THREE.Frustum(),pitchMatrix=new THREE.Matrix4()
       const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const outdoorLighting = createOutdoorLighting(model.group)
       const globalFill = new THREE.Group(); scene.add(globalFill)
@@ -756,6 +761,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         }
       }
       home()
+      if(mode==='orbit' && roof && pitch && new URLSearchParams(location.search).get('fussball')==='1'){
+        const aspect=host.clientWidth/Math.max(1,host.clientHeight)
+        const distance=Math.max(4.65,(aspect<.75?3.5:4.2)/aspect+1.25)
+        controls.target.copy(pitch)
+        camera.position.copy(pitch).addScaledVector(new THREE.Vector3(.48,.44,-1).normalize(),distance)
+        controls.update()
+      }
       if (savedView.current?.identity === viewIdentity) {
         if(mode==='orbit'){
           camera.position.copy(savedView.current.position); controls.target.copy(savedView.current.target); controls.update()
@@ -1273,7 +1285,13 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if(editor.visible&&(moved||renderRequested))scaleHandles()
         const animated=model.updateAnimations(reducedMotion?0:now/1000)&&!reducedMotion&&(floorId==='KG'||mode==='walk')
         const showNew=!comparisonRef.current||comparisonRef.current.mode==='planned'
-        const peopleAnimated=showNew&&people.update(now/1000)
+        const indoors=mode==='walk' && camera.position.x>=housePlacement.x && camera.position.x<=housePlacement.x+envelopeForPeople.width
+          && camera.position.z>=housePlacement.z && camera.position.z<=housePlacement.z+envelopeForPeople.depth
+        const playing=showNew && !indoors && familyGoal?.parent?.visible && latestSettings.current.people
+        const inView=playing && pitchBounds && pitchView.setFromProjectionMatrix(
+          pitchMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)).intersectsSphere(pitchBounds)
+        const gameChanged=people.garden(scene,playing?familyGoal:undefined,inView?delta:0)
+        const peopleAnimated=gameChanged || (showNew&&people.update(now/1000))
         if(peopleAnimated||animated){renderer.shadowMap.needsUpdate=true;gi?.invalidate('moving')}
         let vehicleAnimated=false
         if(!comparisonRef.current&&model.updateVehicle(delta,reducedMotion)){
@@ -1620,7 +1638,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const viewSettings = (
       <SceneSettingsGroup id="view" title="Ansicht & Planung" description="Personen, Spiegel, Drempel, Eingang" active={activeSettingsSection} onChange={setActiveSettingsSection}>
       {mode==='walk'&&<fieldset className="finish-settings"><legend>Garten</legend>{gardenStyleControl}</fieldset>}
-      <fieldset className="finish-settings"><legend>Familie im Haus</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
+      <fieldset className="finish-settings"><legend>Familie</legend><label className="check-setting"><input type="checkbox" checked={settings.people} onChange={event => update({ people: event.target.checked })} />Personen</label><label className="check-setting"><input type="checkbox" checked={settings.peopleMoving} disabled={!settings.people} onChange={event => update({ peopleMoving: event.target.checked })} />Dezente Bewegung</label><output>{familySizes.map(height => Math.round(height * 100)).join(' · ')} cm<br />Die Kindergrößen sind Schätzwerte.{gardenStyleFor(settings)==='family'&&<> <br />Draußen spielt die Familie Fußball. „Dezente Bewegung“ pausiert das Spiel oder setzt es fort.</>}</output>{settings.people && familyStatus === 'loading' && <p role="status">Figuren werden geladen …</p>}{settings.people && familyStatus === 'error' && <p role="alert">Figuren konnten nicht geladen werden. Personen aus- und wieder einschalten.</p>}</fieldset>
         {canEntryRecess && <fieldset className="finish-settings"><legend>Eingang · Haus Ost</legend><label className="check-setting"><input type="checkbox" checked={hasEntryRecess} onChange={event => update({ entryRecess: event.target.checked })} />Eingang · Rücksprung 65 cm mit Sitzbank</label><output>Optionale E3.1-Studie: 2,20 m breit, nach Norden offen unter dem OG; Truhenbank an der Südlaibung, Tür nach innen, ca. 7,9 m² Diele. Tragwerk, Wärmeschutz und Entwässerung noch prüfen.</output>
         </fieldset>}
       <fieldset className="finish-settings"><legend>Drempelwände · DG</legend>
