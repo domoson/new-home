@@ -8,6 +8,7 @@ import { grainTexture } from './timberCladding'
 import { compactTerrace, terracePlantBed } from './terrace'
 import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point, neighbor8RearWall, neighbor8RearWallPoint } from './neighbor8'
 import {createNeighbor8RearWall} from './neighborBoundaryWall'
+import {createNorthChainLink,fenceEdge,northFenceColor} from './boundaryFence'
 import { addDirectNeighbors } from './directNeighbors'
 import { createSeatLeon } from './seatLeon'
 import { createCarParking } from './carParking'
@@ -456,16 +457,18 @@ export function createSurroundings() {
     if (side === 1) continue
     const shrub=createShrub({x:east,y:construction.terrain,z:south,width:.6,height:.45+random()*.35,depth:.8},foliage[Math.floor(random()*foliage.length)],Math.round(south*1000)+87201);shrub.name='boundary-shrub';shrub.userData.gardenLayer='boundary';garden.add(shrub)
   }
+  const northFenceMaterial=material(northFenceColor);northFenceMaterial.metalness=.45;northFenceMaterial.roughness=.64
+  garden.add(createNorthChainLink(construction.terrain,northFenceMaterial))
   const fenceMatrices: THREE.Matrix4[] = []
   for (let side = 0; side < siteBoundary.length; side++) {
-    const [x, z] = siteBoundary[side], [endX, endZ] = siteBoundary[(side + 1) % siteBoundary.length]
+    if(side===0)continue // Existing galvanized chain-link on the north edge.
+    const [[x,z],[endX,endZ]]=fenceEdge(side)
     const length = Math.hypot(endX - x, endZ - z), count = Math.ceil(length / .14)
     for (let index = 0; index <= count; index++) {
-      const east = x + (endX - x) * index / count, south = z + (endZ - z) * index / count
+      // Begin the east pickets just clear of the actual garage front edge.
+      const t=side===1?(.028+(length-.028)*index/count)/length:index/count
+      const east = x + (endX - x) * t, south = z + (endZ - z) * t
       if (side === 2 && parkingEntrance(east)) continue
-      // This neighboring masonry already forms the rear part of the east
-      // enclosure; a second synthetic picket fence would obscure the photo wall.
-      if (side === 1 && south <= neighbor8RearWall.end[1]+.01) continue
       const height = index % 12 === 0 ? 1.12 : 1
       fenceMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(east, construction.terrain + height / 2, south), new THREE.Quaternion(), new THREE.Vector3(.036, height, .036)))
     }

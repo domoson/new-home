@@ -20,13 +20,14 @@ import { entryRecessStudy, entryStorageBench } from './entryRecess'
 import { house, housePlacement } from './model'
 import {designFamilyGarden} from './familyGarden'
 import type {GardenStyle} from './gardenStyle'
+import {fenceEdge,northFenceColor} from './boundaryFence'
 
 type Point = [number, number]
 
 const lineLength = (start: Point, end: Point) => Math.hypot(end[0] - start[0], end[1] - start[1])
 const fenceSegments: { start: Point; end: Point; side: number }[] = []
 for (let side = 0; side < siteBoundary.length; side++) {
-  const start = siteBoundary[side], end = siteBoundary[(side + 1) % siteBoundary.length]
+  const [start,end]=fenceEdge(side)
   if (side !== 2) { fenceSegments.push({ start, end, side }); continue }
   const edges = [start[0], end[0], ...(doubleCarport?[doublePoint(0,6)[0],doublePoint(doubleRoof.width,6)[0]]:[eastDrivewayEntrance[0]]), ...siteParking.flatMap(({ side, carport, open, point, streetZ }) => {
     if (side === 'east') return []
@@ -168,8 +169,8 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom,
           return <Dimension start={start} end={end} />
         })()}
       </g>)}
-      {fenceSegments.map(({ start, end, side }, index) => <g key={index} role="button" tabIndex={0} aria-label={`Zaun ${index + 1}: ${metres(lineLength(start, end))}`} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.dispatchEvent(new MouseEvent('click', { bubbles: true })) } }} onClick={() => { if (!measuring) onSelect({ id: `fence-${index}`, name: `Zaun ${index + 1}`, points: [start, end], color: '#52665e', details: `${metres(lineLength(start, end))} Länge · 1,00 m Höhe, Pfosten 1,12 m` }) }}>
-        <title>Zaun: {metres(lineLength(start, end))}</title><path d={`M${start} L${end}`} stroke="#52665e" strokeWidth=".1" strokeDasharray=".16 .07" />
+      {fenceSegments.map(({ start, end, side }, index) => <g key={index} role="button" tabIndex={0} data-boundary-fence-side={side} aria-label={`${side===0?'Maschendrahtzaun Nord':'Zaun '+(index+1)}: ${metres(lineLength(start,end))}`} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); event.currentTarget.dispatchEvent(new MouseEvent('click', { bubbles: true })) } }} onClick={() => { if (!measuring) onSelect({ id: `fence-${index}`, name: side===0?'Maschendrahtzaun Nord':`Zaun ${index+1}`, points: [start,end], color: side===0?northFenceColor:'#52665e', details: `${metres(lineLength(start,end))} Länge · 1,00 m Höhe, Pfosten 1,12 m${side===0?' · verzinkt, Bestand (Höhe geschätzt)':''}` }) }}>
+        <title>{side===0?'Maschendrahtzaun Nord':'Zaun'}: {metres(lineLength(start,end))}</title><path d={`M${start} L${end}`} stroke={side===0?northFenceColor:"#52665e"} strokeWidth={side===0?".045":".1"} strokeDasharray={side===0?".075 .045":".16 .07"} />
         {dimensions && !setbacks && lineLength(start, end) > .5 && <Dimension start={start} end={end} offset={side === 2 ? .7 : -.8} label={`Zaun ${metres(lineLength(start, end))}`} />}
       </g>)}
       {goal && <g data-site-football-goal="true" pointerEvents="none">
