@@ -3,7 +3,7 @@ import {createDaySky,solarVector} from './daySky'
 import {fitSiteSunShadow} from './sunShadow'
 import {applyGardenStyle,gardenStyleFor,gardenStyleOptions,gardenStylePatch,type GardenStyle} from './gardenStyle'
 import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged, clampExposureEV, EXPOSURE_EV_MIN, EXPOSURE_EV_MAX, EXPOSURE_EV_STEP } from './lightCalibration'
-import { createWindowReflections, readWindowReflectionQuality, type WindowReflectionQuality } from './windowReflection'
+import { createWindowReflections } from './windowReflection'
 import {oakFloorFinishes,oakFloorPreview} from './oakFloor'
 import {SunshadeControls} from './SunshadeControls'
 import {shadeTargets, shadeValues, setShadeOverride, shadeIdForHit, type SunshadeTarget} from './sunshadeOverrides'
@@ -299,9 +299,6 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const container = useRef<HTMLDivElement>(null)
   const lightStatus=useRef<HTMLDivElement>(null)
   const commands = useRef<{ captureImage: () => Promise<RenderedPng>; key: (key: string, down: boolean) => void; move: (x: number, y: number) => void; door: (id?: string) => boolean; opening: (id: string, amount: number) => void; lock: () => void; resetZoom: () => void; home: () => void; livingView: (name: LivingView) => void; facade: () => void; presetView: (preset: 'se' | 'ne' | 'east' | 'site') => void; settings: (value: SceneSettings) => void; reflections: (enabled: boolean) => void; park: (id: ParkingId) => void; facadeFrame: (frame: FacadeFrame | null) => void; viewInset: (pixels: number) => void } | null>(null)
-  const [windowQuality,setWindowQuality]=useState(readWindowReflectionQuality)
-  const windowQualityRef=useRef(windowQuality)
-  const changeWindowQuality=(value:WindowReflectionQuality)=>{windowQualityRef.current=value;setWindowQuality(value);try{localStorage.setItem('windowReflectionQuality',value)}catch{/* optional preference */}}
   const [stairFinish,setStairFinish]=useState<'oak'|'white'>(()=>{try{return localStorage.getItem('stairFinish')==='white'?'white':'oak'}catch{return 'oak'}})
   const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
   const latestReflections = useRef(mirrorReflections)
@@ -482,7 +479,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       if (!cancelled) setSunshadeTargets(sceneShadeTargets)
       model.setMirrorReflections(latestReflections.current)
       atmosphere.glaze(model.group,houseEnvelope())
-      const windowReflections=createWindowReflections(model.group,mobileDevice,()=>mode==='walk'&&!!gi&&!!roomDetail?.active(),atmosphere.sunHeight,()=>{const s=latestSettings.current;return JSON.stringify([s.hour,s.season,s.surroundings,s.landscaping,s.gardenStyle,s.westHouseView,s.west,s.terraceShade,s.facade,s.roof,s.frame,s.composition,s.woodTone,s.woodProfile,s.timber])})
+      const windowReflections=createWindowReflections(model.group,mobileDevice,()=>mode==='walk'&&!!gi&&!!roomDetail?.active(),atmosphere.sunHeight,()=>{const s=latestSettings.current;return JSON.stringify([s.hour,s.season,s.surroundings,s.landscaping,s.gardenStyle,s.westHouseView,s.west,s.terraceShade,s.facade,s.roof,s.frame,s.composition,s.woodTone,s.woodProfile,s.timber])},()=>{const ratio=realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,false);return [host.clientWidth*ratio,host.clientHeight*ratio]})
       model.setSolarVisible(latestSettings.current.showSolar)
       const people = createScalePeople(mode === 'walk' || roof ? floorIds : [floorId], furnished, state => {
         if (cancelled) return
@@ -537,14 +534,14 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         if(contacts)contacts.mesh.visible=!gi
         if(gi){
           const reflectionState=gi.diagnostics()
-          if(mode==='walk'||roof)windowReflections.update(renderer,scene,camera,`${reflectionState.stateRevision}:${reflectionState.settled}`,now,forceReflection)
+          windowReflections.update(renderer,scene,camera,`${reflectionState.stateRevision}:${reflectionState.settled}`,now,forceReflection)
           if(mode==='walk'&&roomDetail)roomDetail.render(scene,camera)
           else renderer.render(scene,camera)
           gi.noteDrawn()
           const info=gi.diagnostics(),status=info.ready?'ready':info.error?'fallback':'loading'
           if(renderer.domElement.dataset.realtimeLighting!==status)reportEngine(status)
         }
-        else if(fallback)fallback.draw(camera,()=>{if(mode==='walk'||roof)windowReflections.update(renderer,scene,camera,'fallback',now,forceReflection);renderer.render(scene,camera)})
+        else if(fallback)fallback.draw(camera,()=>{windowReflections.update(renderer,scene,camera,'fallback',now,forceReflection);renderer.render(scene,camera)})
         else renderer.render(scene,camera)
         lastDraw=now
       }
@@ -1292,7 +1289,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         }
         // No per-frame work for stationary views other than bounded refinement.
         const moving=now-lastMotion<160||orbitPointer!==null||walkGesture.active()||objectDrag.active()||!!walker?.keys.size||!!walker?.moveVector.x||!!walker?.moveVector.y
-        if(windowReflections.setQuality(windowQualityRef.current,moving)||windowReflections.pending(now))renderRequested=true
+        if(windowReflections.setMoving(moving)||windowReflections.pending(now))renderRequested=true
         const ratio=realtimePixelRatio(host.clientWidth,host.clientHeight,devicePixelRatio,mobileDevice,moving)
         if(Math.abs(renderer.getPixelRatio()-ratio)>.001){renderer.setPixelRatio(ratio);renderRequested=true}
         let refined=false
@@ -1628,7 +1625,6 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.north} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, north: event.target.checked } })} />Drempelwand Nord</label>
         <label className="check-setting"><input type="checkbox" checked={settings.dgDrempel.south} onChange={event => update({ dgDrempel: { ...settings.dgDrempel, south: event.target.checked } })} />Drempelwand Süd</label>
       </fieldset>
-      <fieldset className="finish-settings"><legend>Fensterreflexionen</legend><label>Qualität <select value={windowQuality} onChange={event=>changeWindowQuality(event.target.value as WindowReflectionQuality)}><option value="performance">Performance</option><option value="adaptive">Adaptiv</option><option value="high">Hoch</option></select></label><output>Adaptiv: hohe Auflösung im Stillstand. Hoch: auch während der Bewegung.</output></fieldset>
       <fieldset className="finish-settings"><legend>Spiegel</legend><label className="check-setting"><input type="checkbox" checked={mirrorReflections} onChange={event => changeReflections(event.target.checked)} />Echtzeit-Spiegelungen</label><output>Auf Mobilgeräten standardmäßig aus. Spiegel bleiben sichtbar.</output></fieldset>
       </SceneSettingsGroup>
   )

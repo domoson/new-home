@@ -6,7 +6,8 @@ import { flatGeometry } from './geometry'
 import { doubleHousePlates, doublePosts, doubleScreens, doubleStorageCabinet, carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
 import { grainTexture } from './timberCladding'
 import { compactTerrace, terracePlantBed } from './terrace'
-import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point } from './neighbor8'
+import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point, neighbor8RearWall, neighbor8RearWallPoint } from './neighbor8'
+import {createNeighbor8RearWall} from './neighborBoundaryWall'
 import { addDirectNeighbors } from './directNeighbors'
 import { createSeatLeon } from './seatLeon'
 import { createCarParking } from './carParking'
@@ -207,6 +208,13 @@ export function createSurroundings() {
     band(building, [[body.x,body.depth],[body.x+body.width,body.depth],[body.x+body.width,toStreet(body.x+body.width)-.3],[body.x,toStreet(body.x)-.3]], -.13, parcelColors[1], 'neighbor-8-front-garden')
     band(building, [[body.x+.3,body.depth],[body.x+body.width-.3,body.depth],[body.x+body.width-.3,body.depth+1.7],[body.x+.3,body.depth+1.7]], -.1, paving, 'neighbor-8-terrace')
   }
+  // Existing photo-based masonry on the neighboring parcel, independent of
+  // our garden design; no reconstruction of the former garage on our lot.
+  const rearWall=createNeighbor8RearWall(material,textures);neighborhood.add(rearWall)
+  const wallCentre=neighbor8RearWallPoint(neighbor8RearWall.thickness/2,neighbor8RearWall.length/2)
+  colliders.push({position:new THREE.Vector3(wallCentre[0],construction.terrain+neighbor8RearWall.height/2,wallCentre[1]),
+    size:new THREE.Vector3(neighbor8RearWall.thickness,neighbor8RearWall.height,neighbor8RearWall.length),
+    rotation:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),rearWall.rotation.y)})
   for (const spec of contextBuildings) {
     const points = mapPolygon(spec.points), width = Math.hypot(points[1][0] - points[0][0], points[1][1] - points[0][1]), depth = Math.hypot(points[3][0] - points[0][0], points[3][1] - points[0][1])
     const building = new THREE.Group(); building.name = `neighbor-${spec.id}`; building.userData.estimated = true
@@ -455,6 +463,9 @@ export function createSurroundings() {
     for (let index = 0; index <= count; index++) {
       const east = x + (endX - x) * index / count, south = z + (endZ - z) * index / count
       if (side === 2 && parkingEntrance(east)) continue
+      // This neighboring masonry already forms the rear part of the east
+      // enclosure; a second synthetic picket fence would obscure the photo wall.
+      if (side === 1 && south <= neighbor8RearWall.end[1]+.01) continue
       const height = index % 12 === 0 ? 1.12 : 1
       fenceMatrices.push(new THREE.Matrix4().compose(new THREE.Vector3(east, construction.terrain + height / 2, south), new THREE.Quaternion(), new THREE.Vector3(.036, height, .036)))
     }

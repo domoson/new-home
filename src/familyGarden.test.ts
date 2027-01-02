@@ -59,6 +59,8 @@ test('three garden modes preserve visible hardscape and previous planting; famil
    const garden=env.garden,designed=garden.getObjectByName('family-garden')!,simple=garden.children.filter(c=>c.userData.gardenLayer==='simple'),boundary=garden.children.filter(c=>c.userData.gardenLayer==='boundary')
    expect(simple).toHaveLength(4)
    expect(designed.visible).toBe(false);expect(boundary.every(c=>c.visible)).toBe(true)
+   const goal=designed.getObjectByName('family-garden-football-goal')!
+   expect(goal).toBeDefined();expect(goal.parent).toBe(designed)
    const hardscape=garden.children.filter(c=>!c.userData.gardenLayer)
    const original=hardscape.map(c=>({id:c.uuid,visible:c.visible,position:c.position.toArray(),quaternion:c.quaternion.toArray()}))
    const simpleMeshes=simple.map(c=>({id:c.uuid,position:c.position.toArray(),material:(c as Mesh).material}))
@@ -70,6 +72,7 @@ test('three garden modes preserve visible hardscape and previous planting; famil
    expect(garden.getObjectByName('e3-driveway')?.visible).toBe(true)
    applyGardenStyle(garden,'family')
    expect(designed.visible).toBe(true);expect(simple.every(c=>!c.visible)).toBe(true);expect(boundary.every(c=>c.visible)).toBe(true)
+   expect(goal.visible).toBe(true);expect(goal.userData.productId).toBe('8916938')
    let calls=0,triangles=0
    designed.updateWorldMatrix(true,true)
    designed.traverseVisible(object=>{if(object instanceof T.Mesh){

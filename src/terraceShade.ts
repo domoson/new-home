@@ -20,9 +20,9 @@ export type TerraceShadeLayout = { outline: readonly (readonly [number, number])
 const outline = (x: number,z: number,w: number,d:number): [number,number][]=>[[x,z],[x+w,z],[x+w,z+d],[x,z+d]]
 export const shadeDeckY=.02
 export const umbrella = {
-  bounds: {x: 3.15,z:10.74,width:3,depth:2.5},
-  pole: [2.95, 11.99] as const,
-  base: { id:'umbrella-base', x:2.575,z:11.615,width:.75,depth:.75,top:.16 },
+  bounds: {x: 2.85,z:10.74,width:3,depth:2.5},
+  pole: [2.50, 11.99] as const,
+  base: { id:'umbrella-base', x:2.225,z:11.48,width:.55,depth:1.02,top:.16 },
   eaves:2.30, peak:2.68,
 }
 export const awning = {x:2.40,width:4.50,wallZ:10.59,frontZ:13.12,backZ:10.72,backY:2.51,frontY:2.20}

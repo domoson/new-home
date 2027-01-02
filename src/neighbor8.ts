@@ -1,4 +1,5 @@
 import { boundaryAttachedPoint, footprintPlacement, neighborFootprints, placementPoint } from './neighborhoodLayout'
+import { siteBoundary } from './siteSurvey'
 
 const placement = footprintPlacement(neighborFootprints[8], 9, 9.5)
 placement.origin = placementPoint(placement, -3.2, 0)
@@ -31,4 +32,22 @@ export function neighbor8GarageLocalPoint(east: number, south: number) {
 
 export function neighbor8GaragePoint(east: number, south: number) {
   return neighbor8Point(...neighbor8GarageLocalPoint(east, south))
+}
+// Bestandsmauer hinter der Grenzgarage aus dem Nutzerfoto: Länge folgt der
+// rekonstruierten Ostgrenze zum nordöstlichen Eck, Höhe und Dicke sind eine
+// vorsichtige visuelle Schätzung (keine Bestandsvermessung).
+const northEast=siteBoundary[1],rear=neighbor8GaragePoint(garage.x,garage.z)
+const behindLength=Math.hypot(rear[0]-northEast[0],rear[1]-northEast[1])
+const alongSouth:[number,number]=[(rear[0]-northEast[0])/behindLength,(rear[1]-northEast[1])/behindLength]
+const intoNeighbor:[number,number]=[alongSouth[1],-alongSouth[0]]
+const cornerGap=.09
+export const neighbor8RearWall={
+  start:[northEast[0]+alongSouth[0]*cornerGap,northEast[1]+alongSouth[1]*cornerGap] as [number,number],
+  end:rear, length:behindLength-cornerGap, thickness:.20, height:1.50,
+  setback:.055, copingOverhang:.035, copingHeight:.065,
+  alongSouth,intoNeighbor,estimated:true
+}
+export function neighbor8RearWallPoint(east:number,south:number):[number,number]{
+  const {start,alongSouth,intoNeighbor,setback}=neighbor8RearWall
+  return [start[0]+(east+setback)*intoNeighbor[0]+south*alongSouth[0],start[1]+(east+setback)*intoNeighbor[1]+south*alongSouth[1]]
 }

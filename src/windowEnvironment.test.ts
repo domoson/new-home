@@ -24,7 +24,7 @@ test('fallback probes capture the real visible scene once per face, hide own she
   for(let i=0;i<6;i++){expect(capture(200+i*100)).toBe(true);expect(u.environmentReady.value).toBe(i===5?1:0);expect(home.visible).toBe(true);expect(neighbor.visible).toBe(true);expect(pane.visible).toBe(true);expect(fake.xr.enabled).toBe(true);expect(target).toBeNull()}
   expect(faces).toEqual([0,1,2,3,4,5]);expect(u.environmentMap.value).toBe(u2.environmentMap.value);expect(u.environmentCenter.value.toArray()).toEqual([4,2.6,6]);const old=u.environmentMap.value
   // Changing only viewing camera does not invalidate the cube cache.
-  cam.position.set(1,2,3);env.request(wanted,'day:garden',900);expect(capture(1000)).toBe(false);expect(env.stats()).toMatchObject({passes:6,ready:1,size:128})
+  cam.position.set(1,2,3);env.request(wanted,'day:garden',900);expect(capture(1000)).toBe(false);expect(env.stats()).toMatchObject({passes:6,ready:1,size:512})
   env.request(wanted,'evening:garden',1100);for(let i=0;i<5;i++){expect(capture(1300+i*100)).toBe(true);expect(u.environmentMap.value).toBe(old)}
   expect(capture(1800)).toBe(true);expect(u.environmentMap.value).not.toBe(old);expect(env.stats()).toMatchObject({passes:12,ready:1,targets:2})
   env.invalidate();expect(u.environmentReady.value).toBe(0);expect(u.environmentMap.value).toBeNull();env.dispose();sky.dispose();pane.geometry.dispose();pane.material.dispose()

@@ -36,15 +36,16 @@ const standardFurniture: Furniture[] = [
   { id: 'terrace-chair-s1', kind: 'chair', x: 4.37, z: 12.53, width: .46, depth: .46, height: .8, angle: Math.PI },
   { id: 'terrace-chair-s2', kind: 'chair', x: 5.17, z: 12.53, width: .46, depth: .46, height: .8, angle: Math.PI },
 ]
-// Rotate the full-size 160×80 cm table, not a smaller table. Two chairs
-// sit on either long side, all with at least 35 cm of outward pullout room.
-// An 80 cm landing next to the house allows either terrace-door location to
-// turn into a clear 1.02 m east-side path to the existing step.
+// Keep the full-size 160×80 cm dining table but shift it toward the west
+// planting/carport side. The slimmer reclining chair faces the garden. The
+// window landing (80 cm) and 1 m east route to the existing step stay open,
+// including when every dining chair is pulled out by 35 cm.
 const compactFurniture: Furniture[] = [
-  { id: 'terrace-table', kind: 'table', x: 4.45, z: 11.39, width: .8, depth: 1.6, height: .74 },
+  { id: 'terrace-table', kind: 'table', x: 3.75, z: 11.39, width: .8, depth: 1.6, height: .74 },
   ...[11.56,12.36].flatMap((z,i):Furniture[] => [
-    { id: 'terrace-chair-w'+i, kind: 'chair', x: 3.87, z, width: .46, depth: .46, height: .8, angle: -Math.PI/2 },
-    { id: 'terrace-chair-e'+i, kind: 'chair', x: 5.37, z, width: .46, depth: .46, height: .8, angle: Math.PI/2 },
+    { id: 'terrace-chair-w'+i, kind: 'chair', x: 3.17, z, width: .46, depth: .46, height: .8, angle: -Math.PI/2 },
+    { id: 'terrace-chair-e'+i, kind: 'chair', x: 4.67, z, width: .46, depth: .46, height: .8, angle: Math.PI/2 },
   ]),
+  { id: 'terrace-lounger', kind:'chaise', x:5.52,z:11.44,width:.64,depth:1.48,height:.86, color:'#a9ad99' },
 ]
 export const terraceFurniture: Furniture[] = doubleStudy ? [{id:'terrace-table',kind:'table',x:1.03,z:11.0,width:.72,depth:1.47,height:.74},...[11.15,11.88].flatMap((z,i):Furniture[]=>[{id:'terrace-chair-w'+i,kind:'chair',x:.48,z,width:.43,depth:.43,height:.8,angle:-Math.PI/2},{id:'terrace-chair-e'+i,kind:'chair',x:1.90,z,width:.43,depth:.43,height:.8,angle:Math.PI/2}])] : compactTerrace ? compactFurniture : standardFurniture

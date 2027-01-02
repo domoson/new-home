@@ -28,6 +28,7 @@ import { createInteriorFinishes, fittedCabinet, studioChair, studioDesk, tailore
 import { outdoorHeatPump, terraceFurniture, terraceMain, terraceParts, terraceStep, westTerraceFurniture, westTerraceParts } from './terrace'
 import { createEntranceFixture, createTerraceFixture, seatExteriorWallFixture } from './exteriorFixtures'
 import { createTerraceShade } from './terraceShadeMesh'
+import { createTerraceLounger } from './terraceLoungerMesh'
 import type { TerraceShade } from './terraceShade'
 import { createUtilityMesh } from './utilityMeshes'
 import { heatingServiceDetails, utilityAccessory } from './utilityAccessories'
@@ -393,6 +394,9 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       const finish = item.sofaLayout ? { ...furnitureFinishes, linen: sofaDCover, frame: sofaDBase } : item.id.startsWith('kitchen-stool-') ? { ...furnitureFinishes, legs: stoolOak } : furnitureFinishes
       group.add(livingFurniture(item, elevation, finish, item.kind === 'table' && item.color ? mat(item.color) : item.id === 'dining' || item.id.startsWith('kitchen-stool-') ? calmOak : timber))
       if (accents && (item.id === 'dining' || item.id === 'coffee') && kind === 'table') group.add(accents.tabletop(item, elevation))
+    } else if (item.id === 'terrace-lounger') {
+      const fabricFinish=fabric(item.color??'#a9ad99');fabricFinish.side=THREE.DoubleSide
+      group.add(createTerraceLounger(item,elevation,calmOak,fabricFinish,dark))
     } else if (kind === 'chaise') {
       surface(.1, .2, timber, true); surface(.3, .18, linen, true)
     } else if (item.id === tylkoId) {

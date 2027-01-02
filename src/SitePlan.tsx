@@ -1,7 +1,7 @@
 import TerraceShadePlan from './TerraceShadePlan'
 import type { TerraceShade } from './terraceShade'
 import {doubleCarport,doubleBikes} from './doubleStudy'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import { MapPinned, Ruler, Sprout, Trash2 } from 'lucide-react'
 import { boundaryDistance, boundaryZ, partnerEnvelope, siteBasementEnvelope, siteBoundary, siteHouseRect, siteDivision, siteHouseEnvelope, siteParcels } from './context'
@@ -18,6 +18,8 @@ import { neighborhoodParcels, neighborhoodRoads } from './neighborhoodLayout'
 import { siteEntrySteps, siteLightWells, splashStripParts } from './splashStrip'
 import { entryRecessStudy, entryStorageBench } from './entryRecess'
 import { house, housePlacement } from './model'
+import {designFamilyGarden} from './familyGarden'
+import type {GardenStyle} from './gardenStyle'
 
 type Point = [number, number]
 
@@ -47,7 +49,8 @@ function Dimension({ start, end, offset = 0, label, labelSize = .34 }: { start: 
   </g>
 }
 
-export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom, entryRecess = false, terraceShade = 'none' }: { dimensions: boolean; zoom: number; selected: string; onSelect: (item: SiteItem) => void; onZoom: (zoom: number) => void; entryRecess?: boolean; terraceShade?: TerraceShade }) {
+export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom, entryRecess = false, terraceShade = 'none', gardenStyle = 'simple' }: { dimensions: boolean; zoom: number; selected: string; onSelect: (item: SiteItem) => void; onZoom: (zoom: number) => void; entryRecess?: boolean; terraceShade?: TerraceShade; gardenStyle?: GardenStyle }) {
+  const goal=useMemo(()=>gardenStyle==='family'?designFamilyGarden().footballGoal:undefined,[gardenStyle])
   const svgRef = useRef<SVGSVGElement>(null)
   const [setbackLabelSize, setSetbackLabelSize] = useState(.34)
   const [pan, setPan] = useState({ x: 0, z: 0 })
@@ -169,6 +172,12 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom,
         <title>Zaun: {metres(lineLength(start, end))}</title><path d={`M${start} L${end}`} stroke="#52665e" strokeWidth=".1" strokeDasharray=".16 .07" />
         {dimensions && !setbacks && lineLength(start, end) > .5 && <Dimension start={start} end={end} offset={side === 2 ? .7 : -.8} label={`Zaun ${metres(lineLength(start, end))}`} />}
       </g>)}
+      {goal && <g data-site-football-goal="true" pointerEvents="none">
+        <title>KIPSTA Classic 500 M · 1,80 × 1,20 m; Toröffnung zur Spielwiese</title>
+        <rect x={goal.rect.x} y={goal.rect.z} width={goal.rect.width} height={goal.rect.depth} fill="#f3f5ef" fillOpacity=".30" stroke="#828c88" strokeWidth=".038"/>
+        <path d={`M${goal.rect.x},${goal.rect.z}h${goal.rect.width}`} stroke="#2846ac" strokeWidth=".045"/>
+        {Array.from({length:5},(_,i)=><line key={i} x1={goal.rect.x+goal.rect.width*(i+1)/6} x2={goal.rect.x+goal.rect.width*(i+1)/6} y1={goal.rect.z+goal.rect.depth*.36} y2={goal.rect.z+goal.rect.depth} stroke="#828c88" strokeWidth=".018" strokeDasharray=".05 .05"/>)}
+      </g>}
       {gardenOpen && <GardenAreaLayer display={gardenDisplay} />}
       {setbacks && selectedHouse && <g data-setbacks={selectedHouse} pointerEvents="none" role="group" aria-label={selectedHouse === 'east' ? 'Abstandsflächen laut EG-Entwurf' : 'Abstandsflächen West, Modellannahme'}>
         <title>{selectedHouse === 'east' ? 'EG-Beiblatt zum E3, Lage aus E3.1: 3,27 m an den Traufen, bis 4,27 m am Ostgiebel. Keine eingezeichnete Fläche an der Trennwand. Nicht mit einem Genehmigungsnachweis gleichzusetzen.' : 'Vorläufiges Modell des Westhauses: 0,4 H, mindestens 3 m, freies Versatzstück vorsorglich mitgerechnet. Kein Genehmigungsnachweis.'} Rot: außerhalb der in der App dargestellten Grundstückshälfte.</title>

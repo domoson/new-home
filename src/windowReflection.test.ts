@@ -1,6 +1,6 @@
 import {expect,test} from 'vitest'
 import * as T from 'three'
-import {coplanar,glassPlane,terraceReflectionOpening,windowFresnel,createWindowReflections,displayReflectionAlpha} from './windowReflection'
+import {coplanar,glassPlane,terraceReflectionOpening,windowFresnel,createWindowReflections,displayReflectionAlpha,reflectionCrop} from './windowReflection'
 import {clearRasterGlazing} from './windowGlazing'
 
 test('Schlick reflectance is symmetric, weak face on and stronger oblique',()=>{
@@ -40,7 +40,7 @@ test('nonregistered glazing remains transparent and unchanged when a reflection 
   pane.geometry.dispose();glass.dispose()
 })
 
-test('one pass, visibility and shadow flags restore, mobile camera-only reuse, actual state and sash change refresh',()=>{
+test('high-quality pass, visibility and shadow flags restore; camera motion, state and sash change refresh',()=>{
   const scene=new T.Scene(),home=new T.Group();home.name='house-east';scene.add(home)
   const glass=clearRasterGlazing(),pane=new T.Mesh(new T.BoxGeometry(1.6,2,.03),glass);pane.userData.glazing=true;pane.userData.terraceReflection=true;pane.position.set(1,1,3);home.add(pane)
   const hidden=new T.Mesh(new T.BoxGeometry(.03,.03,.03),glass);hidden.userData.glazing=true;hidden.visible=false;home.add(hidden)
@@ -51,16 +51,17 @@ test('one pass, visibility and shadow flags restore, mobile camera-only reuse, a
     getRenderTarget:()=>target,setRenderTarget:(value:any)=>{target=value},getViewport:(v:T.Vector4)=>v.set(0,0,640,480),getScissor:(v:T.Vector4)=>v.set(0,0,640,480),getScissorTest:()=>false,setViewport:()=>{},setScissor:()=>{},setScissorTest:()=>{},
     render:()=>{expect(pane.visible).toBe(false);expect(hidden.visible).toBe(false);shadowOnPass.push(fake.shadowMap.needsUpdate);draws++;fake.shadowMap.needsUpdate=false}}
   const r=createWindowReflections(home,true),draw=(key:string,now:number)=>r.update(fake as unknown as T.WebGLRenderer,scene,camera,key,now)
-  expect(draw('a',1000)).toBe(true);expect(draws).toBe(1);expect(r.stats()).toMatchObject({passes:1,active:1,target:[480,360],lastPassCalls:44})
+  expect(draw('a',1000)).toBe(true);expect(draws).toBe(1);expect(r.stats()).toMatchObject({passes:1,active:1,quality:"high",lastPassCalls:44})
   expect(target).toBeNull();expect(pane.visible).toBe(true);expect(hidden.visible).toBe(false);expect(fake.xr.enabled).toBe(true);expect(fake.shadowMap.needsUpdate).toBe(false);expect(shadowOnPass).toEqual([true])
   expect(draw('a',1010)).toBe(true);expect(draws).toBe(1)
-  camera.position.x+=.03;camera.lookAt(pane.position);expect(draw('a',1040)).toBe(true);expect(draws).toBe(1)
-  expect(draw('b',1041)).toBe(true);expect(draws).toBe(2)
-  fake.shadowMap.needsUpdate=true;expect(draw('b',1042)).toBe(true);expect(draws).toBe(3);expect(shadowOnPass.at(-1)).toBe(true)
-  pane.rotation.y=.3;expect(draw('b',1043)).toBe(true);expect(draws).toBe(4)
-  camera.position.x+=.03;camera.lookAt(pane.position);expect(draw('b',1150)).toBe(true);expect(draws).toBe(5)
-  expect(r.update(fake as unknown as T.WebGLRenderer,scene,camera,'b',1151,true)).toBe(true);expect(draws).toBe(6)
-  camera.position.set(1,1,-20);camera.lookAt(pane.position);expect(draw('b',1250)).toBe(false);expect(pane.material).toBe(glass);expect(draws).toBe(6)
+  camera.position.x+=.03;camera.lookAt(pane.position);expect(draw('a',1040)).toBe(true);expect(draws).toBe(2)
+  expect(draw('b',1041)).toBe(true);expect(draws).toBe(3)
+  fake.shadowMap.needsUpdate=true;expect(draw('b',1042)).toBe(true);expect(draws).toBe(4);expect(shadowOnPass.at(-1)).toBe(true)
+  pane.rotation.y=.3;expect(draw('b',1043)).toBe(true);expect(draws).toBe(5)
+  camera.position.x+=.03;camera.lookAt(pane.position);expect(draw('b',1150)).toBe(true);expect(draws).toBe(6)
+  expect(r.update(fake as unknown as T.WebGLRenderer,scene,camera,'b',1151,true)).toBe(true);expect(draws).toBe(7)
+  camera.position.set(1,1,-20);camera.lookAt(pane.position);expect(draw('b',1250)).toBe(true);expect(draws).toBe(8)
+  camera.lookAt(1,1,-30);expect(draw('b',1350)).toBe(false);expect(pane.material).toBe(glass);expect(draws).toBe(8)
   r.dispose();hidden.geometry.dispose();pane.geometry.dispose();glass.dispose()
 })
 
@@ -72,4 +73,34 @@ test('a hidden-layer static batch original still blocks a reflection ray through
   const r=createWindowReflections(home,true)
   expect(r.update({} as T.WebGLRenderer,scene,camera)).toBe(false);expect(r.stats()).toMatchObject({passes:0,active:0,failed:false})
   r.dispose();for(const mesh of [wall,pane]){mesh.geometry.dispose();mesh.material.dispose()}
+})
+
+test('cropped high render retains exactly the same projected pixels per NDC unit, even for narrow edge-on panes',()=>{
+  const proj=new T.Matrix4(),bounds=(width:number)=>[new T.Box3(new T.Vector3(-width/2,-.6,0),new T.Vector3(width/2,.6,0))]
+  const broad=reflectionCrop(bounds(1.3),proj,1280,1920),edge=reflectionCrop(bounds(.012),proj,1280,1920)
+  expect(edge.w).toBeLessThan(broad.w)
+  for(const c of [broad,edge]){
+    expect(c.transform.elements[0]*c.w).toBeCloseTo(1280,8)
+    expect(c.transform.elements[5]*c.h).toBeCloseTo(1920,8)
+  }
+})
+test('both visible perpendicular planes get independent high quality passes at grazing angles, with stable resolution during motion',()=>{
+  const scene=new T.Scene(),home=new T.Group();home.name='house-east';scene.add(home)
+  const make=(w:number,h:number,d:number,x:number,z:number)=>{
+    const pane=new T.Mesh(new T.BoxGeometry(w,h,d),clearRasterGlazing());pane.userData.glazing=true;pane.userData.terraceReflection=true;pane.position.set(x,1.3,z);home.add(pane);return pane
+  }
+  const a=make(.03,1.8,1.4,7.2,9.3),b=make(1.4,1.8,.03,6,10.59)
+  const cam=new T.PerspectiveCamera(82,1,.025,90);cam.position.set(8.7,1.4,12.1);cam.lookAt(6.7,1.3,9.9)
+  let target:T.WebGLRenderTarget|null=null,size=480,draws=0
+  const fake={shadowMap:{autoUpdate:false,needsUpdate:false},xr:{enabled:true},autoClear:true,extensions:{has:()=>false},
+    info:{render:{calls:10,triangles:20}},state:{buffers:{depth:{setMask:()=>{}}}},getDrawingBufferSize:(v:T.Vector2)=>v.set(size,size),
+    getRenderTarget:()=>target,setRenderTarget:(value:T.WebGLRenderTarget|null)=>{target=value},getViewport:(v:T.Vector4)=>v.set(0,0,size,size),getScissor:(v:T.Vector4)=>v.set(0,0,size,size),getScissorTest:()=>false,setViewport:()=>{},setScissor:()=>{},setScissorTest:()=>{},
+    render:()=>{expect(a.visible).toBe(false);expect(b.visible).toBe(false);draws++}}
+  const r=createWindowReflections(home,true,()=>false,()=>.5,()=>'',()=>[640,640]),draw=(now:number)=>r.update(fake as unknown as T.WebGLRenderer,scene,cam,'same',now)
+  expect(draw(1000)).toBe(true);expect(r.stats()).toMatchObject({active:2,passes:2,quality:'high'});expect(a.material).not.toBe(b.material)
+  const targets=r.stats().targets
+  size=640;r.setMoving(false);expect(draw(1010)).toBe(true);expect(r.stats().targets).toEqual(targets);expect(draws).toBe(2)
+  r.setMoving(true);size=320;cam.position.set(7.23,1.4,12.1);cam.lookAt(6.7,1.3,9.9)
+  expect(draw(1020)).toBe(true);expect(r.stats()).toMatchObject({active:2,passes:4,quality:'high'});expect(a.material).not.toBe(b.material)
+  r.dispose();for(const mesh of [a,b]){mesh.geometry.dispose();mesh.material.dispose()}
 })

@@ -7,6 +7,7 @@ import { createContextTree } from './contextTree'
 import { createShrub, createLeafLobe, seededRandom, foliageFinish } from './outdoorFoliage'
 import { metricUV } from './outdoorSurfaces'
 import { designFamilyGarden, type FamilyGardenPlan, type GardenPlant } from './familyGarden'
+import {createFootballGoal} from './footballGoalMesh'
 
 type MaterialFactory=(color:string,map?:THREE.Texture)=>THREE.MeshStandardMaterial
 const v=(x:number,y:number,z:number)=>new THREE.Vector3(x,y,z)
@@ -368,5 +369,6 @@ export function createFamilyGarden(material:MaterialFactory,textures:THREE.Textu
     }
     root.add(model)
   }
+  if(plan.footballGoal)root.add(createFootballGoal(plan.footballGoal,ground,material))
   return root
 }

@@ -3,6 +3,7 @@ import {gardenObstacles,type GardenPoint} from './gardenAreas'
 import {rectCorners,streetPoint,e3DrivewayPolygon} from './parking'
 import {terraceParts,terracePlantBed,terraceStep,outdoorHeatPump} from './terrace'
 import type { Rect } from './model'
+import {footballGoalPlacement,type FootballGoalPlacement} from './footballGoal'
 
 export type GardenPolygon=GardenPoint[]
 export type BedKind='south'|'north'|'herbs'|'berries'|'terrace'|'border'
@@ -11,7 +12,7 @@ export type GardenPlantKind='grass'|'flower'|'shrub'|'berry'|'herb'|'groundcover
 export type GardenPlant={id:string;bed:string;kind:GardenPlantKind;x:number;z:number;width:number;depth:number;height:number;tone:number;canopy?:'upright'|'multi-stem'|'loose'}
 export type GardenElement={id:string;kind:'sandbox'|'tree'|'bench'|'log';rect:Rect;height:number}
 export type GardenScreen={id:string;start:GardenPoint;end:GardenPoint;width:number;height:number;form:'broad'|'upright'|'mound';tone:number;points:GardenPolygon}
-export type FamilyGardenPlan={beds:GardenBed[];plants:GardenPlant[];elements:GardenElement[];screens:GardenScreen[];lawn:Rect|undefined;lawnArea:number}
+export type FamilyGardenPlan={beds:GardenBed[];plants:GardenPlant[];elements:GardenElement[];screens:GardenScreen[];lawn:Rect|undefined;lawnArea:number;footballGoal?:FootballGoalPlacement}
 
 const signed=(a:GardenPoint,b:GardenPoint,p:GardenPoint)=>(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0])
 const edges=(p:GardenPolygon)=>p.map((a,i)=>[a,p[(i+1)%p.length]] as [GardenPoint,GardenPoint])
@@ -273,5 +274,7 @@ export function designFamilyGarden():FamilyGardenPlan {
     }
   }
 
-  return {beds,plants:plants.length<=275?plants:beds.flatMap(b=>plants.filter(p=>p.bed===b.id).slice(0,Math.ceil(275/beds.length))),elements,screens,lawn,lawnArea:lawn?polygonArea(rectCorners(lawn)):0}
+  const proposedGoal=lawn?footballGoalPlacement(lawn):undefined
+  const footballGoal=proposedGoal&&clear(rectCorners(proposedGoal.rect),.12)&&beds.every(b=>gardenPolygonDistance(b.points,rectCorners(proposedGoal.rect))>.04)&&elements.every(e=>gardenPolygonDistance(rectCorners(e.rect),rectCorners(proposedGoal.rect))>.12)?proposedGoal:undefined
+  return {footballGoal,beds,plants:plants.length<=275?plants:beds.flatMap(b=>plants.filter(p=>p.bed===b.id).slice(0,Math.ceil(275/beds.length))),elements,screens,lawn,lawnArea:lawn?polygonArea(rectCorners(lawn)):0}
 }

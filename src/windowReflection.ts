@@ -11,10 +11,6 @@ export const windowFresnel=(cos:number)=>.04+.96*Math.pow(1-T.MathUtils.clamp(Ma
 // dark transmitted image a small linear reflection maps to a visibly larger
 // display signal. This bounded approximation is not exact radiometric blending.
 export const displayReflectionAlpha=(f:number,darkness:number)=>T.MathUtils.lerp(f,Math.sqrt(f),.75*T.MathUtils.clamp(darkness,0,1))
-export type WindowReflectionQuality='performance'|'adaptive'|'high'
-export function readWindowReflectionQuality():WindowReflectionQuality {
-  try {const value=localStorage.getItem('windowReflectionQuality');return value==='performance'||value==='high'?value:'adaptive'} catch{return 'adaptive'}
-}
 export type GlassPlane={point:T.Vector3;normal:T.Vector3;bounds:T.Box3;house:string}
 const shown=(o:T.Object3D|null)=>{for(;o;o=o.parent)if(!o.visible)return false;return true}
 const houseRoot=(o:T.Object3D|null)=>{for(;o;o=o.parent)if(o.name==='house-west'||o.name==='house-east')return o;return null}
@@ -70,18 +66,40 @@ const fragment=/* glsl */`
     if(fallback){
       vec3 ray=reflect(-normalize(cameraPosition-vWorldPoint),normalize(paneNormalWorld));
       vec3 cached=neighborhoodReflection(vWorldPoint,ray);
-      float edge=min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y));
-      reflected=mix(cached,reflected,valid?smoothstep(0.,.08,edge):0.);
+      reflected=valid?reflected:cached;
     }
     gl_FragColor=exteriorHeight < -1.5 ? vec4(reflected,alpha)
       : exteriorGlass(reflected,abs(dot(n,v)),exteriorHeight,length(vEyeView));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`
-type Candidate={mesh:T.Mesh;plane:GlassPlane;score:number;outside:boolean}
-/** Exactly one visible coplanar group and one explicitly low-resolution pass.
- * Other panes use the shared sky shader. No changes to native mirror targets. */
-export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTarget=()=>false,sunHeight?:()=>number,environmentKey=()=>'environment'){
+type Candidate={mesh:T.Mesh;plane:GlassPlane;outside:boolean}
+type ReflectionPass={target:T.WebGLRenderTarget;material:T.ShaderMaterial;matrix:T.Matrix4;camera:T.Matrix4;projection:T.Matrix4;state:string;planeKey:string}
+const clipPadding=12,allocationTile=64
+/** Crop every exact reflection to its visible projected pane bounds. Pixel
+ * density is the same as the full high-quality allocation at every angle;
+ * narrower views consume fewer pixels without downsampling the visible glass. */
+export function reflectionCrop(bounds:T.Box3[],projection:T.Matrix4,fullWidth:number,fullHeight:number){
+  let x0=1,y0=1,x1=-1,y1=-1,unsafe=false
+  const p=new T.Vector4()
+  for(const b of bounds)for(const x of [b.min.x,b.max.x])for(const y of [b.min.y,b.max.y])for(const z of [b.min.z,b.max.z]){
+    p.set(x,y,z,1).applyMatrix4(projection)
+    if(p.w<=.00001){unsafe=true;continue}
+    x0=Math.min(x0,p.x/p.w);y0=Math.min(y0,p.y/p.w);x1=Math.max(x1,p.x/p.w);y1=Math.max(y1,p.y/p.w)
+  }
+  if(unsafe||x1<x0||y1<y0){x0=y0=-1;x1=y1=1}
+  // Round to whole high-resolution pixels plus margin, so the exact image
+  // extends beyond pane edges including multisampling / subpixel motion.
+  const a=T.MathUtils.clamp(Math.floor(((x0+1)*fullWidth/2-clipPadding)/allocationTile)*allocationTile,0,fullWidth-1)
+  const b=T.MathUtils.clamp(Math.ceil(((x1+1)*fullWidth/2+clipPadding)/allocationTile)*allocationTile,a+1,fullWidth)
+  const c=T.MathUtils.clamp(Math.floor(((y0+1)*fullHeight/2-clipPadding)/allocationTile)*allocationTile,0,fullHeight-1)
+  const d=T.MathUtils.clamp(Math.ceil(((y1+1)*fullHeight/2+clipPadding)/allocationTile)*allocationTile,c+1,fullHeight)
+  const w=b-a,h=d-c,hx=w/fullWidth,hy=h/fullHeight,cx=(a+b)/fullWidth-1,cy=(c+d)/fullHeight-1
+  return {w,h,transform:new T.Matrix4().set(1/hx,0,0,-cx/hx,0,1/hy,0,-cy/hy,0,0,1,0,0,0,0,1)}
+}
+/** Render each actually visible coplanar group at a stable high pixel
+ * density; crop the raster instead of dropping a plane due to grazing angle. */
+export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTarget=()=>false,sunHeight?:()=>number,environmentKey=()=>'environment',restSize?:()=>[number,number]){
   const neighborhood=createWindowEnvironment(mobile),noEnvironment=makeWindowEnvironment()
   const environments=new Map<T.Mesh,WindowEnvironmentUniforms>()
   const panes:T.Mesh[]=[],occluders:T.Mesh[]=[]
@@ -97,97 +115,123 @@ export function createWindowReflections(model:T.Object3D,mobile:boolean,linearTa
       const environment=(o.material as T.Material).userData.windowEnvironment as WindowEnvironmentUniforms|undefined
       if(environment){environments.set(o,environment);neighborhood.register(host,center,environment)}}
   })
-  let target:T.WebGLRenderTarget|undefined,disposed=false,failure=false,passes=0,reused=0,lastPassCalls=0,lastPassTriangles=0,active:T.Mesh[]=[]
-  let quality:WindowReflectionQuality='adaptive',moving=true,lastQuality='',needsPlanar=false;let lastRefresh=-Infinity,lastState='',lastPlaneKey='';const lastCamera=new T.Matrix4(),lastProjection=new T.Matrix4()
-  const original=new Map<T.Mesh,T.Material|T.Material[]>()
-  const reflectedCamera=new T.PerspectiveCamera(),matrix=new T.Matrix4(),point=new T.Vector3(),eye=new T.Vector3(),look=new T.Vector3(),up=new T.Vector3()
+  let disposed=false,failure=false,passes=0,reused=0,lastPassCalls=0,lastPassTriangles=0,active:T.Mesh[]=[]
+  let moving=true
+  const cache=new Map<string,ReflectionPass>(),original=new Map<T.Mesh,T.Material|T.Material[]>()
+  const reflectedCamera=new T.PerspectiveCamera(),point=new T.Vector3(),eye=new T.Vector3(),look=new T.Vector3(),up=new T.Vector3()
   const frustum=new T.Frustum(),pv=new T.Matrix4(),viewport=new T.Vector4(),scissor=new T.Vector4(),bufferSize=new T.Vector2()
   const raycaster=new T.Raycaster(),hits:T.Intersection[]=[]
-  const material=new T.ShaderMaterial({name:'TerraceWindowReflection',vertexShader:vertex,fragmentShader:fragment,uniforms:{reflectionImage:{value:null},reflectionMatrix:{value:matrix},paneNormalWorld:{value:new T.Vector3()},darkTransmission:{value:0},exteriorHeight:{value:-2},...noEnvironment},transparent:true,opacity:1,depthWrite:false,side:T.FrontSide})
   const restore=()=>{for(const mesh of active){const m=original.get(mesh);if(m)mesh.material=m;original.delete(mesh)}active=[]}
+  const disposePass=(p:ReflectionPass)=>{p.target.dispose();p.material.dispose()}
+  const clear=()=>{restore();for(const p of cache.values())disposePass(p);cache.clear()}
+  const blocked=(p:T.Vector3)=>{
+    const dist=p.distanceTo(eye)
+    if(dist<=.04)return false
+    raycaster.set(eye,point.copy(p).sub(eye).divideScalar(dist));raycaster.near=.025;raycaster.far=dist-.025
+    for(const b of occluders){if(!shown(b)||(!b.layers.test(reflectedCamera.layers)&&!b.userData.staticBatchOriginal))continue;hits.length=0;b.raycast(raycaster,hits);if(hits.length)return true}
+    return false
+  }
   const visible=(c:Candidate)=>{
-    const p=c.plane.point,dist=p.distanceTo(eye); if(dist>.02){raycaster.set(eye,point.copy(p).sub(eye).divideScalar(dist));raycaster.near=.03;raycaster.far=dist-.05
-      for(const b of occluders){if(!shown(b)||(!b.layers.test(reflectedCamera.layers)&&!b.userData.staticBatchOriginal))continue;hits.length=0;b.raycast(raycaster,hits);if(hits.length)return false}}
-    return true
+    if(!blocked(c.plane.point))return true
+    // A window behind a partial obstruction is still visible at an edge.
+    const box=c.mesh.geometry.boundingBox!,size=box.getSize(new T.Vector3()),center=box.getCenter(new T.Vector3())
+    const axis=size.x<=size.y&&size.x<=size.z?0:size.y<=size.z?1:2
+    const [u,v]=[0,1,2].filter(a=>a!==axis)
+    for(const i of [-.42,.42])for(const j of [-.42,.42]){
+      const p=center.clone();p.setComponent(u,p.getComponent(u)+size.getComponent(u)*i);p.setComponent(v,p.getComponent(v)+size.getComponent(v)*j);p.applyMatrix4(c.mesh.matrixWorld)
+      if(frustum.containsPoint(p)&&!blocked(p))return true
+    }
+    return false
+  }
+  const makePass=(renderer:T.WebGLRenderer,w:number,h:number)=>{
+    const matrix=new T.Matrix4(),target=new T.WebGLRenderTarget(w,h,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,samples:0})
+    const material=new T.ShaderMaterial({name:'TerraceWindowReflection',vertexShader:vertex,fragmentShader:fragment,uniforms:{reflectionImage:{value:target.texture},reflectionMatrix:{value:matrix},paneNormalWorld:{value:new T.Vector3()},darkTransmission:{value:0},exteriorHeight:{value:-2},...makeWindowEnvironment()},transparent:true,opacity:1,depthWrite:false,side:T.FrontSide})
+    return {matrix,target,material,camera:new T.Matrix4(),projection:new T.Matrix4(),state:'',planeKey:''}
   }
   function renderReflection(renderer:T.WebGLRenderer,scene:T.Scene,camera:T.Camera,stateKey='',now=performance.now(),force=false){
-    lastPassCalls=lastPassTriangles=0;needsPlanar=false;if(disposed||!(camera instanceof T.PerspectiveCamera)||!panes.length){restore();return false}
+    lastPassCalls=lastPassTriangles=0
+    if(disposed||failure||!(camera instanceof T.PerspectiveCamera)||!panes.length){clear();return false}
+    restore()
     scene.updateMatrixWorld();camera.updateMatrixWorld();eye.setFromMatrixPosition(camera.matrixWorld)
     reflectedCamera.layers.mask=camera.layers.mask
     frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
-    const candidates:Candidate[]=[],wanted=new Set<string>(['house-east'])
-    for(const mesh of panes){if(!shown(mesh)||!mesh.layers.test(camera.layers))continue
+    const candidates:Candidate[]=[],wanted=new Set<string>()
+    for(const mesh of panes){
+      if(!shown(mesh)||!mesh.layers.test(camera.layers))continue
       const center=centers.get(mesh)
       const outside=!!center&&(Math.abs(eye.x-center.x)>house.width/2||Math.abs(eye.z-center.z)>house.depth/2||eye.y>9.6)
       const exterior=outside&&!!sunHeight
-      const plane=glassPlane(mesh,eye),dist=plane.point.distanceTo(eye)
-      const exteriorFacing=exterior&&plane.normal.dot(point.copy(plane.point).sub(center!))>.35
-      if(exteriorFacing&&frustum.intersectsBox(plane.bounds)&&environments.has(mesh))wanted.add(plane.house)
-      if(!mesh.userData.terraceReflection&&(!exterior||sunHeight!()<-.09))continue
-      if(dist>(exterior?24:mobile?6:9)||dist<.16||!frustum.intersectsBox(plane.bounds))continue
+      const plane=glassPlane(mesh,eye)
+      if(!frustum.intersectsBox(plane.bounds))continue
       if(exterior&&plane.normal.dot(point.copy(plane.point).sub(center!))<.35)continue
-      const s=plane.bounds.getSize(new T.Vector3()),a=Math.max(s.x*s.y,s.x*s.z,s.y*s.z)
-      const facing=Math.max(.02,plane.normal.dot(eye.clone().sub(plane.point).normalize()))
-      // Conservative projected area estimate, independent of framebuffer DPR.
-      // A tiny pane or almost edge-on plane cannot justify a full scene pass.
-      const halfHeight=Math.tan(T.MathUtils.degToRad(camera.fov*.5))/camera.zoom
-      const projected=plane.point.clone().project(camera)
-      const screenFraction=a*facing/(4*halfHeight*halfHeight*camera.aspect*Math.max(.16,dist*dist))
-      const prominence=1/(1+Math.hypot(projected.x,projected.y))
-      const threshold=(exterior?(mobile?.010:.006):(mobile?.035:.018))*(active.includes(mesh)?.7:1)
-      const score=screenFraction>=threshold?screenFraction*prominence:0
-      candidates.push({mesh,plane,score,outside:exterior})}
-    neighborhood.request(wanted,environmentKey(),now)
-    if(!moving&&neighborhood.capture(renderer,scene,camera,now)){needsPlanar=true;return true}
-    if(failure){restore();return false}
-    // Prefer a previously selected coplanar group until a genuinely more
-    // prominent one appears. Other groups always use the scene cube cache.
-    candidates.sort((a,b)=>b.score*(active.includes(b.mesh)?1.35:1)-a.score*(active.includes(a.mesh)?1.35:1)||a.mesh.id-b.mesh.id)
-    const chosen=candidates.find(c=>c.score>0&&visible(c));if(!chosen){restore();return false}
-    material.uniforms.exteriorHeight.value=chosen.outside?sunHeight!():-2
-    const group=candidates.filter(c=>c.outside===chosen.outside&&coplanar(c.plane,chosen.plane)).map(c=>c.mesh).sort((a,b)=>a.id-b.id)
-    const {point:p,normal:n}=chosen.plane
-    const planeKey=JSON.stringify([n.toArray().map(v=>Math.round(v*100000)),...group.map(o=>[o.id,...o.matrixWorld.elements.map(v=>Math.round(v*100000))])])
-    const high=quality==='high'||(quality==='adaptive'&&!moving)||force
-    const tier=high?'high':'low'
-    const same=lastQuality===tier&&target&&active.length===group.length&&group.every(o=>active.includes(o))&&lastPlaneKey===planeKey&&lastState===stateKey&&!renderer.shadowMap.needsUpdate
-    if(!force&&same&&(lastCamera.equals(camera.matrixWorld)&&lastProjection.equals(camera.projectionMatrix)||!high&&(mobile||chosen.outside)&&now-lastRefresh<(mobile?45:32))){reused++;return true}
-    restore();material.uniforms.paneNormalWorld.value.copy(n);Object.assign(material.uniforms,environments.get(chosen.mesh)??noEnvironment)
-    const host=houseRoot(chosen.mesh),local=host?.worldToLocal(eye.clone())
-    const inside=local&&local.x>house.west&&local.x<house.east&&local.z>house.north&&local.z<house.south
-    const luminance=scene.background instanceof T.Color?scene.background.r*.2126+scene.background.g*.7152+scene.background.b*.0722:1
-    // The HDR walkthrough composites in linear space before tone mapping.
-    // Only the direct-to-display fallback needs the darkness approximation.
-    material.uniforms.darkTransmission.value=inside&&!linearTarget()?1-T.MathUtils.smoothstep(luminance,.015,.12):0
-    const reflect=(v:T.Vector3)=>v.sub(p).reflect(n).add(p)
-    reflectedCamera.position.copy(reflect(eye.clone()));camera.getWorldDirection(look);look.add(eye);reflect(look)
-    up.set(0,1,0).transformDirection(camera.matrixWorld).reflect(n);reflectedCamera.up.copy(up);reflectedCamera.lookAt(look)
-    reflectedCamera.near=camera.near;reflectedCamera.far=camera.far;reflectedCamera.updateMatrixWorld();reflectedCamera.projectionMatrix.copy(camera.projectionMatrix)
-    const plane=new T.Plane().setFromNormalAndCoplanarPoint(n,p).applyMatrix4(reflectedCamera.matrixWorldInverse)
-    const clip=new T.Vector4(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant),e=reflectedCamera.projectionMatrix.elements
-    const q=new T.Vector4((Math.sign(clip.x)+e[8])/e[0],(Math.sign(clip.y)+e[9])/e[5],-1,(1+e[10])/e[14]);const denom=clip.dot(q)
-    if(Math.abs(denom)<.00001)return false
-    clip.multiplyScalar(2/denom);e[2]=clip.x;e[6]=clip.y;e[10]=clip.z+1-.003;e[14]=clip.w
-    reflectedCamera.projectionMatrixInverse.copy(reflectedCamera.projectionMatrix).invert()
-    matrix.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(reflectedCamera.projectionMatrix).multiply(reflectedCamera.matrixWorldInverse)
-    renderer.getDrawingBufferSize(bufferSize);const maxWidth=high?1920:mobile?480:640,maxHeight=high?1920:mobile?360:480,scale=Math.min(high?2:1,maxWidth/bufferSize.x,maxHeight/bufferSize.y)
-    const w=Math.max(1,Math.round(bufferSize.x*scale)),h=Math.max(1,Math.round(bufferSize.y*scale))
-    target??=new T.WebGLRenderTarget(w,h,{type:renderer.extensions.has('EXT_color_buffer_float')?T.HalfFloatType:T.UnsignedByteType,depthBuffer:true,samples:0});if(target.width!==w||target.height!==h)target.setSize(w,h)
-    material.uniforms.reflectionImage.value=target.texture
-    const hidden:T.Object3D[]=[]
-    const previous=renderer.getRenderTarget(),xr=renderer.xr.enabled,shadows=renderer.shadowMap.autoUpdate,needsUpdate=renderer.shadowMap.needsUpdate
-    renderer.getViewport(viewport);renderer.getScissor(scissor);const scissorTest=renderer.getScissorTest()
-    try{
-      scene.traverse(o=>{if(!o.visible)return;const m=o instanceof T.Mesh?(Array.isArray(o.material)?o.material:[o.material]):[]
-        if(o.userData.glazing||m.some(x=>x.name==='PlanarMirror')||o.name==='facade-editor'){hidden.push(o);o.visible=false}})
-      renderer.xr.enabled=false;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=needsUpdate
-      renderer.setRenderTarget(target);renderer.state.buffers.depth.setMask(true);if(!renderer.autoClear)renderer.clear();renderer.render(scene,reflectedCamera);passes++;lastPassCalls=renderer.info.render.calls;lastPassTriangles=renderer.info.render.triangles
-    }catch(error){failure=true;console.warn('Terrassenreflexion nicht verfügbar',error)}
-    finally{renderer.setRenderTarget(previous);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.xr.enabled=xr;renderer.shadowMap.autoUpdate=shadows;renderer.shadowMap.needsUpdate=failure?needsUpdate:false;for(const o of hidden)o.visible=true}
-    if(failure)return false
-    lastQuality=tier;lastRefresh=now;lastState=stateKey;lastPlaneKey=planeKey;lastCamera.copy(camera.matrixWorld);lastProjection.copy(camera.projectionMatrix)
-    for(const mesh of group){original.set(mesh,mesh.material);mesh.material=material;active.push(mesh)}return true
+      if(exterior&&environments.has(mesh))wanted.add(plane.house)
+      if(!mesh.userData.terraceReflection&&!exterior)continue
+      // There is no projected-area, distance or view-angle quality cutoff.
+      candidates.push({mesh,plane,outside:exterior})
+    }
+    const environment=environmentKey();stateKey+=':'+environment
+    neighborhood.request(wanted,environment,now)
+    const groups:Candidate[][]=[]
+    for(const c of candidates){const group=groups.find(g=>g[0].outside===c.outside&&coplanar(g[0].plane,c.plane));if(group)group.push(c);else groups.push([c])}
+    const selected=groups.filter(g=>g.some(visible))
+    if(!selected.length){clear();if(!moving)neighborhood.capture(renderer,scene,camera,now);return false}
+    renderer.getDrawingBufferSize(bufferSize)
+    const ref=restSize?.()??[bufferSize.x,bufferSize.y]
+    const rw=Math.max(1,ref[0],force?bufferSize.x:0),rh=Math.max(1,ref[1],force?bufferSize.y:0)
+    const scale=Math.min(2,1920/rw,1920/rh)
+    const fullWidth=Math.max(1,Math.round(rw*scale)),fullHeight=Math.max(1,Math.round(rh*scale))
+    const dirty=renderer.shadowMap.needsUpdate,used=new Set<string>()
+    for(const group of selected){
+      group.sort((a,b)=>a.mesh.id-b.mesh.id)
+      const chosen=group[0],{point:p,normal:n}=chosen.plane
+      const key=group.map(c=>c.mesh.id).join(':')
+      const planeKey=JSON.stringify([n.toArray().map(v=>Math.round(v*100000)),...group.map(c=>c.mesh.matrixWorld.elements.map(v=>Math.round(v*100000)))])
+      const reflect=(v:T.Vector3)=>v.sub(p).reflect(n).add(p)
+      reflectedCamera.position.copy(reflect(eye.clone()));camera.getWorldDirection(look);look.add(eye);reflect(look)
+      up.set(0,1,0).transformDirection(camera.matrixWorld).reflect(n);reflectedCamera.up.copy(up);reflectedCamera.lookAt(look)
+      reflectedCamera.near=camera.near;reflectedCamera.far=camera.far;reflectedCamera.updateMatrixWorld();reflectedCamera.projectionMatrix.copy(camera.projectionMatrix)
+      const plane=new T.Plane().setFromNormalAndCoplanarPoint(n,p).applyMatrix4(reflectedCamera.matrixWorldInverse)
+      const clip=new T.Vector4(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant),e=reflectedCamera.projectionMatrix.elements
+      const q=new T.Vector4((Math.sign(clip.x)+e[8])/e[0],(Math.sign(clip.y)+e[9])/e[5],-1,(1+e[10])/e[14]);const denom=clip.dot(q)
+      if(Math.abs(denom)<.00001)continue
+      clip.multiplyScalar(2/denom);e[2]=clip.x;e[6]=clip.y;e[10]=clip.z+1-.003;e[14]=clip.w
+      const crop=reflectionCrop(group.map(c=>c.plane.bounds),pv.multiplyMatrices(reflectedCamera.projectionMatrix,reflectedCamera.matrixWorldInverse),fullWidth,fullHeight)
+      reflectedCamera.projectionMatrix.premultiply(crop.transform);reflectedCamera.projectionMatrixInverse.copy(reflectedCamera.projectionMatrix).invert()
+      let pass=cache.get(key)
+      const same=!!pass&&pass.target.width===crop.w&&pass.target.height===crop.h&&pass.planeKey===planeKey&&pass.state===stateKey&&pass.camera.equals(camera.matrixWorld)&&pass.projection.equals(camera.projectionMatrix)&&!dirty
+      if(!pass){pass=makePass(renderer,crop.w,crop.h);cache.set(key,pass)}
+      used.add(key)
+      if(!force&&same){reused++}
+      else{
+        if(pass.target.width!==crop.w||pass.target.height!==crop.h)pass.target.setSize(crop.w,crop.h)
+        pass.matrix.set(.5,0,0,.5,0,.5,0,.5,0,0,.5,.5,0,0,0,1).multiply(reflectedCamera.projectionMatrix).multiply(reflectedCamera.matrixWorldInverse)
+        const material=pass.material
+        material.uniforms.paneNormalWorld.value.copy(n);material.uniforms.exteriorHeight.value=chosen.outside?sunHeight!():-2
+        Object.assign(material.uniforms,environments.get(chosen.mesh)??noEnvironment)
+        const host=houseRoot(chosen.mesh),local=host?.worldToLocal(eye.clone())
+        const inside=local&&local.x>house.west&&local.x<house.east&&local.z>house.north&&local.z<house.south
+        const luminance=scene.background instanceof T.Color?scene.background.r*.2126+scene.background.g*.7152+scene.background.b*.0722:1
+        material.uniforms.darkTransmission.value=inside&&!linearTarget()?1-T.MathUtils.smoothstep(luminance,.015,.12):0
+        const hidden:T.Object3D[]=[],previous=renderer.getRenderTarget(),xr=renderer.xr.enabled,shadows=renderer.shadowMap.autoUpdate,needsUpdate=renderer.shadowMap.needsUpdate
+        renderer.getViewport(viewport);renderer.getScissor(scissor);const scissorTest=renderer.getScissorTest()
+        let rendered=false
+        try{
+          scene.traverse(o=>{if(!o.visible)return;const m=o instanceof T.Mesh?(Array.isArray(o.material)?o.material:[o.material]):[];if(o.userData.glazing||m.some(x=>x.name==='PlanarMirror')||o.name==='facade-editor'){hidden.push(o);o.visible=false}})
+          renderer.xr.enabled=false;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=needsUpdate
+          renderer.setRenderTarget(pass.target);renderer.setScissorTest(false);renderer.state.buffers.depth.setMask(true);if(!renderer.autoClear)renderer.clear();renderer.render(scene,reflectedCamera)
+          rendered=true;passes++;lastPassCalls+=renderer.info.render.calls;lastPassTriangles+=renderer.info.render.triangles
+        }finally{
+          renderer.setRenderTarget(previous);renderer.setViewport(viewport);renderer.setScissor(scissor);renderer.setScissorTest(scissorTest);renderer.xr.enabled=xr;renderer.shadowMap.autoUpdate=shadows;renderer.shadowMap.needsUpdate=rendered?false:needsUpdate;for(const o of hidden)o.visible=true
+        }
+        pass.camera.copy(camera.matrixWorld);pass.projection.copy(camera.projectionMatrix);pass.state=stateKey;pass.planeKey=planeKey
+      }
+      for(const {mesh} of group){original.set(mesh,mesh.material);mesh.material=pass.material;active.push(mesh)}
+    }
+    for(const [key,pass] of cache)if(!used.has(key)){disposePass(pass);cache.delete(key)}
+    // Refresh the fallback without displacing any high-quality planar pass.
+    if(!moving)neighborhood.capture(renderer,scene,camera,now)
+    return active.length>0
   }
-  const update=(...args:Parameters<typeof renderReflection>)=>{try{return renderReflection(...args)}catch(error){failure=true;restore();target?.dispose();target=undefined;console.warn('Terrassenreflexion nicht verfügbar',error);return false}}
-  return {update,setQuality(value:WindowReflectionQuality,isMoving:boolean){const changed=quality!==value||moving!==isMoving;quality=value;moving=isMoving;return changed},stats:()=>({passes,reused,lastPassCalls,lastPassTriangles,panes:panes.length,active:active.length,activeMeshes:active.map(o=>o.name||o.parent?.name||String(o.id)),normal:active.length?material.uniforms.paneNormalWorld.value.toArray():null,target:target?[target.width,target.height]:[0,0],failed:failure,environment:neighborhood.stats()}),pending(now:number){return !moving&&(needsPlanar||neighborhood.pending(now))},invalidate(){failure=false;restore();target?.dispose();target=undefined;neighborhood.invalidate()},dispose(){disposed=true;restore();target?.dispose();material.dispose();neighborhood.dispose()}}
+  const update=(...args:Parameters<typeof renderReflection>)=>{try{return renderReflection(...args)}catch(error){failure=true;clear();console.warn('Fensterreflexion nicht verfügbar',error);return false}}
+  return {update,setMoving(value:boolean){const changed=moving!==value;moving=value;return changed},stats:()=>({passes,reused,lastPassCalls,lastPassTriangles,panes:panes.length,active:active.length,activeMeshes:active.map(o=>o.name||o.parent?.name||String(o.id)),normal:active.length?(active[0].material as T.ShaderMaterial).uniforms.paneNormalWorld.value.toArray():null,target:cache.size?[...cache.values()].map(p=>[p.target.width,p.target.height])[0]:[0,0],targets:[...cache.values()].map(p=>[p.target.width,p.target.height]),quality:'high',failed:failure,environment:neighborhood.stats()}),pending(now:number){return !moving&&neighborhood.pending(now)},invalidate(){failure=false;clear();neighborhood.invalidate()},dispose(){disposed=true;clear();neighborhood.dispose()}}
 }

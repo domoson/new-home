@@ -70,10 +70,10 @@ export function createTerraceShade(kind: TerraceShade) {
     // Low, four-segment weighted base keeps the mast off the table and seating.
     box('base-underframe',base.x,shadeDeckY,base.z,base.width,.035,base.depth,dark)
     for(let i=0;i<2;i++)for(let j=0;j<2;j++)
-      box('base-slab',base.x+.012+i*.367,shadeDeckY+.035,base.z+.012+j*.367,.355,.105,.355,stone)
+      box('base-slab',base.x+.012+i*(base.width-.012)/2,shadeDeckY+.035,base.z+.012+j*(base.depth-.012)/2,base.width/2-.018,.105,base.depth/2-.018,stone)
     cylinder('cantilever-mast',vector(px,base.top,pz),vector(px,2.62,pz),.040,metal)
     cylinder('cantilever-arm',vector(px,2.60,pz),vector(cx,peak+.045,cz),.030,metal)
-    cylinder('mast-brace',vector(px,2.15,pz),vector(px+.73,2.67,pz),.018,metal)
+    cylinder('mast-brace',vector(px,2.15,pz),vector(px+(cx-px)*.44,2.65,pz),.018,metal)
     cylinder('suspension',vector(cx,peak+.075,cz),vector(cx,peak-.22,cz),.018,dark)
     sphere('mast-cap',vector(px,2.62,pz),.041,metal)
     const ring=[[-1,-1],[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0]]

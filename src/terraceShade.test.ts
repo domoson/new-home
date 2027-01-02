@@ -30,7 +30,7 @@ const shades=terraceShadeIds.filter(k=>k!=='none')
 test('all four studies stay inside the 13.5 m² deck and keep pulled-out chairs, 80 cm landing and the east route to step unobstructed',()=>{
  expect(terraceArea).toBeCloseTo(13.5)
  const table=terraceFurniture.find(f=>f.id==='terrace-table')!
- const occupied=[table,...terraceFurniture.filter(f=>f.kind==='chair').map(c=>({...c,x:c.x+(c.x<table.x?-.35:.35)}))]
+ const occupied=[table,terraceFurniture.find(f=>f.id==='terrace-lounger')!,...terraceFurniture.filter(f=>f.kind==='chair').map(c=>({...c,x:c.x+(c.x<table.x?-.35:.35)}))]
  const landing={x:terraceMain.x,z:terraceMain.z,width:terraceMain.width,depth:.8}
  const route={x:6.2,z:terraceMain.z,width:1,depth:terraceMain.depth}
  for (const kind of shades){

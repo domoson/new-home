@@ -6,7 +6,7 @@ type Probe={host:T.Object3D;center:T.Vector3;uniforms:Set<WindowEnvironmentUnifo
  * Update at most one face, at most every 90 ms, only while the user is still.
  * Publish the six faces atomically; keep old content during invalidation. */
 export function createWindowEnvironment(mobile:boolean){
-  const probes=new Map<string,Probe>(),size=mobile?128:192,interval=90
+  const probes=new Map<string,Probe>(),size=mobile?512:768,interval=90
   let wanted=new Set<string>(),lastCapture=-Infinity,passes=0,disposed=false
   function register(host:T.Object3D,center:T.Vector3,uniforms:WindowEnvironmentUniforms){
     let p=probes.get(host.name)
