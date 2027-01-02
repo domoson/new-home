@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Box3, Mesh, MeshStandardMaterial, Vector3 } from 'three'
+import { BackSide, Box3, Mesh, MeshStandardMaterial, Raycaster, Vector3 } from 'three'
 import { initialSettings } from './context'
 import { ceilingBeams, ceilingForFloor, createInteriorCeiling, exposedBeam, exposedMountRise, stairCeilingReturns, timberCeilingLevels } from './interiorCeiling'
 import { area, elevations, floorSlabs, house, houseEnvelope, slabThickness, stairOpeningPartsFor } from './model'
@@ -76,6 +76,9 @@ describe('exposed timber ceiling', () => {
       const bay = ceiling.group.getObjectByName('EG-exposed-bay-lining') as Mesh
       const joist = ceiling.group.children[0] as Mesh
       expect(new Box3().setFromObject(bay).min.y).toBeCloseTo(level.bay, 6)
+      // Structural slab's underside group is removed because this plane is
+      // its actual lining. It must cast a direct sun shadow from above.
+      expect(bay.castShadow).toBe(true)
       const materialsInUse = []
       for (const finish of ['beams', 'beams-whitewashed', 'beams-white'] as const) {
         ceiling.set(finish)
@@ -83,6 +86,18 @@ describe('exposed timber ceiling', () => {
         expect(beamMaterial.map === null).toBe(finish === 'beams-white')
         expect(bayMaterial.map).not.toBeNull() // White still shows board joints.
         expect(bay.layers.isEnabled(0)).toBe(true)
+        const oldSide=bayMaterial.side
+        // Three's directional shadow pass defaults to the opposite face
+        // for FrontSide materials. This down-facing plane must be visible
+        // to an elevated sun ray even though the camera sees its underside.
+        bayMaterial.side=bayMaterial.shadowSide??BackSide
+        bay.updateMatrixWorld(true)
+        for(const slope of [.25, .6, 1.5]){
+          const target=new Vector3(4,level.bay,2.7),direction=new Vector3(1,slope,1).normalize()
+          const ray=new Raycaster(target.clone().addScaledVector(direction,8),direction.clone().negate())
+          expect(ray.intersectObject(bay,false)[0]?.point.distanceTo(target)).toBeLessThan(1e-5)
+        }
+        bayMaterial.side=oldSide
         materialsInUse.push(beamMaterial, bayMaterial)
       }
       expect(new Set(materialsInUse).size).toBe(6)

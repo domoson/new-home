@@ -351,7 +351,11 @@ export function createInteriorCeiling(floors: FloorId[], materials: THREE.Materi
       mesh.name = `${floor}-exposed-bay-lining`
       mesh.userData.ceilingFloor = floor
       mesh.position.set(x, underside, z)
-      mesh.receiveShadow = true
+      // The structural slab omits its underside because this lining
+      // supplies that surface at the selected finish height. Cast the
+      // directional shadow from above as well, or sunlight through an
+      // upstairs window can pass the slab and illuminate lower joists.
+      mesh.castShadow = mesh.receiveShadow = true
       mesh.userData.mirrorOccluder = true
       mesh.layers.disable(0)
       group.add(mesh)
