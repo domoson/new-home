@@ -239,6 +239,39 @@ function densePrivacyShrubGeometry(seed:number,form:'broad'|'upright'|'mound'){
   const result=mergeGeometries(parts)!;parts.forEach(p=>p.dispose());result.computeBoundingBox();result.computeBoundingSphere();return result
 }
 
+// Taller garage-side specimens have an actual multilobed upright canopy.
+// Build foliage in metres, not by stretching the ordinary mounded shrub:
+// individual leaf dimensions stay the same as the low companions.
+function garageSpecimenGeometry(p:GardenPlant){
+  const r=seededRandom(44201+p.tone*853),parts:THREE.BufferGeometry[]=[]
+  const w=p.width,d=p.depth,h=p.height,seed=p.tone*477+42144
+  const start=p.canopy==='loose'?.29:.20,levels=Math.ceil((h-start-.18)/.29)
+  const add=(x:number,y:number,z:number,sx:number,sy:number,sz:number,i:number)=>{
+    const lobe=createLeafLobe(seed+i*443,48)
+    lobe.scale(sx,sy,sz);lobe.translate(x,y,z)
+    const a=lobe.attributes.position
+    for(let n=0;n<a.count;n++)a.setXYZ(n,THREE.MathUtils.clamp(a.getX(n),-w*.49,w*.49),THREE.MathUtils.clamp(a.getY(n),0,h),THREE.MathUtils.clamp(a.getZ(n),-d*.49,d*.49))
+    parts.push(lobe)
+  }
+  for(let i=0;i<levels;i++){
+    const t=i/Math.max(1,levels-1),y=THREE.MathUtils.lerp(start,h-.20,t)
+    const taper=1-.32*Math.pow(t,3),angle=i*2.399963+r()*.4
+    const radius=p.canopy==='upright'?.06:p.canopy==='loose'?.17:.12
+    const a=Math.sin(angle)*radius*w,b=Math.cos(angle)*radius*d
+    add(a,y,b,w*(.45+.04*r())*taper,.26+.035*r(),Math.min(.33,d*.47)*taper,i*3)
+    if(i>0&&i<levels-1){
+      // Alternating side crowns take advantage of the elongated footprint,
+      // as the branching of naturally tall shrubs does, rather than
+      // stretching leaves or producing a single rigid column.
+      const offset=d*(p.canopy==='upright'?.20:.23)*(i%2===0?1:-1)*taper
+      add(-a*.5,y-.03,offset,w*.43,.24,Math.min(.30,d*.30)*taper,i*3+1)
+      if(i%2===0||p.canopy!=='loose')
+        add(a*.5,y+.08,-offset*.9,w*.38,.21,Math.min(.27,d*.29)*taper,i*3+2)
+    }
+  }
+  const geo=mergeGeometries(parts)!;parts.forEach(g=>g.dispose());geo.computeBoundingBox();geo.computeBoundingSphere();return geo
+}
+
 export function createFamilyGarden(material:MaterialFactory,textures:THREE.Texture[],woodMap:THREE.Texture,plan=currentFamilyGardenPlan()){
   const root=new THREE.Group();root.name='family-garden';root.userData.gardenLayer='family';root.visible=false
   const ground=construction.terrain,soilMap=organicTexture('family-garden-mulch'),sandMap=organicTexture('family-garden-sand',true)
@@ -304,6 +337,13 @@ export function createFamilyGarden(material:MaterialFactory,textures:THREE.Textu
   const instanced=new Map<string,GardenPlant[]>()
   const berries: GardenPlant[]=[]
   for(const p of plan.plants){
+    if(p.canopy){
+      const specimen=new THREE.Mesh(garageSpecimenGeometry(p),foliageFinish(greens[p.tone]))
+      specimen.name='family-garden-garage-specimen-'+p.id
+      specimen.position.set(p.x,ground+.008,p.z)
+      specimen.castShadow=specimen.receiveShadow=true;specimen.userData.vegetation=true
+      root.add(specimen);continue
+    }
     const k=p.kind+':'+p.tone,list=instanced.get(k)??[];list.push(p);instanced.set(k,list)
     if(p.kind==='berry')berries.push(p)
   }

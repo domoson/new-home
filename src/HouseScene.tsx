@@ -1,5 +1,6 @@
 import {createRoomDetail} from './gi/roomDetail'
 import {createDaySky,solarVector} from './daySky'
+import {fitSiteSunShadow} from './sunShadow'
 import {applyGardenStyle,gardenStyleFor,gardenStyleOptions,gardenStylePatch,type GardenStyle} from './gardenStyle'
 import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged, clampExposureEV, EXPOSURE_EV_MIN, EXPOSURE_EV_MAX, EXPOSURE_EV_STEP } from './lightCalibration'
 import { createWindowReflections, readWindowReflectionQuality, type WindowReflectionQuality } from './windowReflection'
@@ -469,12 +470,6 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
       const sky = new THREE.DirectionalLight('#e5efff', .55); sky.position.set(-8, 35, -12); sky.target.position.set(0, 0, 5)
       sky.castShadow = true; sky.shadow.mapSize.set(2048, 2048); sky.shadow.camera.left = -18; sky.shadow.camera.right = 18; sky.shadow.camera.top = 18; sky.shadow.camera.bottom = -18; sky.shadow.camera.far = 70; sky.shadow.normalBias = .015; sky.shadow.bias = -.0001; scene.add(sky, sky.target)
       const sun = new THREE.DirectionalLight('#fff4d9', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.camera.left = -24; sun.shadow.camera.right = 24; sun.shadow.camera.top = 24; sun.shadow.camera.bottom = -24; sun.shadow.camera.far = 100; sun.shadow.normalBias = .025; sun.shadow.bias = -.00015; sun.target.position.set(1, 0, 6); scene.add(sun, sun.target)
-      // Keep direct shadows useful in an entire site view while concentrating
-      // precision around the actual closed envelope in the walkthrough.
-      const shadowSpan = mode==='walk' ? 13 : 25
-      sun.shadow.camera.left = -shadowSpan; sun.shadow.camera.right = shadowSpan
-      sun.shadow.camera.top = shadowSpan; sun.shadow.camera.bottom = -shadowSpan
-      sun.shadow.camera.updateProjectionMatrix()
       sun.shadow.mapSize.set(mobileDevice ? 1536 : 2048,mobileDevice ? 1536 : 2048)
       sky.castShadow = false
       let renderRequested=true,forceLiveReflection=false
@@ -616,7 +611,8 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         globalFill.visible=false; model.setPreviewFill(0)
         const towardsSun=solarVector(solar)
         atmosphere.update(towardsSun)
-        sun.position.copy(sun.target.position).addScaledVector(towardsSun,45)
+        const depthRange=fitSiteSunShadow(sun,towardsSun)
+        sun.shadow.bias=-.00015*99.5/depthRange
         sun.intensity = levels.sun; sky.intensity = levels.sky
         sun.color.set(solar.altitude < .25 ? '#ffd2a3' : '#fff7e9'); ambient.intensity = levels.ambient
         applyRoomLights(value)

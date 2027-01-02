@@ -1,10 +1,10 @@
 import {test,expect} from 'vitest'
 import type {Mesh} from 'three'
 import {designFamilyGarden,gardenFootprintInside,gardenPolygonDistance,plantFootprint} from './familyGarden'
-import {siteParcels,siteHouseEnvelope} from './context'
+import {siteParcels,siteHouseEnvelope,initialSettings} from './context'
 import {gardenObstacles} from './gardenAreas'
 import {rectCorners,e3DrivewayPolygon} from './parking'
-import {construction} from './model'
+import {construction,makeFloor} from './model'
 
 test('family garden occupies current surveyed parcel without obstructing the entrance, parking, terrace, utility or main lawn',()=>{
  const plan=designFamilyGarden(),lawn=rectCorners(plan.lawn!)
@@ -35,6 +35,17 @@ test('family garden occupies current surveyed parcel without obstructing the ent
    for(const other of plan.screens.slice(i+1))expect(gardenPolygonDistance(screen.points,other.points)).toBeGreaterThan(.25)
  }
  expect(plan.plants.filter(p=>p.bed==='south-perennials'&&p.x>5.95).every(p=>p.height<=.58)).toBe(true)
+ // Exactly three differentiated tall specimens in the existing east bed,
+ // with genuine gaps and no change to the protected play rectangle.
+ const garageSpecimens=plan.plants.filter(p=>p.canopy)
+ expect(garageSpecimens).toHaveLength(3)
+ expect(garageSpecimens.map(p=>p.bed)).toEqual(Array(3).fill('east-mid-border'))
+ expect(garageSpecimens.map(p=>p.height)).toEqual([1.88,2.48,2.12])
+ expect(new Set(garageSpecimens.map(p=>p.canopy)).size).toBe(3)
+ expect(new Set(garageSpecimens.map(p=>p.tone)).size).toBe(3)
+ for(let i=0;i<garageSpecimens.length-1;i++)
+   expect(gardenPolygonDistance(rectCorners(plantFootprint(garageSpecimens[i])),rectCorners(plantFootprint(garageSpecimens[i+1])))).toBeGreaterThan(.20)
+
 })
 
 test('three garden modes preserve visible hardscape and previous planting; family scene is bounded and deterministic',async()=>{
@@ -85,6 +96,42 @@ test('three garden modes preserve visible hardscape and previous planting; famil
        if(new T.Raycaster(eye,cross,0,2.4).intersectObject(group,true).length)occupied++;total++
      }
      expect(occupied/total).toBeGreaterThan(.55) // substantial irregular leafy group, not isolated twigs.
+   }
+   // The kitchen sill is 1.35m above EG, or 1.66m above garden
+   // terrain: the previous roughly 1m bushes could not appear in the
+   // window from standing eye height. Check real mesh visibility rather
+   // than mere nominal heights/bounding boxes or a top-view estimate.
+   const garageSpecimens=designFamilyGarden().plants.filter(p=>p.canopy)
+   const specimenMeshes=garageSpecimens.map(p=>{
+     const mesh=designed.getObjectByName('family-garden-garage-specimen-'+p.id) as Mesh
+     expect(mesh).toBeDefined()
+     expect(mesh.castShadow&&mesh.receiveShadow).toBe(true)
+     const bounds=new T.Box3().setFromObject(mesh),foot=plantFootprint(p)
+     expect(bounds.min.x).toBeGreaterThanOrEqual(foot.x-1e-5)
+     expect(bounds.max.x).toBeLessThanOrEqual(foot.x+foot.width+1e-5)
+     expect(bounds.min.z).toBeGreaterThanOrEqual(foot.z-1e-5)
+     expect(bounds.max.z).toBeLessThanOrEqual(foot.z+foot.depth+1e-5)
+     expect(bounds.max.y-construction.terrain).toBeGreaterThan(p.height*.93)
+     expect(bounds.max.y-construction.terrain).toBeLessThanOrEqual(p.height+.009)
+     return mesh
+   })
+   const house=siteHouseEnvelope()
+   const floor=makeFloor('EG','east',initialSettings.windows,initialSettings.entryRecess,initialSettings.bathPlan,initialSettings.galleryPlan)
+   const kitchenWall=floor.walls.find(w=>w.openings.some(o=>o.id==='e04-kitchen'))!
+   const kitchenWindow=kitchenWall.openings.find(o=>o.id==='e04-kitchen')!
+   const startZ=house.z+kitchenWall.z+kitchenWindow.start
+   // Approximate clear glazing: conservatively inset 7cm around opening.
+   // Standing positions near the island (x=5.0) and sink (x=5.88) plus
+   // three lateral positions in the kitchen; shoot rays to actual leaves.
+   for(const eyeX of [5.0,5.88])for(const offset of [-.5,0,.5]){
+     const eye=new T.Vector3(house.x+eyeX,1.65,startZ+kitchenWindow.width/2+offset)
+     let seen=0,total=0
+     for(let j=0;j<20;j++)for(let i=0;i<60;i++){
+       const point=new T.Vector3(house.x+house.width,kitchenWindow.sill+.07+(kitchenWindow.height-.14)*(j+.5)/20,startZ+.07+(kitchenWindow.width-.14)*(i+.5)/60)
+       if(new T.Raycaster(eye,point.sub(eye).normalize(),0,8).intersectObjects(specimenMeshes,true).length)seen++
+       total++
+     }
+     expect(seen/total).toBeGreaterThan(eyeX===5.0?.075:.055)
    }
    const turf=designed.getObjectByName('family-garden-turf') as import('three').Mesh<import('three').BufferGeometry,import('three').MeshStandardMaterial>
    expect(turf.material.bumpMap).not.toBeNull();expect(turf.material.vertexColors).toBe(true)

@@ -5,6 +5,7 @@ import {materialReflectance} from './textureAlbedo'
 import { INTERIOR_SKY_GAIN, realtimeExposureForSunAltitude, exposureOnlyChanged } from '../lightCalibration'
 import * as T from 'three'
 import {solarVector} from '../daySky'
+import {fitSiteSunShadow} from '../sunShadow'
 import { sunPosition } from '../context'
 import { fixtureLightFactor, fixtureRoom } from '../lampSwitches'
 import type { SceneSettings } from '../context'
@@ -1070,22 +1071,15 @@ export function createRealtimeGi(options:Options){
     const direction=solarVector(solar)
     uniforms.giSunlit.value=day
     const sunStrength=up>0?3.7*Math.min(1,up*3):0
-    const bounds=new T.Box3().setFromPoints(layout.domains.flatMap(d=>[
-      new T.Vector3(0,0,0).applyMatrix4(d.matrix),new T.Vector3(house.width,roofInnerElevation(house.depth/2),house.depth).applyMatrix4(d.matrix)]))
-    const centre=bounds.getCenter(new T.Vector3())
-    sun.target.position.copy(centre);sun.position.copy(centre).addScaledVector(direction,40)
-    sun.target.updateMatrixWorld();sun.updateMatrixWorld()
+    const depthRange=fitSiteSunShadow(sun,direction)
     // The worker already normalizes first-bounce energy separately.
     // Increase beam/sky contrast without multiplying indirect transport.
     sun.intensity=sunStrength*T.MathUtils.lerp(8.15,4.2,T.MathUtils.smoothstep(up,.58,.91));sun.color.set('#ff9c52').lerp(new T.Color('#fff2de'),T.MathUtils.smoothstep(up,.015,.52));sun.castShadow=sunStrength>.001
-    const shadowExtent=Math.max(12,bounds.getSize(new T.Vector3()).length()*.65)
-    const c=sun.shadow.camera
-    c.left=-shadowExtent;c.right=shadowExtent;c.top=shadowExtent;c.bottom=-shadowExtent;c.near=8;c.far=75;c.updateProjectionMatrix()
     const mapSize=Math.min(renderer.capabilities.maxTextureSize,options.mobile?2048:3072)
     if(sun.shadow.mapSize.x!==mapSize){sun.shadow.mapSize.setScalar(mapSize);sun.shadow.map?.dispose();sun.shadow.map=null}
     // Keep the bias below the width of the reveal/roller guides. The old
     // 30 mm normal offset detached the shade shadow from its frame.
-    sun.shadow.radius=1.6;sun.shadow.bias=-.000045;sun.shadow.normalBias=.007
+    sun.shadow.radius=1.6;sun.shadow.bias=-.000045*67/depthRange;sun.shadow.normalBias=.007
     // A real shadowed sun is the only directional exterior light. Hemisphere
     // lights the open landscape; indoor diffuse is replaced by the cache.
     sky.intensity=0;sky.castShadow=false

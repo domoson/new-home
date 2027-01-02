@@ -8,7 +8,7 @@ export type GardenPolygon=GardenPoint[]
 export type BedKind='south'|'north'|'herbs'|'berries'|'terrace'|'border'
 export type GardenBed={id:string;kind:BedKind;points:GardenPolygon;existing?:boolean}
 export type GardenPlantKind='grass'|'flower'|'shrub'|'berry'|'herb'|'groundcover'|'spike'
-export type GardenPlant={id:string;bed:string;kind:GardenPlantKind;x:number;z:number;width:number;depth:number;height:number;tone:number}
+export type GardenPlant={id:string;bed:string;kind:GardenPlantKind;x:number;z:number;width:number;depth:number;height:number;tone:number;canopy?:'upright'|'multi-stem'|'loose'}
 export type GardenElement={id:string;kind:'sandbox'|'tree'|'bench'|'log';rect:Rect;height:number}
 export type GardenScreen={id:string;start:GardenPoint;end:GardenPoint;width:number;height:number;form:'broad'|'upright'|'mound';tone:number;points:GardenPolygon}
 export type FamilyGardenPlan={beds:GardenBed[];plants:GardenPlant[];elements:GardenElement[];screens:GardenScreen[];lawn:Rect|undefined;lawnArea:number}
@@ -217,7 +217,26 @@ export function designFamilyGarden():FamilyGardenPlan {
         const cuts=edges(bed.points).flatMap(([a,c])=>(a[axis]>pos)!==(c[axis]>pos)?[a[other]+(c[other]-a[other])*(pos-a[axis])/(c[axis]-a[axis])]:[]).sort((a,c)=>a-c)
         for(let i=0;i+1<cuts.length;i+=2){
           const lo=cuts[i],hi=cuts[i+1],mid=lo+(hi-lo)*(north?.46:.5)
-          n++;put(north?pos:mid,north?mid:pos,'shrub',Math.min(north?1.10:.87,(hi-lo)*.87),north?.93+r()*.24:.86+r()*.20,Math.floor(r()*5))
+          // The three existing mature specimens opposite the kitchen window
+          // hide the adjacent boundary-garage wall from normal standing eye
+          // height. Keep the bed, play area and lower herbs exactly as before;
+          // vary canopy height, leaf colour and broad crowns, not a hedge.
+          const garageSpecimens = [{height:1.88,tone:2,canopy:'loose',depth:.78},{height:2.48,tone:1,canopy:'upright',depth:1.02},{height:2.12,tone:4,canopy:'multi-stem',depth:.90}] as const
+          const specimen=bed.id==='east-mid-border'?garageSpecimens[Math.round((pos-start-.42)/1.02)]:undefined
+          const defaultHeight=north?.93+r()*.24:.86+r()*.20,defaultTone=Math.floor(r()*5)
+          n++;if(put(north?pos:mid,north?mid:pos,'shrub',Math.min(north?1.10:.87,(hi-lo)*.87),specimen?.height??defaultHeight,specimen?.tone??defaultTone)&&specimen){
+            const plant=rowPlants.at(-1)!
+            plant.canopy=specimen.canopy
+            // Broader crowns follow the garage wall, never the walkway. The
+            // tiny increase is contained inside the existing planted bed.
+            for(let d=specimen.depth;d>plant.depth;d-=.04){
+              const candidate=rectCorners(footprint({...plant,depth:d}))
+              if(gardenFootprintInside(candidate,bed.points,.006)&&clear(candidate,.12)&&outsidePlay(candidate,.02)&&
+                rowPlants.every(other=>other===plant||gardenPolygonDistance(candidate,rectCorners(footprint(other)))>.035)){
+                plant.depth=d;break
+              }
+            }
+          }
         }
       }
     }
