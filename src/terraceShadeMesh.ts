@@ -65,17 +65,24 @@ export function createTerraceShade(kind: TerraceShade) {
     for(const dy of [-.043,.043]) cylinder('fixing',vector(x,y+dy,10.674),vector(x,y+dy,10.684),.008,metal)
   }
   if(kind==='umbrella'){
-    const {bounds,pole,base,eaves,peak}=umbrella
+    const {bounds,pole,base,foundation,ground,mastTop,eaves,peak}=umbrella
     const [px,pz]=pole,cx=bounds.x+bounds.width/2,cz=bounds.z+bounds.depth/2
-    // Low, four-segment weighted base keeps the mast off the table and seating.
-    box('base-underframe',base.x,shadeDeckY,base.z,base.width,.035,base.depth,dark)
-    for(let i=0;i<2;i++)for(let j=0;j<2;j++)
-      box('base-slab',base.x+.012+i*(base.width-.012)/2,shadeDeckY+.035,base.z+.012+j*(base.depth-.012)/2,base.width/2-.018,.105,base.depth/2-.018,stone)
-    cylinder('cantilever-mast',vector(px,base.top,pz),vector(px,2.62,pz),.040,metal)
-    cylinder('cantilever-arm',vector(px,2.60,pz),vector(cx,peak+.045,cz),.030,metal)
-    cylinder('mast-brace',vector(px,2.15,pz),vector(px+(cx-px)*.44,2.65,pz),.018,metal)
+    // Fixed flush ground socket in the planting bed, not a weighted stand
+    // obstructing the decking. The buried block is a planning placeholder,
+    // not a structural specification for this cantilever/wind exposure.
+    box('buried-foundation',foundation.x,ground-.54,foundation.z,foundation.width,.50,foundation.depth,stone)
+    cylinder('socket-flange',vector(px,ground,pz),vector(px,ground+.016,pz),base.width/2,dark)
+    cylinder('socket-sleeve',vector(px,ground+.016,pz),vector(px,base.top,pz),.063,metal)
+    for(const angle of [0,Math.PI/2,Math.PI,3*Math.PI/2]){
+      const x=px+.077*Math.cos(angle),z=pz+.077*Math.sin(angle)
+      cylinder('socket-fixing',vector(x,ground+.016,z),vector(x,ground+.022,z),.008,metal)
+    }
+    cylinder('cantilever-mast',vector(px,base.top,pz),vector(px,mastTop,pz),.046,metal)
+    rail('cantilever-arm',vector(px,mastTop-.022,pz),vector(cx,peak+.045,cz),.074,.095,metal)
+    rail('mast-brace',vector(px,2.10,pz),vector(px+(cx-px)*.44,2.67,pz),.035,.045,metal)
+    sphere('brace-joint',vector(px+(cx-px)*.44,2.67,pz),.029,dark)
     cylinder('suspension',vector(cx,peak+.075,cz),vector(cx,peak-.22,cz),.018,dark)
-    sphere('mast-cap',vector(px,2.62,pz),.041,metal)
+    sphere('mast-cap',vector(px,mastTop,pz),.047,metal)
     const ring=[[-1,-1],[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0]]
       .map(([dx,dz])=>vector(cx+dx*bounds.width/2,eaves,cz+dz*bounds.depth/2))
     // Eight taut panels, small peak and a shallow pitch. Narrow edge binding.
@@ -165,13 +172,13 @@ export function createTerraceShade(kind: TerraceShade) {
   })
   const colliders=layout.supports.flatMap(r=>{
     const cx=r.x+r.width/2,cz=r.z+r.depth/2
-    if(kind==='umbrella')return [shape(cx,shadeDeckY,cz,r.width,r.top,r.depth)]
+    if(kind==='umbrella')return [shape(cx,umbrella.ground,cz,r.width,r.top,r.depth)]
     const post=kind==='sail'?.070:.096
     return [shape(cx,shadeDeckY,cz,r.width,shadeDeckY+.035,r.depth),shape(cx,shadeDeckY+.035,cz,post,r.top,post)]
   })
   if(kind==='umbrella')colliders.push({
-    position:vector(umbrella.pole[0],(umbrella.base.top+2.62)/2,umbrella.pole[1]),
-    size:vector(.08,2.62-umbrella.base.top,.08),rotation:new THREE.Quaternion(),
+    position:vector(umbrella.pole[0],(umbrella.base.top+umbrella.mastTop)/2,umbrella.pole[1]),
+    size:vector(.092,umbrella.mastTop-umbrella.base.top,.092),rotation:new THREE.Quaternion(),
   })
   return {group,colliders,dispose(){group.removeFromParent();group.traverse(o=>{if(o instanceof THREE.Mesh)o.geometry.dispose()});for(const material of materials)material.dispose()}}
 }

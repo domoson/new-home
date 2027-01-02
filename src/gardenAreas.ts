@@ -100,8 +100,9 @@ const eastParking = siteParking.find(p => p.side === 'east')!
 export const gardenObstacles: Polygon[] = [
   e3DrivewayPolygon,
   ...(doubleCarport ? [doubleHousePath] : []),
-  ...[eastParking.roof, eastParking.binAccess, eastParking.bins, ...(eastParking.bikeAccess ? [eastParking.bikeAccess] : [])]
+  ...[eastParking.roof, ...(eastParking.bikeAccess ? [eastParking.bikeAccess] : [])]
     .map(rect => rectCorners(rect).map(([x, z]) => eastParking.point(x, z))),
+  ...[eastParking.binAccessOutline,rectCorners(eastParking.bins)].map(poly=>poly.map(([x,z])=>eastParking.binPoint(x,z))),
   ...[eastParking.open, ...(eastParking.openApron ? [eastParking.openApron] : [])].map(rect=>rectCorners(rect).map(([x,z])=>eastParking.openPoint(x,z))),
   ...[...terraceParts, terraceStep, outdoorHeatPump.pad].filter(rect=>rect.width>0&&rect.depth>0).map(rect => rectCorners(siteHouseRect(rect))),
   ...[...siteEntrySteps, ...siteLightWells, ...splashStripParts].map(rectCorners),

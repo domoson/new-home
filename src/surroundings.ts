@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { boundaryX, boundaryZ, initialAppearance, partnerEnvelope, siteBoundary, siteHouseEnvelope, siteHouseRect, woodTones } from './context'
 import { construction } from './model'
 import { flatGeometry } from './geometry'
-import { doubleHousePlates, doublePosts, doubleScreens, doubleStorageCabinet, carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
+import { doubleHousePlates, eastBinHeight, doublePosts, doubleScreens, doubleStorageCabinet, carportRoof, carportScreen, eastCarportTimber, e3DrivewayPolygon, parkingEntrance, rectCorners, siteParking } from './parking'
 import { grainTexture } from './timberCladding'
 import { compactTerrace, terracePlantBed } from './terrace'
 import { neighbor8, neighbor8GarageLocalPoint, neighbor8GaragePoint, neighbor8Point, neighbor8RearWall, neighbor8RearWallPoint } from './neighbor8'
@@ -300,7 +300,7 @@ export function createSurroundings() {
     shrub.name='terrace-bed-shrub';shrub.userData.gardenLayer='simple';garden.add(shrub)
   }
 
-  for (const { side, carport, roof: canopy, bikeBay, bikeAccess, open, openPoint, openApron, bins, binAccess, gardenEdge, angle, origin, point, passagePoints, approach } of siteParking) {
+  for (const { side, carport, roof: canopy, bikeBay, bikeAccess, open, openPoint, openApron, bins, binAccess, binAccessOutline, binPoint, binAngle, binOrigin, gardenEdge, angle, origin, point, passagePoints, approach } of siteParking) {
     const parking = new THREE.Group(); parking.name = `parking-area-${side}`; parking.position.set(origin.x, 0, origin.z); parking.rotation.y = -angle; garden.add(parking)
     const structure = new THREE.Group(); structure.name = `carport-${side}`; parking.add(structure)
     const groundY = construction.terrain
@@ -377,11 +377,13 @@ export function createSurroundings() {
         addEastBicycles(structure,g+.014,material)
       }
       if (bikeAccess) band(parking, rectCorners(bikeAccess), g+.015, herringbonePaving, 'bike-apron-east')
-      band(parking, rectCorners(binAccess), g+.016, herringbonePaving, 'bin-access-east')
-      band(parking, rectCorners(bins), g+.014, herringbonePaving, 'bin-pad-east')
-      const binCenter = point(bins.x+bins.width/2,bins.z+bins.depth/2)
-      colliders.push({ position: new THREE.Vector3(binCenter[0],g+.95,binCenter[1]), size: new THREE.Vector3(bins.width,1.9,bins.depth), rotation: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-angle) })
-      addEastBinCabinet(structure,g+.014,bins,wood,eastBeam,eastCarportMetal,material)
+      const binGroup=new THREE.Group();binGroup.name='east-bin-area';binGroup.position.set(binOrigin.x,0,binOrigin.z);binGroup.rotation.y=-binAngle;garden.add(binGroup)
+      // Same flush paving as the carport, precisely one shared roll-out lane.
+      band(binGroup,binAccessOutline,g+.014,herringbonePaving,'bin-access-east')
+      band(binGroup,rectCorners(bins),g+.014,herringbonePaving,'bin-pad-east')
+      const binCenter=binPoint(bins.x+bins.width/2,bins.z+bins.depth/2)
+      colliders.push({position:new THREE.Vector3(binCenter[0],g+eastBinHeight/2,binCenter[1]),size:new THREE.Vector3(bins.width,eastBinHeight,bins.depth),rotation:new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),-binAngle)})
+      addEastBinCabinet(binGroup,g+.014,bins,wood,eastBeam,eastCarportMetal,material)
       // The frontage strip is tangent to the street, not to the carport.
       const openStall = new THREE.Group(); openStall.name = 'parking-east-open'; garden.add(openStall)
       const worldPoly = (r: typeof open) => rectCorners(r).map(([x,z])=>openPoint(x,z))

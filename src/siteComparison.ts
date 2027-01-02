@@ -41,11 +41,11 @@ export function workZones(west: WestHouseView, westParking = false): WorkZone[] 
       zones.push({ label: 'Westterrasse', points: rectCorners(siteHouseRect(westTerraceMain, 'west')) })
     }
   }
-  for (const { side, roof, open, openPoint, openApron, bins, binAccess, bikeAccess, point, approach, passagePoints } of siteParking) {
+  for (const { side, roof, open, openPoint, openApron, bins, binAccess, binAccessOutline, binPoint, bikeAccess, point, approach, passagePoints } of siteParking) {
     if (side === 'west' && west !== 'detailed' && !(west === 'shell' && westParking)) continue
     const name = side === 'west' ? 'West' : 'Ost'
     for (const [label, rect] of [['Carport', roof], ['Tonnen', bins], ['Zugang Tonnen', binAccess]] as const) {
-      zones.push({ label: label + ' ' + name, points: rectCorners(rect).map(([x, z]) => point(x, z)) })
+      zones.push({ label: label + ' ' + name, points: (label==='Zugang Tonnen'?binAccessOutline:rectCorners(rect)).map(([x, z]) => (label==='Carport'?point:binPoint)(x, z)) })
     }
     if(!doubleCarport || side==='west')zones.push({ label: 'Stellplatz ' + name, points: rectCorners(open).map(([x,z])=>openPoint(x,z)) })
     if (openApron) zones.push({ label: 'Anschluss Querstellplatz Ost', points: rectCorners(openApron).map(([x,z])=>openPoint(x,z)) })

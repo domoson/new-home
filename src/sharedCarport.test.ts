@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { doubleCarport, doubleStudy } from './doubleStudy'
 import { boundaryDistance, siteHouseEnvelope, polygonArea, siteParcels } from './context'
-import { doubleSharedPassage, doubleRearOpening, doubleHousePath, doubleHousePlates, doublePoint, doublePosts, doubleRoof, doubleScreens, doubleStalls, doubleStorageCabinet, eastBikeRacks, eastBins, rectCorners, siteParking, toStreet, streetPoint, parkingEntrance } from './parking'
+import { doubleSharedPassage, doubleRearOpening, doubleHousePath, doubleHousePlates, doublePoint, doublePosts, doubleRoof, doubleScreens, doubleStalls, doubleStorageCabinet, eastBikeRacks, eastBins, straightPathStart, straightPathEnd, straightPathPoint, eastBinAccessOutline, rectCorners, siteParking, toStreet, streetPoint, parkingEntrance } from './parking'
 import { doubleStudyBalance } from './gardenAreas'
 import {makeFloor} from './model'
 import {neighborhoodRoads,polylineZ} from './neighborhoodLayout'
@@ -30,7 +30,7 @@ test('Default exterior keeps E3.1 north-east entry and two independently reachab
  for(const line of doubleScreens.filter(s=>s.axis==='z'))expect(doubleRoof.depth-line.z-line.span).toBeGreaterThanOrEqual(2.5)
  for(const stall of doubleStalls){expect(stall.width).toBe(2.4);expect(stall.depth).toBe(5);expect(parkingEntrance(doublePoint(stall.x+stall.width/2,6)[0])).toBe(true)}
  for(const post of doublePosts)for(const stall of doubleStalls)expect(post.x+post.width<=stall.x||post.x>=stall.x+stall.width).toBe(true)
- for(const r of [eastBins,east.binAccess])for(const p of rectCorners(r).map(([x,z])=>doublePoint(x,z))) expect(boundaryDistance(p,1)).toBeGreaterThanOrEqual(0)
+ for(const r of [eastBins,east.binAccess])for(const p of rectCorners(r).map(([x,z])=>east.binPoint(x,z))) expect(boundaryDistance(p,1)).toBeGreaterThanOrEqual(0)
  for(const bike of eastBikeRacks){expect(bike.x-.325).toBeGreaterThan(doubleSharedPassage.x+doubleSharedPassage.width);expect(bike.x+.325).toBeLessThan(doubleRoof.width-.15)}
  expect(doubleStorageCabinet.z).toBeGreaterThan(Math.max(...eastBikeRacks.map(b=>b.z+b.wheelbase+b.radius)))
  expect(doubleStorageCabinet.x).toBeGreaterThan(doubleSharedPassage.x+doubleSharedPassage.width)
@@ -43,6 +43,9 @@ test('Default exterior keeps E3.1 north-east entry and two independently reachab
 })
 test('Stepping plates remain on the property, and alternative area counts only slabs',()=>{
  expect(doubleHousePlates.length).toBeGreaterThan(15)
+ const dx=straightPathStart[0]-straightPathEnd[0],dz=straightPathStart[1]-straightPathEnd[1]
+ for(const plate of doubleHousePlates){const x=plate.reduce((s,p)=>s+p[0],0)/4,z=plate.reduce((s,p)=>s+p[1],0)/4;expect((x-straightPathEnd[0])*dz-(z-straightPathEnd[1])*dx).toBeCloseTo(0,8)}
+ const [northWest,northEast]=eastBinAccessOutline;expect(northEast[0]-northWest[0]).toBeCloseTo(1);expect(eastBins.x).toBeCloseTo(northEast[0]);expect(straightPathPoint(0,0)).toEqual(straightPathStart)
  const house=siteHouseEnvelope()
  for(const plate of doubleHousePlates){expect(polygonArea(plate)).toBeCloseTo(.8*.35);for(const p of plate){expect(p[0]).toBeGreaterThan(house.width);expect(boundaryDistance(p,1)).toBeGreaterThan(0)}}
  expect(doubleHousePath.some(p=>p[1]<2.2)).toBe(true)

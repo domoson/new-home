@@ -3,6 +3,7 @@ import {gardenObstacles,type GardenPoint} from './gardenAreas'
 import {rectCorners,streetPoint,e3DrivewayPolygon} from './parking'
 import {terraceParts,terracePlantBed,terraceStep,outdoorHeatPump} from './terrace'
 import type { Rect } from './model'
+import {umbrella,supportsTerraceShade} from './terraceShade'
 import {footballGoalPlacement,type FootballGoalPlacement} from './footballGoal'
 
 export type GardenPolygon=GardenPoint[]
@@ -114,25 +115,21 @@ export function designFamilyGarden():FamilyGardenPlan {
   const northXs=[3.10,4.05,5.2,6.4,7.75,8.8,9.45]
   if(!addBed('north-nature','north',strip(northXs,0,.17,[1.22,1.60,1.85,1.95,1.75,1.46,1.08])))
     addBed('north-nature','north',strip(northXs,0,.17,[1.22,1.40,1.48,1.30,1.37,1.12,.88]))
-  // Plant OUTSIDE the entrance stepping route. The strip next to the house
-  // is the splash zone; do not make a fictitiously wider access path.
-  const pathOuter=8.60
-  for(const [id,kind,z,depth,width] of [['east-herbs','herbs',3.05,3.05,.72],['east-berries','berries',6.82,3.06,.92]] as const){
-    for(let x=pathOuter+.38;x<10.25;x+=.18){
-      const cut=.16,pts:GardenPolygon=[[x,z+cut],[x+cut,z],[x+width-cut,z],[x+width,z+cut],[x+width,z+depth-cut],[x+width-cut,z+depth],[x+cut,z+depth],[x,z+depth-cut]]
-      if(addBed(id,kind,pts))break
-    }
-  }
-  // Use only the already existing terrace soil band, set in from the splash
-  // strip. The real deck/step and their area are not changed.
-  // Layered east boundary planting in the remaining naturally sloped
-  // strip, separate from the edible beds and the actual stepping route.
+  // One generous planting band along the eastern boundary, not a row of
+  // island beds separated from the border by unusable narrow lawn strips.
+  // The actual path/plot clearance limits the variable bed depth; taller
+  // shrubs stay near the boundary and herbs/currants form the inner layer.
   const eastX=(z:number)=>{const a=plot[1],b=plot[2];return a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1])}
-  for(const [id,lo,hi,width] of [['east-north-border',-.9,2.55,1.0],['east-mid-border',3.03,6.60,.85],['east-south-border',6.95,10.48,.9],['east-sandbox-border',10.85,12.42,.82]] as const){
+  for(const [id,lo,hi,widths] of [
+    ['east-north-border',-.9,2.77,[1.15,1.42,1.55,1.45]],
+    ['east-mid-border',2.93,6.70,[1.85,2.00,1.95,1.85]],
+    ['east-south-border',6.86,10.48,[2.10,2.08,1.90,1.70]],
+    ['east-sandbox-border',10.64,12.42,[1.05,1.08,.94,.82]],
+  ] as const){
     const cuts=[lo,lo+(hi-lo)*.28,lo+(hi-lo)*.62,hi]
-    for(const scale of [1,.75,.50]){
+    for(const scale of [1,.90,.80,.70,.60,.50]){
       const points:GardenPolygon=[...cuts.map(z=>[eastX(z)-.20,z] as GardenPoint),
-        ...cuts.map((z,i)=>[eastX(z)-.20-width*scale*(i%2?.91:1),z] as GardenPoint).reverse()]
+        ...cuts.map((z,i)=>[eastX(z)-.20-widths[i]*scale,z] as GardenPoint).reverse()]
       if(addBed(id,'border',points))break
     }
   }
@@ -177,6 +174,7 @@ export function designFamilyGarden():FamilyGardenPlan {
   let seed=90321
   const r=()=>{seed=seed*16807%2147483647;return seed/2147483647}
   const plants:GardenPlant[]=[]
+  const parasolReserve=supportsTerraceShade?rectCorners(siteHouseRect(umbrella.foundation)):[]
   // The border is designed in connected drifts, not one plant every
   // half metre. Larger specimen foliage first, then smaller groundcover
   // fills the gaps. Adjacent mature leaves can overlap within the bed,
@@ -184,7 +182,8 @@ export function designFamilyGarden():FamilyGardenPlan {
   const choose=(kind:BedKind,n:number,row:number):GardenPlantKind=>{
     if(kind==='berries')return n%3===0?'herb':'berry'
     if(kind==='herbs')return n%4===0?'spike':'herb'
-    if(kind==='north'||kind==='border')return row%2===0
+    if(kind==='border')return row%2===0?(n%3===0?'grass':'flower'):(n%3===0?'spike':'groundcover')
+    if(kind==='north')return row%2===0
       ? (n%4===0?'grass':n%4===1?'shrub':'flower')
       : (n%3===0?'spike':'groundcover')
     if(kind==='terrace')return n%4===0?'shrub':n%4===1?'grass':'flower'
@@ -199,6 +198,7 @@ export function designFamilyGarden():FamilyGardenPlan {
         const width=w*size,depth=width*(.87+r()*.12)
         const plant:GardenPlant={id:bed.id+'-'+n,bed:bed.id,kind,x,z,width,depth,height:bed.kind==='south'?Math.min(x>5.95?.58:1.05,h):h,tone}
         const poly=rectCorners(footprint(plant))
+        if(parasolReserve.length&&gardenPolygonDistance(poly,parasolReserve)<.02)continue
         if(!gardenFootprintInside(poly,bed.points,.006)||!outsidePlay(poly,.02)||!clear(poly,.12))continue
         if(screens.some(screen=>gardenPolygonDistance(poly,screen.points)<.01))continue
         if(elements.some(e=>e.kind!=='tree'&&gardenPolygonDistance(poly,rectCorners(e.rect))<.10))continue
@@ -214,16 +214,17 @@ export function designFamilyGarden():FamilyGardenPlan {
     if(bed.kind==='north'||bed.kind==='border'){
       const north=bed.kind==='north',axis=north?0:1,other=north?1:0
       const start=north?b.minX:b.minZ,end=north?b.maxX:b.maxZ
-      for(let pos=start+(north?.65:.42);pos<end-.3;pos+=north?1.40:1.02){
+      const specimenSpacing=north?1.40:bed.id==='east-mid-border'?1.17:1.02
+      for(let pos=start+(north?.65:.42);pos<end-.3;pos+=specimenSpacing){
         const cuts=edges(bed.points).flatMap(([a,c])=>(a[axis]>pos)!==(c[axis]>pos)?[a[other]+(c[other]-a[other])*(pos-a[axis])/(c[axis]-a[axis])]:[]).sort((a,c)=>a-c)
         for(let i=0;i+1<cuts.length;i+=2){
-          const lo=cuts[i],hi=cuts[i+1],mid=lo+(hi-lo)*(north?.46:.5)
+          const lo=cuts[i],hi=cuts[i+1],mid=north?lo+(hi-lo)*.46:hi-Math.min(.53,(hi-lo)*.5)
           // The three existing mature specimens opposite the kitchen window
           // hide the adjacent boundary-garage wall from normal standing eye
           // height. Keep the bed, play area and lower herbs exactly as before;
           // vary canopy height, leaf colour and broad crowns, not a hedge.
           const garageSpecimens = [{height:1.88,tone:2,canopy:'loose',depth:.78},{height:2.48,tone:1,canopy:'upright',depth:1.02},{height:2.12,tone:4,canopy:'multi-stem',depth:.90}] as const
-          const specimen=bed.id==='east-mid-border'?garageSpecimens[Math.round((pos-start-.42)/1.02)]:undefined
+          const specimen=bed.id==='east-mid-border'?garageSpecimens[Math.round((pos-start-.42)/specimenSpacing)]:undefined
           const defaultHeight=north?.93+r()*.24:.86+r()*.20,defaultTone=Math.floor(r()*5)
           n++;if(put(north?pos:mid,north?mid:pos,'shrub',Math.min(north?1.10:.87,(hi-lo)*.87),specimen?.height??defaultHeight,specimen?.tone??defaultTone)&&specimen){
             const plant=rowPlants.at(-1)!
@@ -249,7 +250,7 @@ export function designFamilyGarden():FamilyGardenPlan {
         n++;put(x,z,'shrub',.43+r()*.10,.53+r()*.19,Math.floor(r()*5))
       }
     }
-    const stepX=bed.kind==='berries'?.47:.29,stepZ=bed.kind==='berries'?.46:.28
+    const stepX=bed.kind==='border'?.36:bed.kind==='berries'?.47:.29,stepZ=bed.kind==='border'?.34:bed.kind==='berries'?.46:.28
     const columns=Math.max(1,Math.floor((b.maxX-b.minX)/stepX))
     // Scan the actual polygon cross sections to retain exact sloped borders.
     for(let col=0;col<columns;col++){
@@ -258,17 +259,17 @@ export function designFamilyGarden():FamilyGardenPlan {
       for(let span=0;span+1<cuts.length;span+=2){
         const low=cuts[span],high=cuts[span+1],rows=Math.max(1,Math.floor((high-low)/stepZ))
         for(let row=0;row<rows;row++){
-          const z=low+(row+.5)*(high-low)/rows,kind=choose(bed.kind,n++,row)
+          const z=low+(row+.5)*(high-low)/rows,kind=bed.id==='east-south-border'&&x<eastX(z)-.85?(n++%3===0?'herb':'berry'):bed.id==='east-mid-border'&&x<eastX(z)-.90?(n++%3===0?'spike':'herb'):choose(bed.kind,n++,row)
           const w=kind==='berry'?.66+r()*.12:kind==='shrub'?.55+r()*.16:kind==='groundcover'?.37+r()*.08:.40+r()*.13
           const h=kind==='berry'?.73+r()*.25:kind==='shrub'?.56+r()*.30:kind==='grass'?.43+r()*.25:kind==='spike'?.42+r()*.24:kind==='flower'?.35+r()*.21:kind==='groundcover'?.16+r()*.09:.34+r()*.15
-          put(x+(r()-.5)*.045,z+(r()-.5)*.045,kind,w,h,Math.floor(r()*5))
+          put(x+(r()-.5)*.045,z+(r()-.5)*.045,kind,w,h,bed.kind==='border'?(Math.floor(r()*3)+1):Math.floor(r()*5))
         }
       }
     }
     // Groundcover remains distinctly subordinate to the specimen plants.
     // Fill bare holes with low leaf mats rather than exposing broad soil.
     for(let x=b.minX+.12;x<b.maxX-.08;x+=.21)for(let z=b.minZ+.12;z<b.maxZ-.08;z+=.22){
-      if(rowPlants.length>=64)break
+      if(rowPlants.length>=(bed.kind==='border'?36:55))break
       if(rowPlants.some(p=>Math.hypot(p.x-x,p.z-z)<p.width*.48+.045))continue
       n++;put(x+(r()-.5)*.035,z+(r()-.5)*.035,'groundcover',.27+r()*.04,.12+r()*.07,Math.floor(r()*5))
     }

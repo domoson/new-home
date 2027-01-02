@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { eastBikeRacks, eastBinContents } from './parking'
+import { eastBikeRacks, eastBinContents, eastBinHeight } from './parking'
 import type { SiteRect } from './parking'
 
 type Finish = (color: string) => THREE.Material
@@ -79,6 +79,27 @@ export function addEastBinCabinet(parent: THREE.Group, ground: number, bins: Sit
   const b=details(group,ground), {x,z,width:w,depth:d}=bins
   const limestone=material('#b5b2a7'), shadow=material('#544c43'), black=material('#333632')
   const siding=(X:number,Y:number,Z:number,W:number,H:number,D:number)=>b.panel(X,Y,Z,W,H,D,wood)
+  if(eastBinHeight<1.5){
+    // Low ventilated enclosure, three independently hinged lids and doors.
+    // No shelving above the bins: lids can be opened in place. Flush pavers
+    // below avoid lifting a loaded 240-l bin over a raised plinth.
+    const h=eastBinHeight
+    b.panel(x+w-.045,.025,z+.02,.029,h-.085,d-.04,shadow)
+    for(const Z of [z+.014,z+d-.052])for(let dx=.016;dx<w-.04;dx+=.062)siding(x+dx,.025,Z,.044,h-.082,.038)
+    for(let dz=.02;dz<d-.045;dz+=.061)siding(x+w-.043,.025,z+dz,.032,h-.085,.044)
+    for(const bin of eastBinContents){
+      const m=material(bin.color), start=bin.z-.065, end=Math.min(z+d-.012,start+bin.pitch-.008)
+      b.panel(bin.x+.018,.062,bin.z+.020,bin.d-.035,bin.h-.12,bin.w-.04,m)
+      b.panel(bin.x,bin.h-.040,bin.z,bin.d,.040,bin.w,m)
+      for(const Z of [bin.z+.038,bin.z+bin.w-.038])b.rod([bin.x+bin.d-.082,.097,Z-.020],[bin.x+bin.d-.082,.097,Z+.020],.092,black)
+      for(let dz=start+.014;dz<end-.019;dz+=.061)siding(x+.013,.033,dz,.028,h-.097,.045)
+      for(const H of [.10,h-.15])b.panel(x+.039,H,start+.01,.022,.035,end-start-.02,timberBeam)
+      b.panel(x+.006,h-.055,start,w-.012,.038,end-start,metal)
+      b.rod([x-.001,.88,end-.085],[x-.001,1.015,end-.085],.007,metal)
+      b.rod([x+.065,h-.007,(start+end)/2-.055],[x+.065,h-.007,(start+end)/2+.055],.007,metal)
+    }
+    b.finish('tonnenbox-low-ventilated');return
+  }
   b.panel(x,0,z,w,.045,d,limestone)
   b.panel(x+.014,1.790,z+.014,w-.028,.037,d-.028,timberBeam)
   b.panel(x,1.827,z,w,.058,d,metal)

@@ -1,3 +1,4 @@
+import {entranceStepDepth} from './splashStrip'
 import { physicalPlanFurniture } from './physicalFurniture'
 import {oakFloorSkirting} from './oakFloor'
 import { shadeValues, type SunshadeOverrides } from './sunshadeOverrides'
@@ -1414,8 +1415,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         addBox(rect(.56,-.32,1.16,.32),-.155,.155,stone).name = 'service-step'
       }
     } else if(!doubleStudy){
-    addBox(rect(envelope.x + envelope.width, .29, .607, 1.599), construction.terrain, .155, stone).name = 'entry-step-lower'
-    addBox(rect(envelope.x + envelope.width, .29, .32, 1.599), construction.terrain + .155, -.155 - construction.terrain, stone).name = 'entry-step'
+    addBox(rect(envelope.x + envelope.width, .29, entranceStepDepth, 1.599), construction.terrain, .155, stone).name = 'entry-step'
     }
     if (includeSite && !doubleStudy && !architectStudy && !recess) {
       addBox(rect(envelope.x + envelope.width + .04, 1.93, .54, .44), construction.terrain + .015, .32, stone, false).name = 'entry-planter'

@@ -141,7 +141,7 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom,
         </g>
       })()}
       {doubleCarport && doubleHousePlates.map((plate,i)=><polygon key={i} data-house-path-plate="true" points={plate.map(p=>p.join(',')).join(' ')} fill="#d2d1c5" stroke="#969c8d" strokeWidth=".018" pointerEvents="none"/>)}
-      {siteParking.map(({ side, carport, covered, bins, gardenEdge, point, streetZ, open }) => <g key={side}>
+      {siteParking.map(({ side, carport, covered, bins, binPoint, gardenEdge, point, streetZ, open }) => <g key={side}>
         {(side === 'west' ? [covered, open] : []).flatMap((rectangle, index) => [rectangle.width / 2 - .95, rectangle.width / 2 + .5].map(offset => <polygon key={`${index}-${offset}`} points={[[rectangle.x + offset, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, rectangle.z + rectangle.depth], [rectangle.x + offset + .45, streetZ(rectangle.x + offset + .45)], [rectangle.x + offset, streetZ(rectangle.x + offset)]].map(([x, z]) => point(x, z).join(',')).join(' ')} fill="#d8dfcd" stroke="#b1bba6" strokeWidth=".02" pointerEvents="none" />))}
         {side==='east' && doubleCarport && <>
           {[covered,open].map((r,i)=><polygon key={i} data-double-bay={i} points={rectCorners(r).map(([x,z])=>point(x,z).join(',')).join(' ')} fill="none" stroke="#698478" strokeWidth=".028" strokeDasharray=".13 .10" pointerEvents="none"/>)}
@@ -157,7 +157,7 @@ export default function SitePlan({ dimensions, zoom, selected, onSelect, onZoom,
           (doubleCarport ? doubleScreens : eastCarportTimber.screens).map(line => <path key={line.id} data-carport-screen={line.id} d={`M${point(line.x,line.z)} L${point(line.x+(line.axis==='x' ? line.span : 0),line.z+(line.axis==='z' ? line.span : 0))}`} stroke="#8c704e" strokeWidth=".115" strokeDasharray=".055 .035" pointerEvents="none" />)}
         {side === 'west' && <path d={`M${point(gardenEdge, carport.z + .16)} L${point(gardenEdge, carport.z + carport.depth - .16)}`} stroke="#55624b" strokeWidth=".06" strokeDasharray=".06 .04" pointerEvents="none" />}
         {side === 'east' ? <>
-          {eastBinContents.map(bin => <polygon key={bin.id} data-bin-volume={bin.vol} points={rectCorners({ x: bin.x, z: bin.z, width: bin.d, depth: bin.w }).map(([x,z]) => point(x,z).join(',')).join(' ')} fill={bin.color} opacity=".86" pointerEvents="none" />)}
+          {eastBinContents.map(bin => <polygon key={bin.id} data-bin-volume={bin.vol} points={rectCorners({ x: bin.x, z: bin.z, width: bin.d, depth: bin.w }).map(([x,z]) => binPoint(x,z).join(',')).join(' ')} fill={bin.color} opacity=".86" pointerEvents="none" />)}
           {(!doubleCarport || doubleBikes ? eastBikeRacks : []).map((bike,index) => <g key={index} data-bike-plan="true" pointerEvents="none">
             <path d={`M${point(bike.x,bike.z-.24)} L${point(bike.x,bike.z+bike.wheelbase+.24)} M${point(bike.x-.20,bike.z+.88)} L${point(bike.x+.20,bike.z+.88)}`} fill="none" stroke={bike.color} strokeWidth=".065" strokeLinecap="round" />
           </g>)}

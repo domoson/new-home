@@ -59,11 +59,11 @@ function plantGeometry(kind:GardenPlant['kind'],tone:number){
   const g=new GardenGeometry(),r=seededRandom(21677+tone*853+kind.length),leaf=new THREE.Color(leaves[tone%leaves.length])
   if(kind==='groundcover'){
     // Five dense leaf rosettes overlap as a mat, distinct low silhouette.
-    for(let i=0;i<38;i++){
+    for(let i=0;i<32;i++){
       const a=i*2.399963+r()*.4,rad=.08+.32*Math.sqrt(r()),h=.16+.62*r()
       leaflet(g,v(Math.cos(a)*rad,h,Math.sin(a)*rad),a,.28+r()*.12,.16+r()*.09,leaf.clone().lerp(new THREE.Color('#a1b77a'),r()*.22))
     }
-    for(let i=0;i<10;i++){
+    for(let i=0;i<8;i++){
       const a=i*2.399963,rad=.15+.25*r()
       leaflet(g,v(Math.cos(a)*rad,.18,Math.sin(a)*rad),a,.36,.25,leaf.clone().multiplyScalar(.62))
     }
@@ -91,14 +91,14 @@ function plantGeometry(kind:GardenPlant['kind'],tone:number){
       const a=j*Math.PI/6,b=(j+1)*Math.PI/6
       g.tri(v(0,.35,0),v(Math.cos(a)*.14,.22,Math.sin(a)*.14),v(Math.cos(b)*.14,.22,Math.sin(b)*.14),leaf,.84)
     }
-    const leafCount=kind==='herb'?75:64
+    const leafCount=kind==='herb'?60:54
     for(let i=0;i<leafCount;i++){
       const a=i*2.399963+r()*.6,layer=r(),radius=.08+(.35-.15*layer)*Math.sqrt(r())
       const y=.10+layer*(kind==='herb'?.58:.42)
       const tint=leaf.clone().lerp(new THREE.Color(layer>.6?'#9ca775':'#425d3e'),r()*.20)
       leaflet(g,v(Math.cos(a)*radius,y,Math.sin(a)*radius),a,.24+r()*.10,.11+r()*.075,tint)
     }
-    const stems=kind==='herb'?7:kind==='spike'?11:10
+    const stems=kind==='herb'?7:kind==='spike'?7:9
     for(let i=0;i<stems;i++){
       const a=i*2.399963+r()*.4,reach=.12+r()*.24,h=kind==='herb'?.53+r()*.40:.65+r()*.30
       blade(g,a,h,reach,.012,new THREE.Color('#718556'))
@@ -106,7 +106,7 @@ function plantGeometry(kind:GardenPlant['kind'],tone:number){
       if(kind==='spike'){
         // Fine vertical lavender/salvia-like floral whorls on stems.
         const color=new THREE.Color(flowers[(tone%2)+1])
-        for(let j=0;j<5;j++){
+        for(let j=0;j<4;j++){
           const p=bloom.clone().add(v(0,-j*.047,0))
           for(let k=0;k<3;k++){
             const angle=k*2.094+j*.55

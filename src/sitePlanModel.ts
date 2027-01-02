@@ -37,7 +37,7 @@ export const siteItems: SiteItem[] = [
   { ...rectangle('heatpump-east', 'Außengerät WP', siteHouseRect(outdoorHeatPump.pad), '#cfd6d4'), details: `${metres(outdoorHeatPump.unit.width)} × ${metres(outdoorHeatPump.unit.depth)} m Gerät auf ${metres(outdoorHeatPump.pad.width)} × ${metres(outdoorHeatPump.pad.depth)} m Aufstellpodest nördlich des Hauses` },
   ...(doubleCarport ? [{id:'path-double-east',name:'Hausweg vom Carport',points:doubleHousePath,color:'#b9d1c5',details:doubleStudy?'0,80 m Hausweg ab hinterer Dachkante · Südosttür':'0,80 m breite einzelne Trittplatten (35 cm tief) im Rasen · Nordosttür · GRZ-Anrechnung offen'}] : []),
   { id: 'approach-east', name: doubleCarport ? 'Vorfeld Doppelcarport' : 'Zufahrt & Fußweg Ost', points: e3DrivewayPolygon, color: '#dfe1d8', details: doubleCarport ? '0,50 m Abstand zur Verkehrsgrenze, 2,60 m² Vorfeld' : 'Helles Rechteckpflaster im Fischgrätenverband von Haustür/Vordach bis zur Straße An der Röth' },
-  ...siteParking.flatMap(({ side, roof, open, openPoint, openApron, bins, binAccess, bikeBay, bikeAccess, point, passagePoints, approach }) => {
+  ...siteParking.flatMap(({ side, roof, open, openPoint, openApron, bins, binAccess, binAccessOutline, binPoint, bikeBay, bikeAccess, point, passagePoints, approach }) => {
     const house = side === 'east' ? 'Ost' : 'West'
     return [
       ...(side === 'west' ? [
@@ -45,8 +45,8 @@ export const siteItems: SiteItem[] = [
         { id: `path-${side}`, name: `Seitenweg ${house}`, points: passagePoints.map(([x, z]) => point(x, z)), color: '#dfe1d8', details: `0,90 m breit · ${metres(passagePoints[3][1] - passagePoints[0][1])} äußere Kante` },
       ] : []),
       ...(bikeAccess ? [rectangle('access-bikes-east', 'Radzugang Ost', bikeAccess, '#dfe1d8', point)] : []),
-      rectangle(`access-${side}`, `Tonnenzugang ${house}`, binAccess, '#dfe1d8', point),
-      { ...rectangle(`bins-${side}`, side === 'east' ? 'Tonnenbox' : `Mülltonnen ${house}`, bins, '#b5c4bd', point), details: side === 'east' ? (doubleCarport?'Hinter östlicher Bucht · ':'Am Ostzaun · ')+'2,00 m × 0,90 m · 80 l Rest, 120 l Bio, 240 l Papier · separates Stauraumfach' : '3 Tonnen nördlich vor dem Carport' },
+      {...rectangle(`access-${side}`, `Tonnenzugang ${house}`, binAccess, '#dfe1d8', binPoint),points:binAccessOutline.map(([x,z])=>binPoint(x,z))},
+      { ...rectangle(`bins-${side}`, side === 'east' ? 'Tonnenbox' : `Mülltonnen ${house}`, bins, '#b5c4bd', binPoint), details: side === 'east' ? (doubleCarport?'1,90 × 0,90 m · 1,25 m hoch · gemeinsamer Hausweg als Bedienfläche · ':'2,00 × 0,90 m · separates Stauraumfach · ')+'80 l Rest, 120 l Bio, 240 l Papier' : '3 Tonnen nördlich vor dem Carport' },
       ...(openApron ? [rectangle('access-open-east','Anschluss an gemeinsame Einfahrt',openApron,'#dfe1d8',openPoint)] : []),
       ...((side==='east' && doubleCarport) ? [] : [{ ...rectangle(`open-${side}`, side === 'east' ? 'Querstellplatz Ost' : `Stellplatz ${house}`, open, '#cbd6b5', openPoint), details: side === 'east' ? '5,30 m × 2,50 m parallel zur Straße · Rangieren über die gemeinsame Einfahrt; Vorentwurf ohne Nachweis der Gehwegüberfahrt' : '2,50 m × 5,00 m · Rasengitterstein neben der Zufahrt' }]),
       { ...rectangle(`carport-${side}`, side==='east' && doubleCarport ? 'Doppelcarport' : `Carport ${house}`, roof, side === 'east' ? (doubleCarport?'#dce4ca':'#e5d6bd') : '#e2e5e2', point), details: side === 'east' ? (doubleCarport ? '5,20 × 5,50 m · Gründach 28,60 m² · zwei Stellflächen 2,40 × 5,00 m · kein zusätzlicher Mittelgang · rückseitige Öffnung 1,30 m · vordere 2,50 m offen · '+(doubleBikes?'rechte Bucht für Durchgang, Räder und mobiles Gerät (vor Pkw-Nutzung räumen)':'bei zwei Pkw kein separat freier Fußweg')+' · Ausnahme und Stellplatznachweis offen' : '3,00 m × 7,95 m · zusammenhängendes Holzdach für Pkw und vier Räder · Holzton wie Fassade') : '3,00 m × 6,00 m · Carport Nachbar West' },

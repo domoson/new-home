@@ -4,6 +4,7 @@ import { partnerEnvelope, siteHouseEnvelope, siteHouseRect } from './context'
 import { terraceMain } from './terrace'
 import type { SiteRect } from './parking'
 
+export const entranceStepDepth = .35
 export const splashStripWidth = .35
 export const splashStripLevel = -.29
 export const siteLightWells = [...lightWells.map(well => siteHouseRect(well)), ...lightWells.map(well => siteHouseRect(well, 'west'))]
@@ -14,7 +15,7 @@ export const siteEntrySteps = (['east'] as const).map(side => {
   const start = wall.z + Math.min(...openings.map(opening => opening.start)) - .21
   const end = wall.z + Math.max(...openings.map(opening => opening.start + opening.width)) + .269
   const envelope = houseEnvelope()
-  return siteHouseRect(rect(envelope.x + envelope.width, start, .607, end - start), side)
+  return siteHouseRect(rect(envelope.x + envelope.width, start, entranceStepDepth, end - start), side)
 })
 
 const buildings = [siteHouseEnvelope(), partnerEnvelope()]

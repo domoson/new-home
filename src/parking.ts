@@ -25,7 +25,8 @@ export const eastBinSpecs = [
   { id: 'bio', vol: 120, w: .48, d: .55, h: .98, pitch: .56, color: '#796253' },
   { id: 'paper', vol: 240, w: .582, d: .73, h: 1.075, pitch: .72, color: '#657653' },
 ] as const
-export const eastBins = doubleCarport ? {x:3.75,z:-2.20,width:.90,depth:2.00} : { x: 2.24, z: -5.20, width: .90, depth: 2.00 }
+export const eastBins = doubleStudy ? {x:3.75,z:-2.20,width:.90,depth:2.00} : doubleCarport ? {x:.48,z:-1.98,width:.90,depth:1.90} : { x: 2.24, z: -5.20, width: .90, depth: 2.00 }
+export const eastBinHeight = doubleCarport && !doubleStudy ? 1.25 : 1.885
 export const eastBinContents = eastBinSpecs.map((bin, i) => ({ ...bin, x: eastBins.x + .115, z: eastBins.z + .08 + eastBinSpecs.slice(0, i).reduce((sum, item) => sum + item.pitch, 0) }))
 
 const originalDriveway: [number, number][] = [
@@ -78,28 +79,28 @@ const southEntryPath:[number,number][]=[
  doublePoint(pathLeft,-2.62),
 ]
 // Shared east bay route; after the rear opening the 80 cm stepping path begins.
-const northeastPath:[number,number][]=[
- doublePoint(pathLeft,0),doublePoint(pathRight,0),
- doublePoint(pathRight,-2.62),
- [8.60,11.0],[8.60,housePlacement.z+1.23],
- [7.78,housePlacement.z+1.23],[7.80,housePlacement.z+1.77],
- [7.80,11.0],doublePoint(pathLeft,-2.62),
-]
+// A single direct axis from the existing rear opening to the entrance.
+// Local bin coordinates share that axis, so the roll-out strip is the house
+// path itself rather than a second paved square plus overlapping slabs.
+export const straightPathStart=doublePoint(pathCenter,0)
+export const straightPathEnd:[number,number]=[7.94,housePlacement.z+1.50]
+const routeLength=Math.hypot(straightPathStart[0]-straightPathEnd[0],straightPathStart[1]-straightPathEnd[1])
+const routeSouth=[(straightPathStart[0]-straightPathEnd[0])/routeLength,(straightPathStart[1]-straightPathEnd[1])/routeLength] as const
+export const straightPathPoint=(x:number,z:number):[number,number]=>[straightPathStart[0]+x*routeSouth[1]+z*routeSouth[0],straightPathStart[1]-x*routeSouth[0]+z*routeSouth[1]]
+export const straightPathAngle=Math.atan2(-routeSouth[0],routeSouth[1])
+export const eastBinAccess:SiteRect={x:-.52,z:-1.98,width:1.00,depth:1.98}
+// Clip the southern edge exactly to the oblique rear edge of the carport.
+const carportSouth=[-streetTangent[1],streetTangent[0]] as const
+const accessEndZ=(x:number)=>-x*(routeSouth[1]*carportSouth[0]-routeSouth[0]*carportSouth[1])/(routeSouth[0]*carportSouth[0]+routeSouth[1]*carportSouth[1])
+export const eastBinAccessOutline:[number,number][]=[[-.52,-1.98],[.48,-1.98],[.48,accessEndZ(.48)],[-.52,accessEndZ(-.52)]]
+// The historic southwest-entry study retains its original route and bin frame.
+const northeastPath=rectCorners({x:-.40,z:-routeLength,width:.80,depth:routeLength}).map(([x,z])=>straightPathPoint(x,z))
 export const doubleHousePath=doubleStudy?southEntryPath:northeastPath
-// Separate 80 x 35 cm stones with lawn between the slabs, no continuous bed.
-const northPathCentre:[number,number][]=[
- doublePoint(pathCenter,0),doublePoint(pathCenter,-2.62),[8.20,11.0],[8.20,housePlacement.z+1.50],
-]
-export const doubleHousePlates = doubleStudy ? [doubleHousePath] : northPathCentre.slice(1).flatMap((b,i)=>{
-  const a=northPathCentre[i],dx=b[0]-a[0],dz=b[1]-a[1],length=Math.hypot(dx,dz)
-  const tx=dx/length,tz=dz/length,halfWidth=.40,halfDepth=.175
-  const count=Math.max(1,Math.floor(length/.60))
-  const gap=(length-count*2*halfDepth)/(count+1)
-  return Array.from({length:count},(_,j)=>{
-    const d=gap+halfDepth+j*(2*halfDepth+gap),x=a[0]+tx*d,z=a[1]+tz*d
-    return ([-1,1] as const).flatMap(along=>(along===-1?[-1,1]:[1,-1]).map(across=>[x+along*halfDepth*tx+across*halfWidth*tz,z+along*halfDepth*tz-across*halfWidth*tx] as [number,number]))
-  })
-})
+export const doubleHousePlates = doubleStudy ? [doubleHousePath] : (()=>{
+  const length=routeLength+eastBinAccess.z,count=Math.max(1,Math.floor(length/.60))
+  const gap=(length-count*.35)/(count+1)
+  return Array.from({length:count},(_,i)=>rectCorners({x:-.40,z:eastBinAccess.z-gap-.35-i*(.35+gap),width:.80,depth:.35}).map(([x,z])=>straightPathPoint(x,z)))
+})()
 // Rear three metres only: the front 2.5 m remain entirely free of sidewalls.
 export const doubleScreens = [
   {id:'double-west',axis:'z',x:.10,z:.18,span:2.78},
@@ -120,8 +121,8 @@ export const siteParking = (['east', 'west'] as const).map(side => {
   if(side==='east' && doubleCarport){
     const angle=Math.atan2(streetTangent[1],streetTangent[0]), p=doublePoint(0,0)
     const origin={x:p[0],z:p[1]}, carport=doubleRoof, open=doubleStalls[1], covered=doubleStalls[0]
-    const binAccess={x:eastBins.x-1.40,z:-2.20,width:1.40,depth:2.00}
-    return {side,carport,roof:carport,covered,open,openPoint:doublePoint,bins:eastBins,binAccess,gardenEdge:0,
+    const binAccess=doubleStudy?{x:eastBins.x-1.40,z:-2.20,width:1.40,depth:2.00}:eastBinAccess
+    return {side,carport,roof:carport,covered,open,openPoint:doublePoint,bins:eastBins,binAccess,binAccessOutline:doubleStudy?rectCorners(binAccess):eastBinAccessOutline,binPoint:doubleStudy?doublePoint:straightPathPoint,binAngle:doubleStudy?angle:straightPathAngle,binOrigin:doubleStudy?origin:{x:straightPathStart[0],z:straightPathStart[1]},gardenEdge:0,
       bikeBay:undefined,bikeAccess:undefined,openApron:undefined,angle,origin,point:doublePoint,streetZ:()=>6,
       passage:{x:doubleSharedPassage.x,z:0,width:doubleSharedPassage.width},passagePoints:[] as [number,number][],approach:doubleHousePath}
   }
@@ -160,7 +161,7 @@ export const siteParking = (['east', 'west'] as const).map(side => {
   const entrance: [number, number] = side === 'east' ? [house.width + 1 + housePlacement.x, 1.1 + housePlacement.z] : [-partner.width - 1 - housePlacement.x, partner.z + 1.1 + housePlacement.z]
   const join = point(passage.x + passage.width / 2, passage.z)
   const approach: [number, number][] = [[entrance[0] - .45, entrance[1]], [entrance[0] + .45, entrance[1]], [join[0] + .45, join[1]], [join[0] - .45, join[1]]]
-  return { side, carport, roof, bikeBay, bikeAccess, covered, open, openPoint, openApron, passage, bins, binAccess, gardenEdge, angle, origin, point, streetZ, passagePoints, approach }
+  return { side, carport, roof, bikeBay, bikeAccess, covered, open, openPoint, openApron, passage, bins, binAccess, binAccessOutline:rectCorners(binAccess),binPoint:point,binAngle:angle,binOrigin:origin, gardenEdge, angle, origin, point, streetZ, passagePoints, approach }
 })
 
 export function parkingEntrance(east: number) {

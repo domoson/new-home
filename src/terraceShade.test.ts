@@ -4,9 +4,9 @@ import {createElement} from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import {buildScene} from './scene'
 import {createTerraceShade} from './terraceShadeMesh'
-import {terraceShadeIds,terraceShadeLayout} from './terraceShade'
+import {terraceShadeIds,terraceShadeLayout,umbrella} from './terraceShade'
 import {initialSettings} from './context'
-import {terraceMain,terraceFurniture,terraceArea,terraceStep} from './terrace'
+import {terraceMain,terraceFurniture,terraceArea,terraceStep,terracePlantBed} from './terrace'
 import {housePlacement,makeFloor} from './model'
 import type {Rect} from './model'
 import {familyWindows} from './familyWindows'
@@ -27,7 +27,7 @@ const overlap=(a:Rect,b:Rect)=>a.x<b.x+b.width-1e-8&&b.x<a.x+a.width-1e-8&&a.z<b
 const contains=(a:Rect,b:Rect)=>b.x>=a.x-1e-8&&b.z>=a.z-1e-8&&b.x+b.width<=a.x+a.width+1e-8&&b.z+b.depth<=a.z+a.depth+1e-8
 const shades=terraceShadeIds.filter(k=>k!=='none')
 
-test('all four studies stay inside the 13.5 m² deck and keep pulled-out chairs, 80 cm landing and the east route to step unobstructed',()=>{
+test('all four studies keep the 13.5 m² deck, pulled-out chairs, 80 cm landing and east step route unobstructed',()=>{
  expect(terraceArea).toBeCloseTo(13.5)
  const table=terraceFurniture.find(f=>f.id==='terrace-table')!
  const occupied=[table,terraceFurniture.find(f=>f.id==='terrace-lounger')!,...terraceFurniture.filter(f=>f.kind==='chair').map(c=>({...c,x:c.x+(c.x<table.x?-.35:.35)}))]
@@ -36,18 +36,19 @@ test('all four studies stay inside the 13.5 m² deck and keep pulled-out chairs,
  for (const kind of shades){
   const layout=terraceShadeLayout(kind)!
   for(const [x,z] of layout.outline)expect(contains(terraceMain,{x,z,width:0,depth:0}),kind).toBe(true)
-  expect(layout.supports.every(s=>contains(terraceMain,s)&&![landing,route,...occupied].some(o=>overlap(o,s))),kind).toBe(true)
+  const supportArea=kind==='umbrella'?terracePlantBed:terraceMain
+  expect(layout.supports.every(s=>contains(supportArea,s)&&![landing,route,...occupied].some(o=>overlap(o,s))),kind).toBe(true)
   const obj=createTerraceShade(kind)!
   try {
    obj.group.updateMatrixWorld(true)
    const bbox=new THREE.Box3().setFromObject(obj.group)
-   expect(bbox.min.x,kind).toBeGreaterThanOrEqual(terraceMain.x-.001)
+   expect(bbox.min.x,kind).toBeGreaterThanOrEqual(supportArea.x-.001)
    expect(bbox.max.x,kind).toBeLessThanOrEqual(terraceMain.x+terraceMain.width+.001)
    expect(bbox.min.z,kind).toBeGreaterThanOrEqual(terraceMain.z-.001)
    expect(bbox.max.z,kind).toBeLessThanOrEqual(terraceMain.z+terraceMain.depth+.001)
    for(const c of obj.colliders){
     const r={x:c.position.x-c.size.x/2,z:c.position.z-c.size.z/2,width:c.size.x,depth:c.size.z}
-    expect(contains(terraceMain,r)&&![landing,route,...occupied,terraceStep].some(o=>overlap(o,r)),kind).toBe(true)
+    expect(contains(supportArea,r)&&![landing,route,...occupied,terraceStep].some(o=>overlap(o,r)),kind).toBe(true)
    }
    let meshes=0,triangles=0
    obj.group.traverse(o=>{if(o instanceof THREE.Mesh){meshes++;triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;expect(o.castShadow&&o.receiveShadow).toBe(true)}})
@@ -106,7 +107,7 @@ test('scene switches geometry and world-space colliders live, with no stale obje
    const colliders=model.terraceShadeColliders()
    expect(colliders.length).toBe(k==='awning'?0:k==='umbrella'?2:4)
    for(const c of colliders){
-    expect(c.position.x-housePlacement.x).toBeGreaterThan(2.2)
+    expect(c.position.x-housePlacement.x).toBeGreaterThan(k==='umbrella'?terracePlantBed.x:2.2)
     expect(c.position.z-housePlacement.z).toBeGreaterThan(10.59)
    }
    expect(model.setTerraceShade('none')).toBe(true)
@@ -142,6 +143,7 @@ test('2D annotation shows each option, only built supports, no deck area or GRZ 
   expect(markup).toContain('data-terrace-shade-plan="'+shade+'"')
   expect(markup.match(/data-shade-support=/g)?.length??0).toBe(terraceShadeLayout(shade)!.supports.length)
   expect(markup).toContain('GRZ-Prüfung')
+  if(shade==='umbrella'){expect(markup).toContain('data-shade-foundation="true"');expect(markup).toContain('umbrella-ground-socket')}
   expect(doubleStudyBalance(true)).toEqual(balance)
  }
  expect(plan('none')).not.toContain('data-terrace-shade-plan')
@@ -155,4 +157,27 @@ test('shade variants present for E3.1/Sitznischen and absent from incompatible h
   expect(!!terraceShadeLayout('pergola')).toBe(supportsTerraceShade)
  }
  vi.unstubAllGlobals()
+})
+
+
+test('cantilever shade is seated in a ground socket off the deck; no above-ground ballast, and the complete dining area remains shaded',()=>{
+ const o=createTerraceShade('umbrella')!,layout=terraceShadeLayout('umbrella')!
+ try{
+  o.group.updateMatrixWorld(true)
+  const bbox=(s:string)=>new THREE.Box3().setFromObject(o.group.getObjectByName('terrace-shade-'+s)!)
+  expect(layout.foundation).toEqual(umbrella.foundation)
+  expect(contains(terracePlantBed,umbrella.foundation)).toBe(true)
+  expect(overlap(terraceMain,umbrella.foundation)).toBe(false)
+  expect(bbox('buried-foundation').max.y).toBeLessThan(umbrella.ground)
+  expect(bbox('socket-flange').min.y).toBeCloseTo(umbrella.ground)
+  expect(bbox('cantilever-mast').min.y).toBeCloseTo(umbrella.base.top)
+  expect(bbox('cantilever-mast').max.x).toBeLessThan(terraceMain.x)
+  expect(o.group.getObjectByName('terrace-shade-base-slab')).toBeUndefined()
+  for(const c of o.colliders)expect(c.position.x+c.size.x/2).toBeLessThan(terraceMain.x)
+  for(const item of terraceFurniture.filter(i=>i.kind==='table'||i.kind==='chair')){
+   const footprint=item.kind==='chair'?{...item,x:item.x+(item.x<4?-.35:.35)}:item
+   expect(contains(umbrella.bounds,footprint),item.id).toBe(true)
+  }
+  expect(bbox('cantilever-arm').min.y).toBeGreaterThan(2.55)
+ } finally {o.dispose()}
 })
