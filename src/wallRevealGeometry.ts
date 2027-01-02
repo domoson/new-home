@@ -2,12 +2,13 @@ import * as T from 'three'
 
 /** Split only existing surface triangles at the actual window/frame plane.
  * No extra cap, shell, wall width or collision geometry is introduced.
- * Material slots: 0 interior plaster, 1 exterior finish, 2 inside reveal.
+ * Material slots: 0 interior plaster, 1 exterior finish, 2 inside reveal,
+ * 3 recessed exterior cheek when explicitly requested.
  * Side faces on the exterior retain façade material, even at recesses. */
-export function splitWallRevealGeometry(source:T.BufferGeometry,axis:'x'|'z',plane:number,insideSign:1|-1,exteriorEndPlanes:readonly number[]=[]){
+export function splitWallRevealGeometry(source:T.BufferGeometry,axis:'x'|'z',plane:number,insideSign:1|-1,exteriorEndPlanes:readonly number[]=[],recessEndPlanes:readonly number[]=[]){
   const pos=source.attributes.position,uv=source.attributes.uv,idx=source.index
   const endAxis=axis==='x'?'z':'x'
-  const bins=[{p:[] as number[],u:[] as number[]},{p:[] as number[],u:[] as number[]},{p:[] as number[],u:[] as number[]}]
+  const bins=[{p:[] as number[],u:[] as number[]},{p:[] as number[],u:[] as number[]},{p:[] as number[],u:[] as number[]},{p:[] as number[],u:[] as number[]}]
   type Vertex={p:T.Vector3;uv:T.Vector2;d:number}
   const vertex=(i:number):Vertex=>{
     const p=new T.Vector3(pos.getX(i),pos.getY(i),pos.getZ(i))
@@ -38,6 +39,13 @@ export function splitWallRevealGeometry(source:T.BufferGeometry,axis:'x'|'z',pla
     // Full-depth side walls also form the perpendicular exterior wall
     // at the building's corners. Their exposed ends are facade throughout,
     // not interior window jambs; preserve actual outer cap triangles intact.
+    // The entrance setback creates an exposed cheek inside the original
+    // envelope; its perpendicular end also belongs entirely to the
+    // exterior, with the recess's paint finish rather than window reveals.
+    if(recessEndPlanes.some(end=>tri.every(v=>Math.abs(v.p[endAxis]-end)<1e-6))){
+      append(tri,3)
+      continue
+    }
     if(exteriorEndPlanes.some(end=>tri.every(v=>Math.abs(v.p[endAxis]-end)<1e-6))){
       append(tri,1)
       continue

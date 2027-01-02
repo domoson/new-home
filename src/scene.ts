@@ -860,8 +860,14 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         const endAxis=axis==='x'?'z':'x'
         const endMin=envelope[endAxis], endMax=endMin+(endAxis==='x'?envelope.width:envelope.depth)
         const exteriorEndPlanes=[endMin-mesh.position[endAxis],endMax-mesh.position[endAxis]]
-        mesh.geometry=splitWallRevealGeometry(old,axis,centre-mesh.position[axis],insideSign,exteriorEndPlanes)
-        mesh.material=[plaster,wall.id.startsWith('entry-recess-')?recessFacade:facade,wallReveal]
+        // The shortened EG east wall's exposed north end continues the
+        // recessed entrance's south cheek at precisely the same plane.
+        // Match that whole cap to the cheek's paint, not a room jamb or
+        // the ordinary outside facade (which can carry wood cladding).
+        const recessEndPlanes=id==='EG'&&floor.entryRecess&&wall.id==='east'
+          ? [floor.entryRecess.z+floor.entryRecess.depth-mesh.position.z] : []
+        mesh.geometry=splitWallRevealGeometry(old,axis,centre-mesh.position[axis],insideSign,exteriorEndPlanes,recessEndPlanes)
+        mesh.material=[plaster,wall.id.startsWith('entry-recess-')?recessFacade:facade,wallReveal,...(recessEndPlanes.length?[recessFacade]:[])]
         old.dispose()
         layFacadeTexture(mesh.geometry,mesh.position)
       }
