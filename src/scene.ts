@@ -184,6 +184,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const chairOak = mat('#f4e4cc', .64, calmOak.map!)
   stoolOak.userData.oakRod = chairOak.userData.oakRod = true
   const stairOak = includeSite ? createStairOakMaterials(materials,textures) : undefined
+  const whiteRisers = includeSite && (()=>{try{return localStorage.getItem('stairFinish')==='white'}catch{return false}})()
+  const stairWhite = whiteRisers ? mat('#f4f2ee',.85) : undefined
   const interiorFinishes = createInteriorFinishes(timber, weave, materials)
   // The original weave is a linear height field. Use it unchanged only
   // for bump; a separate soft sRGB colour texture avoids strong dark
@@ -702,6 +704,20 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const { vertices, indices } = stairPrism(footprint, base + solid.bottom, solid.height)
     const geometry = flatGeometry(vertices, indices)
     if (solid.kind === 'stair') layStairOak(geometry, footprint, (Number(solid.id.split('-').at(-1)) || 0) + Math.round(base) * 17, Array.isArray(material))
+    if (solid.kind === 'stair' && stairWhite && Array.isArray(material)) {
+      const normal=geometry.getAttribute('normal')
+      const previous=geometry.groups.slice()
+      geometry.clearGroups()
+      for(const g of previous){
+        for(let i=g.start;i<g.start+g.count;i+=3){
+          const index=Math.abs(normal.getY(i))<.7?2:g.materialIndex??0
+          const last=geometry.groups.at(-1)
+          if(last&&last.materialIndex===index&&last.start+last.count===i)last.count+=3
+          else geometry.addGroup(i,3,index)
+        }
+      }
+      material=[...material,stairWhite]
+    }
     const mesh = new THREE.Mesh(geometry, material)
     mesh.name = solid.id === 'stair-center-wall' ? solid.id : `stair-${solid.id}`; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh)
     if (collide) triangles.push({ vertices, indices })
