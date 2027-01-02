@@ -6,6 +6,7 @@ import type { DrempelVisibility, FloorId, Rect, WindowEdits } from './model'
 import { distance, furnitureName, metres } from './measure'
 import type { PlanPoint } from './measure'
 import { sectionSpan } from './section'
+import { dgStairGuardHeightAt, dgStairGuardId, dgStairGuardTop } from './dgStairGuard'
 import type { SectionAxis } from './section'
 import { usePlanGestures } from './planGestures'
 import { atticRafters, atticRafterVertical, ceilingBeams, ceilingFinishes, ceilingForFloor, ceilingPerimeter, clipCeilingRect, isTimberCeiling, timberCeilingLevels } from './interiorCeiling'
@@ -64,6 +65,12 @@ export default function SectionView({ furnished, zoom, floorId, onZoom, windows,
             floorSlabs(current.upper).flatMap(slab => clipCeilingRect(wall, slab)).map((cap, i) => block(cap, current.plaster, current.bay - current.plaster, '#9eaaa0', 'Wandanschluss', `${id}-cap-${wall.id}-${i}`)))}
           {floor.walls.filter(wall => id !== 'DG' || showDrempelWall(wall.id, drempel)).flatMap(wall => wallSolids(wall, id === 'DG' ? atticRidgeHeight : floor.height).flatMap((solid, index) => {
             const interval = span(solid); if (!interval) return []
+            if (id === 'DG' && wall.id === dgStairGuardId) {
+              const top = dgStairGuardTop(wall, storeyRise('OG'), wall.height)
+              const profile = axis === 'EW' ? top : interval.map(x => [x, dgStairGuardHeightAt(top, position)])
+              const points = `${interval[0]},${-base} ${interval[1]},${-base} ${[...profile].reverse().map(([x,h]) => `${x},${-base-h}`).join(' ')}`
+              return [<polygon key={`${wall.id}-${index}`} data-section-wall={`${id}-${wall.id}`} points={points} fill="#9eaaa0" stroke="#536358" strokeWidth=".015"><title>DG Treppenmittelwand · der Treppensteigung folgend</title></polygon>]
+            }
             const low = base + solid.bottom, high = solid.bottom + solid.height
             const level = id === 'DG' ? Math.min(high, ceilingHeight(position)) : high
             const pieces = id === 'DG' && axis === 'NS'

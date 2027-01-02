@@ -39,6 +39,7 @@ import { ceilingBeams, ceilingForFloor, ceilingPerimeter, clipCeilingRect, creat
 import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting, type PhotoLamp } from './indirectLighting'
 import { stairPrism } from './winderStair'
+import { dgStairGuardId, dgStairGuardPrism, dgStairGuardTop } from './dgStairGuard'
 import { clearRasterGlazing,setGlazingDaylight } from './windowGlazing'
 import { terraceReflectionOpening } from './windowReflection'
 import { pairedRoofOpenings } from './skylightRafter'
@@ -863,6 +864,17 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         mesh.material=[plaster,wall.id.startsWith('entry-recess-')?recessFacade:facade,wallReveal]
         old.dispose()
         layFacadeTexture(mesh.geometry,mesh.position)
+      }
+      if (includeSite && id === 'DG' && wall.id === dgStairGuardId) {
+        // One closed sloping plaster guard, joined to the original full-height
+        // landing return. Render, shadow and physics all use identical faces.
+        const profile = dgStairGuardTop(wall, storeyRise('OG'), wall.height)
+        const { vertices, indices } = dgStairGuardPrism(wall, base, profile)
+        const mesh = new THREE.Mesh(flatGeometry(vertices, indices), plaster)
+        mesh.name = `${id}-wall-${wall.id}`; mesh.castShadow = true; mesh.receiveShadow = true
+        mesh.userData.mirrorOccluder = true; group.add(mesh)
+        triangles.push({vertices, indices})
+        continue
       }
       const drempel = includeSite && id === 'DG' ? drempelSide(wall.id) : undefined
       const legacyWestPartition = !includeSite && exteriorFace === undefined

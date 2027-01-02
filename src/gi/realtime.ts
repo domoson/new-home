@@ -325,7 +325,7 @@ export function collectOccluders(model:SceneModel,layout:Layout,measured=true):T
     const site=hasAncestor(o,n=>n.name==='terrace-shade'||n.name.startsWith('carport-'))&&!name.includes('slat')&&!name.includes('lamellen')
     const vegetation=!!o.userData.vegetation||name==='division-hedge'
     if(!structure&&!neighbor&&!site&&!vegetation)return
-    if(cut&&/^(EG|OG|DG|KG)-wall-/.test(name))return // full-height closures below
+    if(cut&&/^(EG|OG|DG|KG)-wall-/.test(name)&&name!=='DG-wall-dg_stair_mid')return // full-height closures below; sloped guard is already exact
     if(o instanceof T.InstancedMesh||vegetation){
       // A conservative coarse plant canopy (not individual transparent leaf
       // cards). Direct sun still uses the rendered shadow geometry.
@@ -349,7 +349,7 @@ export function collectOccluders(model:SceneModel,layout:Layout,measured=true):T
   for(const d of layout.domains)for(const floor of d.plans){
     if(cut){
       for(const wall of floor.walls){
-        if(wall.id==='og_bath_glass')continue
+        if(wall.id==='og_bath_glass'||floor.id==='DG'&&wall.id==='dg_stair_mid')continue
         for(const solid of wallSolids(wall,wall.height??floor.height))appendBox(out,[solid.x,floor.elevation+solid.bottom,solid.z],[solid.width,solid.height,solid.depth],d.matrix,[.79,.77,.71])
       }
       // Hidden upper structure must still stop sky and cross-floor leakage.
