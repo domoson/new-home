@@ -299,6 +299,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
   const [windowQuality,setWindowQuality]=useState(readWindowReflectionQuality)
   const windowQualityRef=useRef(windowQuality)
   const changeWindowQuality=(value:WindowReflectionQuality)=>{windowQualityRef.current=value;setWindowQuality(value);try{localStorage.setItem('windowReflectionQuality',value)}catch{/* optional preference */}}
+  const [stairFinish,setStairFinish]=useState<'oak'|'white'>(()=>{try{return localStorage.getItem('stairFinish')==='white'?'white':'oak'}catch{return 'oak'}})
   const [mirrorReflections, setMirrorReflections] = useState(readMirrorPreference)
   const latestReflections = useRef(mirrorReflections)
   const changeReflections = (enabled: boolean) => {
@@ -1333,7 +1334,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
     start().catch(reason => { if (!cancelled) { setError(reason instanceof Error ? reason.message : '3D konnte nicht gestartet werden.'); setLoading(false) } })
     return () => { cancelled = true; cleanup?.() }
   // The key in App separates full geometry from each cutaway floor.
-  }, [furnished, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, settings.bathPlan, settings.galleryPlan, windowSignature, settings.westHouseView, cutWalls, carryView, captureView, mobileDevice, onSettings])
+  }, [stairFinish, furnished, settings.entryCanopy, settings.west.entryCanopy, settings.entryRecess, settings.bathPlan, settings.galleryPlan, windowSignature, settings.westHouseView, cutWalls, carryView, captureView, mobileDevice, onSettings])
   const update = (patch: Partial<SceneSettings>) => onSettings({ ...settings, ...patch })
   const selectedFacadeStudy = facadeStudyById(facadeStudyId(settings))
   const canEntryRecess = Boolean(makeFloor('EG', 'east', settings.windows, true).entryRecess)
@@ -1448,6 +1449,7 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
         </div>
         <output>Nur Dielenboden; Treppe, Möbel und Fliesen bleiben unverändert.</output>
       </fieldset>
+      <fieldset className="finish-settings"><legend>Eichentreppe</legend><label>Oberfläche <select value={stairFinish} onChange={event=>{const value=event.target.value==='white'?'white':'oak';try{localStorage.setItem('stairFinish',value)}catch{return}setStairFinish(value)}}><option value="oak">Eiche komplett</option><option value="white">Eiche / weiße Setzstufen</option></select></label></fieldset>
       <fieldset className="finish-settings"><legend>Innendecken · Haus Ost</legend>
         <label htmlFor="interior-ceiling">Deckenoberfläche · EG</label>
         <select id="interior-ceiling" value={settings.interiorCeiling} onChange={event => update({ interiorCeiling: event.target.value as SceneSettings['interiorCeiling'], interiorCeilingOG: settings.interiorCeilingOG ?? settings.interiorCeiling })}>
