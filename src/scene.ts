@@ -113,6 +113,38 @@ function floorTexture() {
   return texture
 }
 
+// Neighbouring slabs are solids for collision, but their shared end faces
+// lie entirely inside the floor. At grazing angles an MSAA depth sample
+// can pick up that bright plaster through the oak. Clip only the vertical
+// faces of a fresh, indexed BoxGeometry (each side has its own vertices).
+function trimSlabSides(geometry: THREE.BufferGeometry, slab: Rect, slabs: Rect[]) {
+  const pos=geometry.getAttribute('position'), index=geometry.index!
+  const eps=1e-6
+  geometry.groups=geometry.groups.filter(({materialIndex:face,start,count})=>{
+    if(face===undefined||face===2||face===3)return true
+    const [normal,thickness,axis,length]=face<2
+      ? ['x','width','z','depth'] as const : ['z','depth','x','width'] as const
+    const positive=face%2===0, edge=slab[normal]+(positive?slab[thickness]:0)
+    const centre=slab[axis]+slab[length]/2
+    let spans=[[slab[axis],slab[axis]+slab[length]]]
+    for(const other of slabs){
+      if(Math.abs(other[normal]+(positive?0:other[thickness])-edge)>eps)continue
+      const a=other[axis],b=a+other[length]
+      spans=spans.flatMap(([l,r])=>[[l,Math.min(r,a)],[Math.max(l,b),r]]).filter(([l,r])=>r-l>eps)
+    }
+    if(!spans.length)return false
+    // Keep a full face if a future plan exposes more than one interval.
+    if(spans.length===1){
+      const [a,b]=spans[0], component=axis==='x'?0:2
+      for(let i=start;i<start+count;i++){
+        const v=index.getX(i)
+        pos.setComponent(v,component,THREE.MathUtils.clamp(pos.getComponent(v,component),a-centre,b-centre))
+      }
+    }
+    return true
+  })
+}
+
 export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, furnished: boolean, cutWalls = false, includeSite = true, entryCanopies: { east?: boolean; west?: boolean } = {}, windowEdits: { east?: WindowEdits; west?: WindowEdits; bathPlan?: import('./familyWindows').BathPlan; galleryPlan?: import('./galleryLayout').GalleryPlan } = {}, westHouseView: WestHouseView = initialSettings.westHouseView, entryRecess = false): SceneModel {
   const group = new THREE.Group(), colliders: ColliderShape[] = [], triangles: SceneModel['triangles'] = [], doors: DoorModel[] = []
   const siteGroup = new THREE.Group(), siteTriangles: SceneModel['triangles'] = []
@@ -718,7 +750,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
     const cut = cutWalls && !walk && !showRoof
     electrical?.addFloor(floor,cut)
     const slabEnvelope = id === 'KG' ? basementEnvelope() : houseEnvelope(id)
-    for (const slab of includeSite ? floorSlabs(id) : [slabEnvelope]) {
+    const slabs=includeSite ? floorSlabs(id) : [slabEnvelope]
+    for (const slab of slabs) {
       const texture = floorMap?.clone()
       if (texture) { texture.repeat.set(slab.width / 2, slab.depth / 2); texture.needsUpdate = true; textures.push(texture) }
       const floorMaterial = id === 'KG' ? stone : surfaces?.oak.material ?? mat('#ffffff', .8, texture)
@@ -735,6 +768,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         const levels = interiorCeiling ? timberCeilingLevels(id === 'OG' ? 'EG' : id === 'DG' ? 'OG' : 'DG') : undefined
         const bottom = levels?.bay ?? base - slabThickness(id)
         const mesh = addBox(slab, bottom, base - bottom, slabFaces(slab, floorMaterial), !levels)
+        if (slabs.length>1) trimSlabSides(mesh.geometry,slab,slabs)
         mesh.name = `${id}-slab`; applyParquet(mesh); mesh.userData.mirrorOccluder = true
         if (levels) {
           // The selected lining supplies the underside at its real height, without overlapping slab faces.

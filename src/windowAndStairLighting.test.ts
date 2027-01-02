@@ -108,6 +108,23 @@ test.each(['sitznische','sitznische2'])('recess cap is present on the real %s va
  try {
   const caps:THREE.Object3D[]=[];scene.group.traverse(o=>{if(/^EG-entry-recess-(back|south)-between-joist-infill$/.test(o.name))caps.push(o)})
   expect(caps.length).toBeGreaterThan(2)
+  // Shoot along the slab mid-plane. No plaster should be visible inside
+  // continuous parquet, but both returns of the stair cutout must remain.
+  scene.group.updateMatrixWorld(true)
+  for(const id of ['OG','DG'] as const){
+    const slabs=scene.group.getObjectByName('house-east')!.children.filter(o=>o.name===id+'-slab')
+    expect(slabs.length).toBeGreaterThan(1)
+    const firstEdge=(x:number,z:number,dx:number,dz:number)=>{
+      const p=new THREE.Vector3(x+housePlacement.x,elevations[id]-.05,z+housePlacement.z)
+      const ray=new THREE.Raycaster(p,new THREE.Vector3(dx,0,dz))
+      return ray.intersectObjects(slabs,false)[0]?.distance??Infinity
+    }
+    expect(firstEdge(4.05,3,0,1)).toBeGreaterThan(4)
+    expect(firstEdge(4.05,7,0,-1)).toBeGreaterThan(4)
+    expect(firstEdge(1.6,4.3,0,-1)).toBeCloseTo(4.3-3.861,4)
+    expect(firstEdge(1.6,4.3,0,1)).toBeCloseTo(4.861-4.3,4)
+    expect(firstEdge(1.6,4.3,1,0)).toBeCloseTo((id==='OG'?2.274:2.534)-1.6,4)
+  }
   const ceiling=scene.group.getObjectByName('east-exposed-timber-ceilings')!
   scene.setInteriorCeiling('beams','plaster');expect(ceiling.visible).toBe(true);expect(caps.every(c=>c.visible)).toBe(true)
   scene.setInteriorCeiling('plaster','plaster');expect(ceiling.visible).toBe(false)

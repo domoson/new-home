@@ -58,8 +58,8 @@ const fragmentShader=/*glsl*/`
     const vec3 lum=vec3(.2126,.7152,.0722);
     vec3 hi=max(max(l,r),max(b,t)),lo=min(min(l,r),min(b,t));
     float high=dot(hi,lum),low=dot(lo,lum);
-    float spike=smoothstep(1.65,3.,dot(c,lum)/(.008+high));
-    return mix(c,(l+r+b+t)*.25,spike*(1.-smoothstep(.20,.62,(high-low)/(.015+high))));
+    float spike=smoothstep(1.12,1.42,dot(c,lum)/(.001+high));
+    return mix(c,(l+r+b+t)*.25,spike*(1.-smoothstep(.26,.64,(high-low)/(.003+high))));
   }
   void main(){
     vec3 c=texture2D(hdr,uv0).rgb;
