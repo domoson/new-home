@@ -31,7 +31,7 @@ import { parkingVehicleNames } from './parkingPaths'
 import type { ParkingId } from './parkingPaths'
 import { isMobileMirrorDevice, readMirrorPreference, saveMirrorPreference } from './planarMirror'
 import { changedCamera, createRealtimeFallback, realtimePixelRatio } from './realtimeView'
-import { fixtureLightFactor, fixtureRoom, fixtureSwitchKey, visibleLamp } from './lampSwitches'
+import { fixtureLightFactor, fixtureRoom, fixtureSwitchKey, visibleLamp, visibleElectricalSwitch, toggleWallCircuit } from './lampSwitches'
 import { applyFrameArt, frameArtEnabled, visibleFrameTV } from './frameArt'
 import type { createRealtimeGi } from './gi/realtime'
 import type { createContactAtlas } from './gi/referenceAtlas'
@@ -920,6 +920,18 @@ export default function HouseScene({ floorId, mode, furnished, roof, cutWalls, s
               renderRequested=true
               onSettings(next)
               return
+            }
+            const circuit=visibleElectricalSwitch(hits)
+            if(circuit){
+              const value=latestSettings.current
+              const level=floorIds.find(id=>circuit.startsWith(id+'-'))
+              if(level){
+                const floor=makeFloor(level,'east',value.windows,value.entryRecess,value.bathPlan,value.galleryPlan)
+                const next={...value,lights:toggleWallCircuit(value,circuit,model.group,[floor],housePlacement.x,housePlacement.z)}
+                latestSettings.current=next
+                onSettings(next)
+                return
+              }
             }
             const lamp=visibleLamp(hits)
             if(lamp){

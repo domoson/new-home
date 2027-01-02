@@ -39,6 +39,7 @@ import { ceilingBeams, ceilingForFloor, ceilingPerimeter, clipCeilingRect, creat
 import type { CeilingFinish } from './interiorCeiling'
 import { createIndirectLighting, type PhotoLamp } from './indirectLighting'
 import { stairPrism } from './winderStair'
+import { createElectricalFittings } from './electricalFittings'
 import { dgStairGuardId, dgStairGuardPrism, dgStairGuardTop } from './dgStairGuard'
 import { dgStairCoping, dgStairReturnId } from './dgStairCoping'
 import { clearRasterGlazing,setGlazingDaylight } from './windowGlazing'
@@ -706,6 +707,8 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
   const roomLighting = createRoomLighting(includeSite ? renderedFloors : [], materials, furnished); group.add(roomLighting.group)
   const party = furnished && includeSite && renderedFloors.includes('KG') && makeFloor('KG').furniture.some(item => item.id === 'party-sofa') ? createPartyRoom(materials) : undefined
   if (party) group.add(party.group)
+  const electrical=includeSite&&!architectStudy&&!doubleStudy?createElectricalFittings(materials):undefined
+  if(electrical)group.add(electrical.group)
   for (const id of renderedFloors) {
     const floor = makeFloor(id, includeSite ? 'east' : 'west', windowEdits.east, Boolean(recess), windowEdits.bathPlan, windowEdits.galleryPlan), base = floor.elevation
     for (const detail of raffstores(floor,includeSite?'east':'west')) {
@@ -713,6 +716,7 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
       blinds.push(blind); group.add(blind.group)
     }
     const cut = cutWalls && !walk && !showRoof
+    electrical?.addFloor(floor,cut)
     const slabEnvelope = id === 'KG' ? basementEnvelope() : houseEnvelope(id)
     for (const slab of includeSite ? floorSlabs(id) : [slabEnvelope]) {
       const texture = floorMap?.clone()

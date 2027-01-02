@@ -37,8 +37,8 @@ export function fixtureRoom(floor:Floor|undefined,spec:FixtureSpec,x:number,z:nu
 
 // A lamp may be tapped on its shade, metal housing or stand. Ignore hidden
 // geometry and invisible opening hitboxes, but never select through a wall.
-export function visibleLamp(hits: THREE.Intersection[]) {
-  const first=hits.find(({object})=>{
+function firstVisibleLightHit(hits:THREE.Intersection[]) {
+  return hits.find(({object})=>{
     for(let o:THREE.Object3D|null=object;o;o=o.parent)if(!o.visible)return false
     if(object instanceof THREE.Mesh){
       const materials=Array.isArray(object.material)?object.material:[object.material]
@@ -46,6 +46,9 @@ export function visibleLamp(hits: THREE.Intersection[]) {
     }
     return true
   })
+}
+export function visibleLamp(hits: THREE.Intersection[]) {
+  const first=firstVisibleLightHit(hits)
   if(!first)return
   for(let o:THREE.Object3D|null=first.object;o;o=o.parent){
     if(!o.name.endsWith('-physical'))continue
@@ -54,4 +57,33 @@ export function visibleLamp(hits: THREE.Intersection[]) {
     const spec=shade.userData.giFixture as FixtureSpec
     return {shade,spec}
   }
+}
+
+
+/** The same occlusion rule as lamp taps: never toggle a switch through a wall. */
+export function visibleElectricalSwitch(hits:THREE.Intersection[]) {
+  const first=firstVisibleLightHit(hits)
+  if(!first)return
+  for(let o:THREE.Object3D|null=first.object;o;o=o.parent)
+    if(typeof o.userData.wallSwitch==='string')return o.userData.wallSwitch as string
+}
+
+/** Toggle the actual room circuit and clear previous per-fixture overrides for
+ * it, just as a physical room switch would. Actual diffuser positions resolve
+ * the room keys even when a furnishing variant moves a pendant. */
+export function toggleWallCircuit(settings:SceneSettings,circuit:string,root:THREE.Object3D,plans:Floor[],offsetX:number,offsetZ:number) {
+  let found=false,anyOn=false
+  const position=new THREE.Vector3()
+  root.traverseVisible(o=>{
+    const spec=o.userData.giFixture as FixtureSpec|undefined
+    if(!spec||spec.exterior)return
+    const floor=plans.find(f=>f.id===spec.floor)
+    if(!floor)return
+    o.getWorldPosition(position)
+    if(`${floor.id}-${fixtureRoom(floor,spec,position.x-offsetX,position.z-offsetZ)}`!==circuit)return
+    found=true
+    anyOn ||= fixtureLightFactor(settings,circuit,spec.id,spec.evening)>.001
+  })
+  const on=found?anyOn:settings.lights[circuit]??settings.lampMode==='on'
+  return setRoomCircuits(settings.lights,[circuit],!on)
 }
