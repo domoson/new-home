@@ -4,8 +4,9 @@ import * as T from 'three'
  * No extra cap, shell, wall width or collision geometry is introduced.
  * Material slots: 0 interior plaster, 1 exterior finish, 2 inside reveal.
  * Side faces on the exterior retain façade material, even at recesses. */
-export function splitWallRevealGeometry(source:T.BufferGeometry,axis:'x'|'z',plane:number,insideSign:1|-1){
+export function splitWallRevealGeometry(source:T.BufferGeometry,axis:'x'|'z',plane:number,insideSign:1|-1,exteriorEndPlanes:readonly number[]=[]){
   const pos=source.attributes.position,uv=source.attributes.uv,idx=source.index
+  const endAxis=axis==='x'?'z':'x'
   const bins=[{p:[] as number[],u:[] as number[]},{p:[] as number[],u:[] as number[]},{p:[] as number[],u:[] as number[]}]
   type Vertex={p:T.Vector3;uv:T.Vector2;d:number}
   const vertex=(i:number):Vertex=>{
@@ -34,6 +35,13 @@ export function splitWallRevealGeometry(source:T.BufferGeometry,axis:'x'|'z',pla
   const groups=source.groups.length?source.groups:[{start:0,count:idx?.count??pos.count}]
   for(const g of groups)for(let i=g.start;i<g.start+g.count-2;i+=3){
     const tri=[0,1,2].map(j=>vertex(idx?idx.getX(i+j):i+j))
+    // Full-depth side walls also form the perpendicular exterior wall
+    // at the building's corners. Their exposed ends are facade throughout,
+    // not interior window jambs; preserve actual outer cap triangles intact.
+    if(exteriorEndPlanes.some(end=>tri.every(v=>Math.abs(v.p[endAxis]-end)<1e-6))){
+      append(tri,1)
+      continue
+    }
     const n=tri[1].p.clone().sub(tri[0].p).cross(tri[2].p.clone().sub(tri[0].p)).normalize()[axis]*insideSign
     if(Math.abs(n)>.99){
       append(tri,n>0&&tri.every(v=>v.d>=-1e-8)?0:1)

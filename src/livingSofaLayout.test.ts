@@ -9,12 +9,12 @@ const ground = makeFloor('EG')
 const get = (id: string) => ground.furniture.find(item => item.id === id)!
 const sofa = get('sofa'), chaise = get('sofa-east-wing'), table = get('coffee')
 
-it('lays out the four-person family sofa D without moving the Tylko or closing the route', () => {
+it('lays out the four-person family sofa D without the living-room Tylko or closing the route', () => {
   expect(chaise.x).toBeCloseTo(sofa.x + sofa.width)
   expect(chaise.z).toBe(sofa.z)
   expect(chaise.x + chaise.width - sofa.x).toBeCloseTo(3.04)
   expect(chaise.depth).toBeCloseTo(1.65)
-  expect(get(tylkoShelf.id)).toEqual(tylkoShelf)
+  expect(get(tylkoShelf.id)).toBeUndefined()
   expect(get('dining-chair-w-0').x - chaise.x - chaise.width).toBeCloseTo(.98)
   expect(ground.furniture.some(item => item.id === 'sofa-chaise')).toBe(false)
   expect(sofaSeating(sofa, sofa.width)).toMatchObject({ seats: 3, left: .1, right: 0, pitch: expect.closeTo(.72, 6) })

@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
 import { makeFloor } from './model'
-import { buildTylkoShelf, tylkoId } from './tylkoShelf'
+import { buildTylkoShelf, tylkoId, tylkoShelf } from './tylkoShelf'
 
 describe('Tylko living-room configuration', () => {
   const floor = makeFloor('EG')
   const byId = (id: string) => floor.furniture.find(item => item.id === id)!
-  const shelf = byId(tylkoId)
+  const shelf = tylkoShelf
   it('uses the ordered 216 × 213 × 40 cm envelope and assembly front layout', () => {
     const mats: THREE.Material[] = []
     const mesh = buildTylkoShelf(shelf, .16, mats)
@@ -25,22 +25,15 @@ describe('Tylko living-room configuration', () => {
     mesh.traverse(o => { if (o instanceof THREE.Mesh) o.geometry.dispose() })
     mats.forEach(m => m.dispose())
   })
-  it('leaves room for access, the south opening and the dining route', () => {
-    expect(shelf.x).toBeGreaterThan(.348)
-    expect(shelf.z).toBeGreaterThan(6.29)
-    expect(shelf.z + shelf.depth).toBeLessThan(10.239)
-    expect(floor.height - shelf.height).toBeCloseTo(.47)
+  it('keeps the open E3.1 living area free of the bookshelf without removing the hall chest', () => {
+    expect(floor.furniture.some(item=>item.id===tylkoId)).toBe(false)
+    expect(byId('entry-chest')).toBeDefined()
     const coffee = byId('coffee'), wing = byId('sofa-east-wing'), sofa = byId('sofa')
-    expect(coffee.x - shelf.x - shelf.width).toBeCloseTo(.775)
     expect(coffee.x + coffee.width).toBeLessThan(wing.x)
     expect(wing.z).toBeCloseTo(sofa.z)
     expect(wing.x).toBeCloseTo(sofa.x + sofa.width)
     expect(byId('dining-chair-w-0').x - wing.x - wing.width).toBeCloseTo(.98)
     expect(byId('tv-lowboard').x + byId('tv-lowboard').width).toBeLessThan(2.58)
-    for (const item of floor.furniture.filter(item => item.id !== tylkoId)) {
-      const intersects = shelf.x + shelf.width > item.x && item.x + item.width > shelf.x
-        && shelf.z + shelf.depth > item.z && item.z + item.depth > shelf.z
-      expect(intersects, item.id).toBe(false)
-    }
+
   })
 })

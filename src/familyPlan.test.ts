@@ -310,11 +310,11 @@ test('revised A is an asymmetrical two-field study with unchanged terrace and fl
   expect(door.width).toBeGreaterThan(.95)
   expect(windowPanels(fixed).every(p=>p.fixed)).toBe(true)
   expect(windowMullionStarts(terrace)[0]+.04).toBeCloseTo(1.08)
-  const board=eg.furniture.find(f=>f.id==='tv-lowboard')!,tv=eg.furniture.find(f=>f.id==='tv')!, shelf=eg.furniture.find(f=>f.id==='tylko-living')!
+  const board=eg.furniture.find(f=>f.id==='tv-lowboard')!,tv=eg.furniture.find(f=>f.id==='tv')!, shelf=eg.furniture.find(f=>f.id==='tylko-living')
   expect(board.x).toBeCloseTo(.449,6)
   expect(board.x+board.width+.10).toBeCloseTo(south.x+terrace.start,6)
   expect(tv.x+tv.width/2).toBeCloseTo(board.x+board.width/2,6)
-  expect(overlap(board,shelf)).toBe(false)
+  expect(shelf).toBeUndefined()
   const bedroom=opening(og,'o04-sleep-south'), ogSouth=og.walls.find(w=>w.id==='south')!
   expect(ogSouth.x+bedroom.start+bedroom.width/2).toBeCloseTo(south.x+terrace.start,6)
   expect(og.furniture.find(f=>f.id==='sleep-wardrobe')!.x-(ogSouth.x+bedroom.start+bedroom.width)).toBeGreaterThan(.20)

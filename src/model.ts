@@ -224,6 +224,11 @@ export function makeFloor(id: FloorId, houseSide: 'east' | 'west' = 'east', wind
   if (family && galleryPlan === 'flurnische' && id === 'OG') applyGalleryNiche(floor)
   const niche = seatNicheStudy && houseSide==='east' && id==='EG'
   if (niche) applySeatNiche(floor)
+  else if (houseSide==='east' && id==='EG') {
+    // The full-size Tylko living-room shelf belongs to the seat-niche
+    // design only. Preserve the entry chest and other living furniture.
+    floor.furniture=floor.furniture.filter(item=>item.id!=='tylko-living')
+  }
   applyWindowEdits(floor, niche ? seatNicheWindowDefaults(windows) : windows)
   if (family && id === 'EG') fitFamilyTerraceFurniture(floor)
   if (family && id === 'OG') fitFamilyGalleryFurniture(floor)

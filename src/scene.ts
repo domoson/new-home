@@ -853,7 +853,13 @@ export function buildScene(floorId: FloorId, walk: boolean, showRoof: boolean, f
         const old=mesh.geometry
         // A DG profile wedge can already have omitted a buried cap; preserve
         // its true rendered groups by only splitting those triangles.
-        mesh.geometry=splitWallRevealGeometry(old,axis,centre-mesh.position[axis],insideSign)
+        // Long shell walls close the building corners with perpendicular
+        // exposed end faces. Only caps on the actual exterior envelope
+        // receive facade across the whole depth, never interior jambs.
+        const endAxis=axis==='x'?'z':'x'
+        const endMin=envelope[endAxis], endMax=endMin+(endAxis==='x'?envelope.width:envelope.depth)
+        const exteriorEndPlanes=[endMin-mesh.position[endAxis],endMax-mesh.position[endAxis]]
+        mesh.geometry=splitWallRevealGeometry(old,axis,centre-mesh.position[axis],insideSign,exteriorEndPlanes)
         mesh.material=[plaster,wall.id.startsWith('entry-recess-')?recessFacade:facade,wallReveal]
         old.dispose()
         layFacadeTexture(mesh.geometry,mesh.position)

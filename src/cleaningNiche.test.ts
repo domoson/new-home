@@ -12,10 +12,10 @@ const item = floor.furniture.find(f => f.id === cleaningNicheId)!
 const wall = (id: string) => floor.walls.find(w => w.id === id)!
 const room = (id: string) => floor.rooms.find(r => r.id === id)!
 
-it('fits variant B+ without moving either Tylko, the WC window or the tech room', () => {
+it('fits variant B+ without moving the entry Tylko, the WC window or the tech room', () => {
   expect(item).toMatchObject({ width: .60, depth: .60 })
   expect(floor.furniture.find(f => f.id === entryTylko.id)).toEqual(entryTylko)
-  expect(floor.furniture.find(f => f.id === tylkoShelf.id)).toEqual(tylkoShelf)
+  expect(floor.furniture.find(f => f.id === tylkoShelf.id)).toBeUndefined()
   expect(wall('north').openings.find(o => o.id === 'e02-wc')).toMatchObject({ start: expect.closeTo(.302), width: .62 })
   expect(wall('eg_tech_e').openings[0]).toMatchObject({ start: .609, width: expect.closeTo(.885) })
   expect(roomArea(room('entry'), 'EG').floor).toBeCloseTo(9.200,3)
